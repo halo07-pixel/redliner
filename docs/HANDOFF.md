@@ -7,7 +7,7 @@ Tối giản game, giữ "bộ não" (chiến đấu, di chuyển, bot AI, Vô T
 
 ## M47 Hoạt ảnh Blender cho bot (nhánh `feature/m47-blender-animations`) - MỚI LÀM PHẦN BOT/TITAN
 - `tools/blender/make_clips.py` -> `assets/animations/lowpoly/clips.glb` (9 clip); `scripts/lowpoly_clips.gd` nạp/bake; `RigAnimator.clip_lib` + `clip_overlay_pose` (overlay swing/shoot/stagger lấy từ clip, chân cộng thêm). `mannequin_lowpoly.gd` bật. Test `test_m47.gd`, ảnh `m47_poses.png`.
-- CHƯA LÀM: viewmodel người chơi (nạp đạn/chém/parry) vẫn keyframe bằng code - đề xuất tách thành M47b. Chưa thử bằng tay cảm giác chuyển động.
+- M47b (xong, chờ duyệt gộp): viewmodel người chơi (chém, parry, parry trúng/hụt, clash, nạp 4 súng + bộ phận súng) chạy theo clip Blender `assets/animations/lowpoly/viewmodel.glb` (`tools/blender/make_viewmodel_clips.py`; loader `scripts/viewmodel_clips.gd`, lấy mẫu 30 fps rồi co giãn về windup/active/recovery, `parry_window`, `WEAPONS.reload`); thiếu clip -> key code cũ. Test `tools/tests/test_m47b.gd`. Chưa thử bằng tay cảm giác chuyển động, chưa chụp ảnh.
 
 ## M46 Vật nhặt, hạt, ánh sáng (đã gộp vào main)
 - `tools/blender/make_items.py` -> 3 vật nhặt low poly (`assets/items/lowpoly/*.glb`, 118-234 tam giác); `pickup.gd` dùng chúng (có dự phòng khối cũ), tô `it_glow` theo màu loại, nhặt thì `Fx.burst`. Hạt đổi sang khối nhỏ, có trần số hạt (`Global.FX`). Cửa sổ module sáng theo chủ đề (`EndlessLook.theme_window_energy`).

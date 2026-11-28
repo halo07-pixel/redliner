@@ -271,7 +271,11 @@ func _run() -> void:
 	root.add_child(vm)
 	await process_frame
 	vm.play_swing(0.12, 0.1, 0.28)
-	_check(is_equal_approx(float(vm._sw.keys[2]["k"]), 900.0), "clip chém mới dùng độ cứng đã chỉnh (k = %.0f)" % float(vm._sw.keys[2]["k"]))
+	var has_k: bool = false
+	for key in vm._sw.keys:   # M47b: clip Blender lấy mẫu thành nhiều key, nên tìm key mang độ cứng của pha active
+		if is_equal_approx(float(key["k"]), 900.0):
+			has_k = true
+	_check(has_k, "clip chém mới dùng độ cứng đã chỉnh (k = 900)")
 	tuner.set_value("v.swing_active_k", base_k)
 	_check(not G.tune.has("v.swing_active_k"), "đặt lại đúng mặc định: bỏ khỏi danh sách ghi đè")
 	tuner.reset_all()

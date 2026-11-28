@@ -61,6 +61,8 @@ const LOWPOLY: Dictionary = {
 	},
 	# M47: clip hoạt ảnh dựng trong Blender cho thân bot low poly (tools/blender/make_clips.py)
 	"clips": "res://assets/animations/lowpoly/clips.glb",
+	# M47b: clip viewmodel người chơi (kiếm / parry / nạp đạn) dựng trong Blender (tools/blender/make_viewmodel_clips.py)
+	"viewmodel_clips": "res://assets/animations/lowpoly/viewmodel.glb",
 	"axe": "res://assets/weapons/lowpoly/axe.glb",
 	"dagger": "res://assets/weapons/lowpoly/dagger.glb",
 	# Ngân sách tam giác tối đa mỗi loại (đếm theo mesh trong .glb)
