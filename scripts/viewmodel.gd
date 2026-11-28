@@ -150,6 +150,7 @@ var weapon_id: String = "pistol"
 var _gun_models: Dictionary = {}
 var _flash_z: Dictionary = {}
 ## Tên phần cử động trong .glb của từng súng (M43).
+const Clips = preload("res://scripts/viewmodel_clips.gd")
 const _LOWPOLY_ANIM: Dictionary = {"pistol": "Mag", "shotgun": "Pump", "launcher": "Cap", "sniper": "Bolt"}
 var muzzle_flash: MeshInstance3D
 
@@ -686,7 +687,12 @@ func _start_swing(windup: float, active: float, recovery: float) -> void:
 		{"d": recovery * 0.3, "pos": fwd + Vector3(-0.03, -0.015, -0.05), "rot": Vector3(-6.0, -62.0, -24.0), "ease": "out", "k": float(Global.tv("swing_follow_k"))},
 		{"d": recovery * 0.7, "base": true, "ease": "io", "k": float(Global.tv("swing_recover_k"))},
 	]
-	_sw.start("swing", keys, windup + active)
+	var ck: Array = Clips.keys("VM_Swing", "sword", [
+		[0.0, 0.3, windup, kw],
+		[0.3, 0.42, active, float(Global.tv("swing_active_k"))],
+		[0.42, 0.46, recovery * 0.3, float(Global.tv("swing_follow_k"))],
+		[0.46, 0.82, recovery * 0.7, float(Global.tv("swing_recover_k"))]], true)
+	_sw.start("swing", ck if not ck.is_empty() else keys, windup + active)
 
 
 ## Parry: rút kiếm lên đỡ — bật nhanh, giữ trong cửa sổ parry (nín nhẹ), rồi hạ xuống.
@@ -704,7 +710,11 @@ func _start_raise() -> void:
 		{"d": float(Global.COMBAT["parry_window"]), "pos": gp + Vector3(0.0, 0.006, 0.012), "rot": gr + Vector3(-1.5, 1.0, 0.0), "ease": "lin", "k": float(Global.tv("guard_hold_k"))},
 		{"d": 0.18, "base": true, "ease": "io", "k": float(Global.tv("swing_recover_k"))},
 	]
-	_sw.start("parry", keys, tin + 0.04)
+	var ck: Array = Clips.keys("VM_Parry", "sword", [
+		[0.0, 0.06, tin, float(Global.tv("guard_k"))],
+		[0.06, 0.24, float(Global.COMBAT["parry_window"]), float(Global.tv("guard_hold_k"))],
+		[0.24, 0.42, 0.18, float(Global.tv("swing_recover_k"))]], true)
+	_sw.start("parry", ck if not ck.is_empty() else keys, tin + 0.04)
 
 
 ## Parry thành công: cú đẩy kiếm ra trước (phản lực) + giật nhẹ; kiếm bật ra ngoài rồi thu về (clip, ngắt ngay).
@@ -738,7 +748,10 @@ func _start_deflect() -> void:
 		{"d": 0.07, "pos": gp + Vector3(0.06, 0.04, -0.16), "rot": gr + Vector3(-10.0, 16.0, -10.0), "ease": "out", "k": float(Global.tv("guard_k"))},
 		{"d": 0.28, "base": true, "ease": "io", "k": float(Global.tv("swing_recover_k"))},
 	]
-	_sw.start("parry_hit", keys, 0.12)
+	var ck: Array = Clips.keys("VM_ParryHit", "sword", [
+		[0.0, 0.07, 0.07, float(Global.tv("guard_k"))],
+		[0.07, 0.35, 0.28, float(Global.tv("swing_recover_k"))]], true)
+	_sw.start("parry_hit", ck if not ck.is_empty() else keys, 0.12)
 
 
 ## Hai kiếm chạm nhau (clash): kiếm bị hất lên/ra, cả viewmodel bị đẩy lùi theo hướng đẩy (direction theo hệ camera, hướng AWAY khỏi đối thủ).
@@ -751,6 +764,11 @@ func clash(direction: Vector3) -> void:
 		{"d": 0.06, "pos": _sword_rest_pos + Vector3(-0.1, 0.12, 0.12), "rot": Vector3(104.0, 30.0, -32.0), "ease": "out", "k": float(Global.tv("guard_k"))},
 		{"d": 0.4, "base": true, "ease": "elastic", "k": float(Global.tv("parry_fail_k"))},
 	]
+	var ck: Array = Clips.keys("VM_Clash", "sword", [
+		[0.0, 0.06, 0.06, float(Global.tv("guard_k"))],
+		[0.06, 0.46, 0.4, float(Global.tv("parry_fail_k"))]], true)
+	if not ck.is_empty():
+		keys = ck
 	_sword_command("clash", func(): _sw.start("clash", keys, 0.15), true)
 
 
@@ -765,7 +783,10 @@ func _start_parry_fail() -> void:
 		{"d": 0.08, "pos": _sword_rest_pos + Vector3(-0.05, -0.2, 0.1), "rot": Vector3(25.0, 30.0, -35.0), "ease": "out", "k": float(Global.tv("guard_k"))},
 		{"d": 0.45, "base": true, "ease": "elastic", "k": float(Global.tv("parry_fail_k"))},
 	]
-	_sw.start("parry_fail", keys, 0.3)
+	var ck: Array = Clips.keys("VM_ParryFail", "sword", [
+		[0.0, 0.08, 0.08, float(Global.tv("guard_k"))],
+		[0.08, 0.53, 0.45, float(Global.tv("parry_fail_k"))]], true)
+	_sw.start("parry_fail", ck if not ck.is_empty() else keys, 0.3)
 	_pos_spring.v += Vector3(0.0, -0.8, 0.5)
 
 
@@ -844,6 +865,15 @@ func _reload_keys(id: String, total: float) -> Array:
 	for st in reload_steps(id):
 		keys.append({"d": hold * float(st[0]), "pos": low + Vector3(st[1]), "rot": Vector3(st[2]), "ease": "io", "k": rk * float(st[3])})
 	keys.append({"d": up, "base": true, "ease": "io", "k": rk})
+	var cn: String = "VM_Reload_%s" % id
+	var L: float = Clips.length(cn)
+	if L > 0.4:
+		var ck: Array = Clips.keys(cn, "gun", [
+			[0.0, 0.2, down, rk],
+			[0.2, L - 0.2, hold, rk * 1.5],
+			[L - 0.2, L, up, rk]], true)
+		if not ck.is_empty():
+			return ck
 	return keys
 
 
@@ -864,7 +894,12 @@ func _update_parts(delta: float) -> void:
 		var n: Node3D = d["node"]
 		var pos: Vector3 = d["pos"]
 		var rot: Vector3 = d["rot"]
-		if p >= 0.0 and id == weapon_id:
+		var cn: String = "VM_Reload_%s" % id
+		if p >= 0.0 and id == weapon_id and Clips.has_track(cn, "part"):
+			var smp: Dictionary = Clips.sample(cn, "part", p * Clips.length(cn))
+			pos += Vector3(smp["pos"])
+			rot += Vector3(smp["rot"])
+		elif p >= 0.0 and id == weapon_id:
 			match id:
 				"pistol":
 					pos.y += -0.14 * (_win(p, 0.18, 0.34) - _win(p, 0.5, 0.68))   # băng rơi xuống rồi nhét lại
