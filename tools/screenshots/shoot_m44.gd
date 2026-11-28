@@ -46,7 +46,7 @@ func _run() -> void:
 		if kinds[i] == "titan":
 			m.scale = Vector3.ONE * 1.5
 	var cam := Camera3D.new()
-	cam.position = Vector3(0.0, 1.5, -7.0)
+	cam.position = Vector3(0.5, 1.5, -9.0)
 	cam.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
 	cam.fov = 55.0
 	world.add_child(cam)
@@ -56,4 +56,17 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png("%s/m44_bots.png" % out_dir)
 	print("saved m44_bots")
+	cam.position = Vector3(5.5, 1.9, -5.5)
+	cam.rotation_degrees = Vector3(-6.0, 180.0, 0.0)
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44_titan.png" % out_dir)
+	cam.position = Vector3(-1.0, 1.35, -3.2)
+	cam.rotation_degrees = Vector3(-3.0, 180.0, 0.0)
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44_elite.png" % out_dir)
+	print("saved m44_titan, m44_elite")
 	quit()

@@ -66,7 +66,7 @@ const LOWPOLY: Dictionary = {
 	"axe": "res://assets/weapons/lowpoly/axe.glb",
 	"dagger": "res://assets/weapons/lowpoly/dagger.glb",
 	# Ngân sách tam giác tối đa mỗi loại (đếm theo mesh trong .glb)
-	"budget": {"bot": 20000, "titan": 30000, "weapon": 600, "prop": 3000, "cell": 40000},
+	"budget": {"bot": 28000, "titan": 34000, "weapon": 600, "prop": 3000, "cell": 40000},
 }
 
 ## Độ kim loại / nhám / cường độ phát sáng theo vai trò.
