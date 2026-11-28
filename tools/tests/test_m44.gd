@@ -99,7 +99,7 @@ func _run() -> void:
 		var raw: Node3D = (load(path) as PackedScene).instantiate()
 		root.add_child(raw)
 		tris[kind] = _tris(raw)
-		_check(tris[kind] >= 400 and tris[kind] <= bot_budget, "%d tam giác trong ngân sách %d" % [tris[kind], bot_budget])
+		_check(tris[kind] >= 400 and tris[kind] <= (int(L["budget"]["titan"]) if kind == "titan" else bot_budget), "%d tam giác trong ngân sách %d" % [tris[kind], (int(L["budget"]["titan"]) if kind == "titan" else bot_budget)])
 		raw.queue_free()
 
 		var m: Node3D = LP.new()

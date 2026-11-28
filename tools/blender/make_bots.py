@@ -33,6 +33,9 @@ ROLE_COLORS = {  # chỉ để xem trong Blender
     "bd_skin": (0.84, 0.68, 0.57), "bd_glow": (0.95, 0.95, 1.0),
 }
 ROLES = list(ROLE_COLORS.keys())
+# M44b: mức chi tiết. Tiết diện tròn nhiều cạnh hơn (x1.5) và nội suy thêm 1 vòng giữa các tiết diện -> thân mượt hơn, ngân sách bot ~20000, Titan ~30000.
+RING_MUL = 1.5
+EXTRA_SUB = 1
 
 
 def lin(c):
@@ -104,6 +107,8 @@ class Part:
     def loft(self, rings, role, n=12, sub=0, rot=(0.0, 0.0, 0.0), at=(0.0, 0.0, 0.0)):
         """Thân tròn nhiều tiết diện: rings = [(y, rx, rz[, ox, oz]), ...]; `sub` > 0 nội suy cho mượt; hai đầu bịt kín."""
         r_m = self._rot(rot)
+        n = max(6, int(round(n * RING_MUL / 2.0)) * 2) if n >= 10 else n
+        sub = sub + EXTRA_SUB if sub > 0 else sub
         rs = []
         for y, rx, rz, ox, oz in self._smooth_rings(rings, sub):
             rs.append([self._v(Vector(at) + r_m @ Vector((ox + rx * math.cos(2 * math.pi * i / n), y, oz + rz * math.sin(2 * math.pi * i / n)))) for i in range(n)])
@@ -299,7 +304,114 @@ def style_parts(kind, rig, sw, b):
     return out
 
 
+def extra_parts(kind, rig, sw, b):
+    """M44b: chi tiết RIÊNG từng loại (hình dáng nhìn xa vẫn phân biệt được), trả về list Part."""
+    out = []
+    if kind == "swordsman":
+        p = Part("Saya", "hips")                                                                   # vỏ kiếm bên hông trái
+        p.loft([(0.0, 0.028, 0.028), (-0.5, 0.03, 0.03), (-0.62, 0.02, 0.02)], "bd_dark", 12, 1, (0, 0, 70), (-0.2 * sw, -0.02, 0.1))
+        p.box((0.05, 0.05, 0.1), (-0.24 * sw, -0.02, 0.0), "bd_glow", (0, 0, 0), 0.008)            # tsuba
+        out.append(p)
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Kote_" + tag, "elbow_" + tag)                                                # giáp tay
+            p.loft([(-0.16, 0.07 * b, 0.07 * b), (-0.28, 0.065 * b, 0.065 * b), (-0.4, 0.058 * b, 0.058 * b)], "bd_dark", 12, 1)
+            for k in range(3):
+                p.box((0.1 * b, 0.02, 0.1 * b), (0, -0.2 - 0.07 * k, 0), "bd_dark", (0, 0, 0), 0.006)
+            out.append(p)
+            p = Part("Waraji_" + tag, "ankle_" + tag)                                              # dây giày rơm
+            for k in range(3):
+                p.box((0.14, 0.012, 0.012), (0, 0.06 + 0.03 * k, -0.04), "bd_cloth", (0, 0, 0), 0.002)
+            out.append(p)
+    elif kind == "gunner":
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Pouch_" + tag, "hip_" + tag)                                                 # túi đạn đùi
+            p.box((0.09, 0.14, 0.12), (0.1 * side, -0.2, 0.0), "bd_dark", (0, 0, 0), 0.015)
+            p.box((0.095, 0.03, 0.125), (0.1 * side, -0.14, 0.0), "bd_pants", (0, 0, 0), 0.008)
+            out.append(p)
+            p = Part("Bracer_" + tag, "elbow_" + tag)
+            p.loft([(-0.15, 0.06 * b, 0.06 * b), (-0.33, 0.052 * b, 0.052 * b)], "bd_dark", 12, 1)
+            out.append(p)
+        p = Part("Antenna", "spine")
+        p.cone((0.08 * sw, 0.52, 0.22 * b), 0.012, 0.5, "bd_dark", (-8, 0, 6), 6, 0.006)
+        p.ball((0.08 * sw, 1.0, 0.2 * b), 0.018, "bd_glow", 8, 5)
+        out.append(p)
+    elif kind == "elite":
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Spike_" + tag, "shoulder_" + tag)
+            for k in range(3):
+                p.cone((0.12 * side + 0.04 * k * side, 0.16, 0.06 * (k - 1)), 0.035, 0.14, "bd_dark", (0, 0, -35 * side), 6)
+            out.append(p)
+        p = Part("Core", "spine")
+        p.ball((0, 0.4, -0.225 * b), 0.07, "bd_glow", 12, 7, (1.0, 1.0, 0.6))                      # lõi ngực phát sáng
+        p.loft([(0.0, 0.1, 0.1), (0.03, 0.1, 0.1)], "bd_dark", 16, 0, (-90, 0, 0), (0, 0.4, -0.2 * b))
+        for k in range(6):
+            a = math.radians(60 * k)
+            p.box((0.02, 0.02, 0.03), (0.1 * math.cos(a), 0.4 + 0.1 * math.sin(a), -0.22 * b), "bd_dark", (0, 0, 0), 0.003)
+        out.append(p)
+    elif kind == "rusher":
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Fin_" + tag, "elbow_" + tag)                                                 # vây tốc độ phát sáng
+            p.box((0.02, 0.22, 0.09), (0.07 * side, -0.2, 0.05), "bd_glow", (0, 0, 14 * side), 0.004)
+            p.box((0.02, 0.14, 0.07), (0.07 * side, -0.3, 0.1), "bd_glow", (0, 0, 20 * side), 0.004)
+            out.append(p)
+            p = Part("Thruster_" + tag, "ankle_" + tag)
+            p.loft([(0.0, 0.04, 0.04), (0.1, 0.05, 0.05)], "bd_dark", 12, 1, (90, 0, 0), (0, 0.08, 0.12))
+            p.ball((0, 0.08, 0.2), 0.035, "bd_glow", 8, 5)
+            out.append(p)
+        p = Part("Crest", "head")
+        for k in range(5):
+            p.cone((0, 0.27 - 0.01 * abs(k - 2), 0.05 - 0.05 * k + 0.02), 0.03, 0.14 - 0.015 * abs(k - 2), "bd_glow", (-25 + 12 * k, 0, 0), 6)
+        out.append(p)
+    elif kind == "bomber":
+        p = Part("Tanks", "spine")
+        for ox in (-1.0, 1.0):
+            p.loft([(0.0, 0.07, 0.07), (0.1, 0.075, 0.075), (0.45, 0.075, 0.075), (0.55, 0.05, 0.05)], "bd_dark", 12, 1, (0, 0, 0), (0.11 * ox * sw, 0.16, 0.28 * b))
+            p.box((0.14, 0.04, 0.03), (0.11 * ox * sw, 0.36, 0.28 * b), "bd_glow", (0, 0, 0), 0.005)
+        p.box((0.3 * sw, 0.04, 0.05), (0, 0.5, 0.28 * b), "bd_pants", (0, 0, 0), 0.008)
+        out.append(p)
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Pad_" + tag, "shoulder_" + tag)
+            p.box((0.2, 0.06, 0.2), (0.03 * side, 0.1, 0), "bd_dark", (0, 0, 10 * side), 0.012)
+            p.cone((0.03 * side, 0.14, 0), 0.05, 0.08, "bd_glow", (0, 0, 0), 6)                    # núm cảnh báo
+            out.append(p)
+    elif kind == "titan":
+        p = Part("Reactor", "spine")                                                              # lò phản ứng ngực
+        p.loft([(0.0, 0.14, 0.14), (0.04, 0.15, 0.15)], "bd_dark", 16, 0, (-90, 0, 0), (0, 0.42, -0.2 * b))
+        p.ball((0, 0.42, -0.27 * b), 0.09, "bd_glow", 14, 8, (1.0, 1.0, 0.6))
+        for k in range(8):
+            a = math.radians(45 * k)
+            p.cone((0.13 * math.cos(a), 0.42 + 0.13 * math.sin(a), -0.23 * b), 0.025, 0.06, "bd_dark", (-90, 0, 0), 6)
+        out.append(p)
+        p = Part("Exhaust", "spine")                                                              # ống xả sau lưng
+        for ox in (-1.0, 1.0):
+            p.loft([(0.0, 0.05, 0.05), (0.45, 0.055, 0.055), (0.52, 0.07, 0.07)], "bd_dark", 12, 1, (-12, 0, 8 * ox), (0.14 * sw * ox, 0.25, 0.3 * b))
+            p.ball((0.2 * sw * ox, 0.74, 0.38 * b), 0.05, "bd_glow", 8, 5)
+        out.append(p)
+        for tag, side in (("l", -1), ("r", 1)):
+            p = Part("Vent_" + tag, "shoulder_" + tag)
+            for k in range(5):
+                p.box((0.28, 0.018, 0.02), (0.05 * side, 0.05 - 0.04 * k, 0.17), "bd_glow", (0, 0, 0), 0.003)
+            out.append(p)
+            p = Part("Knuckle_" + tag, "hand_" + tag)                                             # gai nắm đấm
+            for k in range(4):
+                p.cone((-0.03 + 0.02 * k, -0.11, -0.03), 0.014, 0.07, "bd_dark", (-70, 0, 0), 5)
+            out.append(p)
+            p = Part("ShinPlate_" + tag, "ankle_" + tag)
+            p.box((0.15, 0.3, 0.05), (0, 0.22, -0.1), "bd_dark", (0, 0, 0), 0.015)
+            p.loft([(0.0, 0.1, 0.12, 0, -0.04), (0.08, 0.11, 0.13, 0, -0.04)], "bd_dark", 14, 1)
+            out.append(p)
+        p = Part("Collar", "spine")                                                               # vòng cổ giáp
+        p.loft([(0.52, 0.17, 0.14), (0.62, 0.21, 0.17), (0.66, 0.15, 0.12)], "bd_dark", 16, 1)
+        for k in range(6):
+            a = math.radians(60 * k + 30)
+            p.cone((0.19 * math.cos(a), 0.64, 0.15 * math.sin(a)), 0.03, 0.1, "bd_dark", (0, 0, 0), 6)
+        out.append(p)
+    return out
+
+
 def build_kind(kind):
+    global RING_MUL
+    RING_MUL = 2.0 if kind == "titan" else 1.5
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     rig = RIG[kind]
@@ -414,6 +526,7 @@ def build_kind(kind):
             p.box((0.08, 0.008, 0.012), (0, 0.065 - 0.0, -0.1 - 0.03 * k), "bd_pants", (0, 0, 0), 0.002)
         parts.append(p)
     parts += style_parts(kind, rig, sw, b)
+    parts += extra_parts(kind, rig, sw, b)
 
     objs = [pt.build(mats, joints) for pt in parts]
     bpy.ops.object.select_all(action="DESELECT")
