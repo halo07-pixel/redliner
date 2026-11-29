@@ -147,69 +147,98 @@ class Part:
 
 
 def style_parts(kind, rig, sw, b):
-    """Trang phục TỐI GIẢN riêng từng loại (M44b): vài khối lớn, bo cong mịn, một vạch phát sáng; không phụ kiện nhỏ, không gai."""
+    """Trang phục FANTASY NHẸ, KHÔNG GIÁP (M44b): 2-3 lớp vải bo cong + silhouette riêng từng loại (nón, áo choàng, khăn, tóc), không gai/phụ kiện nhỏ."""
     out = []
-    style = rig["style"]
-    if style == "ronin":
-        p = Part("Hair", "head")
-        p.loft([(0.16, 0.14, 0.154), (0.2, 0.133, 0.148, 0, 0.012), (0.245, 0.105, 0.118, 0, 0.018), (0.285, 0.05, 0.055, 0, 0.014)], "bd_dark", 16, 2)
-        p.ball((0, 0.3, 0.03), 0.045, "bd_dark", 10, 6)
-        p.loft([(0.162, 0.145, 0.158), (0.205, 0.145, 0.158)], "bd_cloth", 16)
+
+    def part(name, joint):
+        p = Part(name, joint)
         out.append(p)
-        p = Part("Kimono", "spine")
-        p.loft([(-0.1, 0.235 * sw, 0.145 * b), (0.0, 0.225 * sw, 0.14 * b), (0.1, 0.205 * sw, 0.128 * b)], "bd_dark", 16, 1)   # đai
-        p.box((0.1, 0.58, 0.03), (0, 0.33, -0.17 * b), "bd_dark", (0, 0, 28), 0.008)             # một dây chéo
-        out.append(p)
-        p = Part("Hakama", "hips")
-        p.loft([(0.0, 0.2 * sw, 0.14 * b), (-0.15, 0.215 * sw, 0.15 * b), (-0.36, 0.23 * sw, 0.16 * b), (-0.5, 0.235 * sw, 0.165 * b)], "bd_cloth", 16, 2)
-        out.append(p)
+        return p
+
+    if kind == "swordsman":
+        p = part("Hair", "head")                                                                  # tóc buộc đuôi ngựa dài
+        p.loft([(0.17, 0.138, 0.152), (0.21, 0.13, 0.146, 0, 0.01), (0.25, 0.1, 0.112, 0, 0.014), (0.275, 0.045, 0.05, 0, 0.01)], "bd_dark", 16, 2)
+        p.loft([(0.0, 0.036, 0.036), (-0.1, 0.046, 0.046), (-0.24, 0.034, 0.034), (-0.38, 0.012, 0.012)], "bd_dark", 12, 2, (-14, 0, 0), (0, 0.24, 0.15))
+        p.loft([(0.19, 0.142, 0.156), (0.23, 0.142, 0.156)], "bd_glow", 16)                          # băng đô
+        p = part("Haori", "spine")                                                                 # áo haori dài phủ ngoài kimono
+        p.loft([(0.56, 0.2 * sw, 0.14 * b), (0.4, 0.28 * sw, 0.17 * b), (0.1, 0.27 * sw, 0.17 * b), (-0.06, 0.28 * sw, 0.18 * b)], "bd_dark", 18, 2)
+        p.loft([(-0.06, 0.28 * sw, 0.18 * b), (-0.1, 0.28 * sw, 0.18 * b)], "bd_glow", 18)           # viền gấu áo
+        p = part("Obi", "hips")
+        p.loft([(-0.08, 0.215 * sw, 0.145 * b), (0.06, 0.215 * sw, 0.145 * b)], "bd_pants", 16, 1)
+        p = part("Hakama", "hips")                                                                 # quần hakama rộng
+        p.loft([(-0.1, 0.22 * sw, 0.15 * b), (-0.3, 0.255 * sw, 0.175 * b), (-0.52, 0.27 * sw, 0.19 * b)], "bd_cloth", 18, 2)
+        p = part("Kasa", "spine")                                                                  # nón lá đeo sau lưng
+        p.cone((0, 0.3, 0.24 * b), 0.26, 0.1, "bd_pants", (-78, 0, 0), 20, 0.03)
         for tag in ("l", "r"):
-            p = Part("Sleeve_" + tag, "elbow_" + tag)
-            p.loft([(-0.05, 0.065 * b, 0.065 * b), (-0.22, 0.095 * b, 0.1 * b), (-0.4, 0.115 * b, 0.12 * b)], "bd_cloth", 12, 2)
-            out.append(p)
-        if kind == "rusher":
-            p = Part("Scarf", "spine")                                                            # chỉ một vòng khăn phát sáng
-            p.loft([(0.55, 0.105, 0.105), (0.63, 0.115, 0.115)], "bd_glow", 16, 1)
-            out.append(p)
-    elif style == "ranger":
-        p = Part("Hood", "head")                                                                  # áo hoodie: mũ trùm mịn + vạch kính sáng
-        p.loft([(0.0, 0.075, 0.09, 0, 0.03), (0.07, 0.155, 0.175, 0, 0.04), (0.15, 0.175, 0.19, 0, 0.045), (0.23, 0.145, 0.165, 0, 0.04), (0.295, 0.07, 0.09, 0, 0.03)], "bd_dark", 16, 2)
-        p.box((0.2, 0.035, 0.02), (0, 0.15, -0.14), "bd_glow", (0, 0, 0), 0.008)
-        out.append(p)
-        p = Part("Hoodie", "spine")                                                               # thân áo phồng nhẹ + đai gấu áo
-        p.loft([(0.0, 0.215 * sw, 0.14 * b), (0.2, 0.2 * sw, 0.135 * b), (0.4, 0.262 * sw, 0.162 * b), (0.54, 0.275 * sw, 0.145 * b)], "bd_dark", 16, 2)
-        out.append(p)
-        if kind == "bomber":                                                                      # áo phao dày: thân tròn phồng, một vạch cảnh báo
-            p = Part("Puffer", "spine")
-            p.loft([(0.1, 0.235 * sw, 0.17 * b), (0.28, 0.27 * sw, 0.195 * b), (0.45, 0.3 * sw, 0.2 * b), (0.56, 0.28 * sw, 0.16 * b)], "bd_dark", 20, 2)
-            p.box((0.3 * sw, 0.03, 0.03), (0, 0.15, -0.19 * b), "bd_glow", (0, 0, 0), 0.006)
-            out.append(p)
-    elif style == "guard":
-        p = Part("Hair", "head")                                                                  # đầu trơn, tóc cắt sát
-        p.loft([(0.17, 0.134, 0.15), (0.21, 0.128, 0.143, 0, 0.008), (0.25, 0.1, 0.112, 0, 0.012), (0.275, 0.045, 0.05, 0, 0.01)], "bd_dark", 16, 2)
-        out.append(p)
-        p = Part("Coat", "spine")                                                                 # áo khoác dài mịn, vai rộng, một vạch sáng
-        p.loft([(0.14, 0.22 * sw, 0.14 * b), (0.28, 0.24 * sw, 0.15 * b), (0.42, 0.285 * sw, 0.172 * b), (0.54, 0.29 * sw, 0.152 * b)], "bd_dark", 16, 2)
-        p.box((0.06, 0.4, 0.03), (0, 0.34, -0.2 * b), "bd_glow", (0, 0, 0), 0.008)
-        out.append(p)
-        p = Part("CoatSkirt", "hips")
-        p.loft([(0.04, 0.2 * sw, 0.145 * b), (-0.15, 0.215 * sw, 0.155 * b), (-0.4, 0.235 * sw, 0.165 * b), (-0.55, 0.245 * sw, 0.17 * b)], "bd_dark", 16, 2)
-        out.append(p)
-    elif style == "titan":
-        p = Part("Torso", "spine")                                                                # thân rất to, áo ba lỗ ôm: cơ ngực/vai nở tròn
-        p.loft([(0.18, 0.285 * sw, 0.185 * b), (0.32, 0.315 * sw, 0.2 * b), (0.46, 0.33 * sw, 0.2 * b), (0.56, 0.285 * sw, 0.16 * b)], "bd_cloth", 16, 2)
-        p.box((0.1, 0.32, 0.03), (0, 0.38, -0.215 * b), "bd_glow", (0, 0, 0), 0.008)
-        out.append(p)
-        p = Part("Belt", "hips")
-        p.loft([(-0.05, 0.215 * sw, 0.15 * b), (0.05, 0.215 * sw, 0.15 * b)], "bd_dark", 16, 1)
-        out.append(p)
+            p = part("Sleeve_" + tag, "elbow_" + tag)                                              # tay áo rộng
+            p.loft([(-0.04, 0.07 * b, 0.07 * b), (-0.22, 0.115 * b, 0.12 * b), (-0.4, 0.14 * b, 0.145 * b)], "bd_dark", 14, 2)
+    elif kind == "gunner":
+        p = part("Hood", "head")
+        p.loft([(0.0, 0.075, 0.09, 0, 0.03), (0.07, 0.16, 0.18, 0, 0.04), (0.15, 0.18, 0.2, 0, 0.05), (0.23, 0.15, 0.17, 0, 0.045), (0.31, 0.06, 0.08, 0, 0.04)], "bd_dark", 18, 2)
+        p.loft([(0.04, 0.122, 0.14, 0, -0.012), (0.11, 0.13, 0.15, 0, -0.01)], "bd_cloth", 16, 1)    # khăn che nửa mặt dưới
+        p = part("Cloak", "spine")                                                                 # áo choàng dài tới gối
+        p.loft([(0.56, 0.22 * sw, 0.15 * b), (0.4, 0.3 * sw, 0.2 * b, 0, 0.03), (0.0, 0.31 * sw, 0.23 * b, 0, 0.05), (-0.3, 0.33 * sw, 0.25 * b, 0, 0.06)], "bd_dark", 18, 2)
+        p = part("Scarf", "spine")                                                                 # khăn quàng cuộn dày
+        p.loft([(0.53, 0.14, 0.12), (0.6, 0.175, 0.15), (0.68, 0.15, 0.13)], "bd_cloth", 16, 2)
+        p.box((0.1, 0.36, 0.03), (0.08, 0.35, -0.2 * b), "bd_cloth", (0, 0, -8), 0.01)             # đuôi khăn
+        for tag in ("l", "r"):
+            p = part("Cuff_" + tag, "knee_" + tag)                                                 # mép ủng gấp
+            p.loft([(-0.27, 0.07 * b, 0.075 * b), (-0.36, 0.086 * b, 0.09 * b)], "bd_dark", 14, 1)
+    elif kind == "elite":
+        p = part("Hair", "head")                                                                   # tóc dài rủ một bên
+        p.loft([(0.17, 0.136, 0.15), (0.215, 0.13, 0.145, 0, 0.01), (0.26, 0.09, 0.1, 0, 0.012), (0.28, 0.04, 0.045)], "bd_dark", 16, 2)
+        p.loft([(0.0, 0.05, 0.05), (-0.16, 0.058, 0.058), (-0.34, 0.044, 0.044), (-0.5, 0.012, 0.012)], "bd_dark", 12, 2, (4, 0, -6), (0.1, 0.2, -0.08))
+        p = part("Robe", "spine")                                                                  # áo choàng dài chấm đất
+        p.loft([(0.6, 0.15 * sw, 0.13 * b), (0.4, 0.27 * sw, 0.17 * b), (0.1, 0.25 * sw, 0.16 * b), (-0.1, 0.27 * sw, 0.18 * b)], "bd_dark", 18, 2)
+        p = part("RobeSkirt", "hips")
+        p.loft([(0.05, 0.2 * sw, 0.15 * b), (-0.25, 0.27 * sw, 0.2 * b), (-0.6, 0.31 * sw, 0.23 * b), (-0.88, 0.34 * sw, 0.25 * b)], "bd_dark", 20, 2)
+        p.loft([(-0.86, 0.343 * sw, 0.253 * b), (-0.9, 0.343 * sw, 0.253 * b)], "bd_glow", 20)       # viền gấu phát sáng
+        p = part("Collar", "spine")                                                                # cổ áo dựng cao
+        p.loft([(0.52, 0.15, 0.13), (0.64, 0.17, 0.15), (0.74, 0.14, 0.125)], "bd_pants", 16, 2)
+        p = part("Sash", "hips")
+        p.loft([(-0.06, 0.225 * sw, 0.155 * b), (0.05, 0.225 * sw, 0.155 * b)], "bd_glow", 18)
+    elif kind == "rusher":
+        p = part("Cap", "head")                                                                    # mũ lưỡi trai nghiêng
+        p.loft([(0.18, 0.14, 0.152), (0.23, 0.132, 0.145), (0.275, 0.09, 0.1), (0.3, 0.03, 0.035)], "bd_dark", 16, 2, (0, 0, 8))
+        p.box((0.2, 0.014, 0.12), (0, 0.205, -0.17), "bd_dark", (6, 0, 8), 0.005)
+        p = part("Poncho", "spine")                                                                # áo tơi ngắn
+        p.loft([(0.58, 0.2 * sw, 0.14 * b), (0.42, 0.29 * sw, 0.18 * b), (0.22, 0.31 * sw, 0.2 * b)], "bd_dark", 18, 2)
+        p.loft([(0.22, 0.31 * sw, 0.2 * b), (0.19, 0.31 * sw, 0.2 * b)], "bd_glow", 18)
+        p = part("MaskScarf", "head")                                                              # khăn che mặt
+        p.loft([(0.04, 0.122, 0.14, 0, -0.012), (0.11, 0.13, 0.15, 0, -0.01)], "bd_glow", 16, 1)
+        p.box((0.12, 0.5, 0.02), (0, -0.2, 0.19), "bd_glow", (8, 0, 0), 0.008)                        # đuôi khăn dài bay phía sau
+        for tag in ("l", "r"):
+            p = part("Wrap_" + tag, "knee_" + tag)
+            p.loft([(-0.04, 0.09 * b, 0.092 * b), (-0.12, 0.085 * b, 0.088 * b)], "bd_glow", 14)
+    elif kind == "bomber":
+        p = part("Hood", "head")                                                                   # mũ trùm tròn (hạ xuống sau gáy)
+        p.ball((0, 0.12, 0.1), 0.17, "bd_dark", 16, 9, (1.0, 0.9, 0.9))
+        p = part("Coat", "spine")                                                                  # áo khoác dày
+        p.loft([(0.56, 0.22 * sw, 0.16 * b), (0.4, 0.31 * sw, 0.21 * b), (0.1, 0.31 * sw, 0.21 * b), (-0.08, 0.3 * sw, 0.2 * b)], "bd_dark", 20, 2)
+        p = part("FurCollar", "spine")
+        p.loft([(0.52, 0.17, 0.15), (0.6, 0.21, 0.185), (0.7, 0.18, 0.16)], "bd_cloth", 18, 2)
+        p = part("Apron", "hips")                                                                  # tạp dề thợ
+        p.box((0.3 * sw, 0.5, 0.05), (0, -0.14, -0.21 * b), "bd_pants", (0, 0, 0), 0.03)
+        for tag in ("l", "r"):
+            p = part("Glove_" + tag, "hand_" + tag)                                                # găng to
+            p.loft([(0.02, 0.07, 0.07), (-0.05, 0.085, 0.09), (-0.14, 0.08, 0.088)], "bd_dark", 14, 2)
+    elif kind == "titan":
+        p = part("Torso", "spine")                                                                 # thân đồ sộ, ngực trần ôm
+        p.loft([(0.18, 0.285 * sw, 0.185 * b), (0.32, 0.315 * sw, 0.2 * b), (0.46, 0.33 * sw, 0.2 * b), (0.56, 0.285 * sw, 0.16 * b)], "bd_cloth", 18, 2)
+        p = part("HideCloak", "spine")                                                             # tấm da vắt qua một vai
+        p.box((0.5, 0.14, 0.42), (0.16, 0.5, 0.0), "bd_dark", (0, 0, -14), 0.06)
+        p.box((0.32, 0.7, 0.05), (0.2, 0.22, -0.2), "bd_dark", (0, 0, -6), 0.04)
+        p.box((0.32, 0.8, 0.05), (0.2, 0.15, 0.2), "bd_dark", (0, 0, -6), 0.04)
+        p = part("Sash", "hips")                                                                   # đai quấn eo dày + tấm vải trước
+        p.loft([(-0.14, 0.24 * sw, 0.17 * b), (0.08, 0.255 * sw, 0.18 * b)], "bd_pants", 18, 2)
+        p.box((0.24, 0.42, 0.04), (0, -0.28, -0.19 * b), "bd_pants", (0, 0, 0), 0.03)
+        p = part("Scar", "head")                                                                   # vết sẹo ở mặt
+        p.box((0.02, 0.15, 0.012), (0.055, 0.15, -0.15), "bd_dark", (0, 0, 18), 0.002)
         for tag, side in (("l", -1), ("r", 1)):
-            p = Part("Shoulder_" + tag, "shoulder_" + tag)                                        # vai cơ tròn, không giáp
-            p.ball((0.04 * side, 0.03, 0), 0.17, "bd_cloth", 16, 9, (1.0, 0.9, 1.0))
-            out.append(p)
-            p = Part("Wrap_" + tag, "hand_" + tag)                                                # băng quấn tay
-            p.loft([(0.0, 0.07, 0.07), (-0.07, 0.072, 0.072)], "bd_dark", 12, 1)
-            out.append(p)
+            p = part("Shoulder_" + tag, "shoulder_" + tag)
+            p.ball((0.04 * side, 0.03, 0), 0.17, "bd_cloth", 18, 10, (1.0, 0.9, 1.0))
+            p = part("Wrap_" + tag, "hand_" + tag)                                                 # băng quấn tay
+            p.loft([(0.02, 0.07, 0.07), (-0.08, 0.078, 0.078)], "bd_dark", 12, 1)
     return out
 
 
