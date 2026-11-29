@@ -37,7 +37,7 @@ func _ready() -> void:
 	var dark := _mat(color.darkened(0.5), 0.7, 0.4)            # giáp, đai, bốt
 	var skin := _mat(Global.SKIN_COLOR, 0.0, 0.8)              # da
 
-	var hips := _joint("hips", self, Vector3(0.0, 0.96, 0.0))
+	var hips := _joint("hips", self, Vector3(0.0, 1.04, 0.0))
 	var spine := _joint("spine", hips, Vector3.ZERO)
 	# Thân: ngực (child đầu tiên của spine), bụng, đai, cổ.
 	_mesh(spine, _box(Vector3(0.5 * sw, 0.36, 0.28 * bulk)), Vector3(0.0, 0.44, 0.0), cloth)
@@ -46,7 +46,7 @@ func _ready() -> void:
 	_mesh(spine, _box(Vector3(0.1, 0.12, 0.1)), Vector3(0.0, 0.61, 0.0), skin)
 	_mesh(hips, _box(Vector3(0.34 * sw, 0.18, 0.24 * bulk)), Vector3(0.0, -0.06, 0.0), pants)
 
-	var head := _joint("head", spine, Vector3(0.0, 0.58, 0.0))
+	var head := _joint("head", spine, Vector3(0.0, 0.56, 0.0))
 	var hm := SphereMesh.new()
 	hm.radius = 0.13
 	hm.height = 0.26
@@ -56,7 +56,7 @@ func _ready() -> void:
 
 	for side in [-1, 1]:
 		var tag: String = "l" if side < 0 else "r"
-		var sh := _joint("shoulder_" + tag, spine, Vector3(0.26 * sw * side, 0.47, 0.0))
+		var sh := _joint("shoulder_" + tag, spine, Vector3(0.23 * sw * side, 0.45, 0.0))
 		_mesh(sh, _sphere(0.085 * bulk), Vector3.ZERO, cloth)
 		_mesh(sh, _capsule(0.075 * bulk, 0.5), Vector3(0.0, -0.22, 0.0), cloth)
 		var el := _joint("elbow_" + tag, sh, Vector3(0.0, -0.45, 0.0))
@@ -67,10 +67,10 @@ func _ready() -> void:
 		_mesh(hnd, _box(Vector3(0.075, 0.065, 0.04)), Vector3(0.0, -0.115, 0.0), skin)  # các ngón
 		var hp := _joint("hip_" + tag, hips, Vector3(0.12 * side, -0.05, 0.0))
 		_mesh(hp, _capsule(0.115 * bulk, 0.5), Vector3(0.0, -0.22, 0.0), pants)
-		var kn := _joint("knee_" + tag, hp, Vector3(0.0, -0.47, 0.0))
+		var kn := _joint("knee_" + tag, hp, Vector3(0.0, -0.52, 0.0))
 		_mesh(kn, _sphere(0.095 * bulk), Vector3.ZERO, pants)
 		_mesh(kn, _capsule(0.088 * bulk, 0.42), Vector3(0.0, -0.18, 0.0), pants)
-		var ak := _joint("ankle_" + tag, kn, Vector3(0.0, -0.4, 0.0))
+		var ak := _joint("ankle_" + tag, kn, Vector3(0.0, -0.43, 0.0))
 		_mesh(ak, _box(Vector3(0.13, 0.08, 0.27)), Vector3(0.0, 0.0, -0.05), dark)      # bốt
 		_mesh(ak, _box(Vector3(0.12, 0.1, 0.12)), Vector3(0.0, 0.07, 0.02), dark)       # cổ bốt
 		if int(rig["armor"]) >= 1:

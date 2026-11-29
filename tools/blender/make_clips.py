@@ -21,15 +21,15 @@ BLEND = os.environ.get("REDLINER_CLIP_BLEND", "")
 FPS = 30
 JOINTS = ["hips", "spine", "head", "shoulder_l", "elbow_l", "hand_l", "shoulder_r", "elbow_r", "hand_r",
           "hip_l", "knee_l", "ankle_l", "hip_r", "knee_r", "ankle_r"]
-SPEC = {"hips": ("", (0.0, 0.96, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.58, 0.0))}
+SPEC = {"hips": ("", (0.0, 1.04, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.56, 0.0))}
 for _tag, _side in (("l", -1), ("r", 1)):
-    SPEC["shoulder_" + _tag] = ("spine", (0.26 * _side, 0.47, 0.0))
+    SPEC["shoulder_" + _tag] = ("spine", (0.23 * _side, 0.45, 0.0))
     SPEC["elbow_" + _tag] = ("shoulder_" + _tag, (0.0, -0.45, 0.0))
     SPEC["hand_" + _tag] = ("elbow_" + _tag, (0.0, -0.42, 0.0))
     SPEC["hip_" + _tag] = ("hips", (0.12 * _side, -0.05, 0.0))
-    SPEC["knee_" + _tag] = ("hip_" + _tag, (0.0, -0.47, 0.0))
-    SPEC["ankle_" + _tag] = ("knee_" + _tag, (0.0, -0.4, 0.0))
-HIPS_Y0 = 0.96
+    SPEC["knee_" + _tag] = ("hip_" + _tag, (0.0, -0.52, 0.0))
+    SPEC["ankle_" + _tag] = ("knee_" + _tag, (0.0, -0.43, 0.0))
+HIPS_Y0 = 1.04
 
 
 def g(v):

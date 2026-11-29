@@ -21,12 +21,12 @@ OUT_DIR = os.environ.get("REDLINER_BOT_OUT", tempfile.gettempdir())
 
 # Sao chép `Global.RIG` (visual_data.gd): shoulder / bulk / armor / glow / style.
 RIG = {
-    "swordsman": {"shoulder": 1.25, "bulk": 1.1, "armor": 1, "glow": False, "style": "ronin"},
-    "gunner": {"shoulder": 0.85, "bulk": 0.8, "armor": 0, "glow": False, "style": "ranger"},
-    "elite": {"shoulder": 1.4, "bulk": 1.3, "armor": 2, "glow": True, "style": "guard"},
-    "rusher": {"shoulder": 0.9, "bulk": 0.85, "armor": 0, "glow": True, "style": "ronin"},
-    "bomber": {"shoulder": 1.1, "bulk": 1.25, "armor": 1, "glow": False, "style": "ranger"},
-    "titan": {"shoulder": 1.3, "bulk": 1.2, "armor": 0, "glow": False, "style": "titan"},
+    "swordsman": {"shoulder": 1.1, "bulk": 1.1, "armor": 1, "glow": False, "style": "ronin"},
+    "gunner": {"shoulder": 0.78, "bulk": 0.8, "armor": 0, "glow": False, "style": "ranger"},
+    "elite": {"shoulder": 1.25, "bulk": 1.3, "armor": 2, "glow": True, "style": "guard"},
+    "rusher": {"shoulder": 0.82, "bulk": 0.85, "armor": 0, "glow": True, "style": "ronin"},
+    "bomber": {"shoulder": 1.0, "bulk": 1.25, "armor": 1, "glow": False, "style": "ranger"},
+    "titan": {"shoulder": 1.2, "bulk": 1.2, "armor": 0, "glow": False, "style": "titan"},
 }
 ROLE_COLORS = {  # chỉ để xem trong Blender
     "bd_cloth": (0.85, 0.85, 0.9), "bd_pants": (0.6, 0.6, 0.63), "bd_dark": (0.42, 0.42, 0.45),
@@ -35,8 +35,9 @@ ROLE_COLORS = {  # chỉ để xem trong Blender
 ROLES = list(ROLE_COLORS.keys())
 # M44b: mức chi tiết. Tiết diện tròn nhiều cạnh hơn (x1.5) và nội suy thêm 1 vòng giữa các tiết diện -> thân mượt hơn, ngân sách bot ~20000, Titan ~30000.
 # Tỉ lệ cơ thể M44b (người thật ~7,3 đầu): chân dài hơn, thân ngắn + hẹp, đầu nhỏ, cổ dài. (sx, sy, sz) theo toạ độ Godot cục bộ của khớp.
-JOINT_SCALE = {"spine": (0.9, 0.935, 0.95), "head": (0.9, 0.9, 0.9),
-               "hip_l": (1.0, 1.044, 1.0), "hip_r": (1.0, 1.044, 1.0), "knee_l": (1.0, 1.026, 1.0), "knee_r": (1.0, 1.026, 1.0)}
+JOINT_SCALE = {"spine": (0.85, 0.903, 0.95), "head": (0.9, 0.9, 0.9),
+               "hip_l": (1.12, 1.156, 1.12), "hip_r": (1.12, 1.156, 1.12), "knee_l": (1.12, 1.103, 1.12), "knee_r": (1.12, 1.103, 1.12),
+               "shoulder_l": (1.15, 1.0, 1.15), "shoulder_r": (1.15, 1.0, 1.15), "elbow_l": (1.12, 1.0, 1.12), "elbow_r": (1.12, 1.0, 1.12)}
 RING_MUL = 2.0
 EXTRA_SUB = 2
 
@@ -266,14 +267,14 @@ def build_kind(kind):
         mats[role] = m
 
     # ---- 15 Empty khớp: [cha, vị trí cục bộ] (Godot) ----
-    spec = {"hips": ("", (0.0, 0.96, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.58, 0.0))}
+    spec = {"hips": ("", (0.0, 1.04, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.56, 0.0))}
     for tag, side in (("l", -1), ("r", 1)):
-        spec["shoulder_" + tag] = ("spine", (0.26 * sw * side, 0.47, 0.0))
+        spec["shoulder_" + tag] = ("spine", (0.23 * sw * side, 0.45, 0.0))
         spec["elbow_" + tag] = ("shoulder_" + tag, (0.0, -0.45, 0.0))
         spec["hand_" + tag] = ("elbow_" + tag, (0.0, -0.42, 0.0))
         spec["hip_" + tag] = ("hips", (0.12 * side, -0.05, 0.0))
-        spec["knee_" + tag] = ("hip_" + tag, (0.0, -0.47, 0.0))
-        spec["ankle_" + tag] = ("knee_" + tag, (0.0, -0.4, 0.0))
+        spec["knee_" + tag] = ("hip_" + tag, (0.0, -0.52, 0.0))
+        spec["ankle_" + tag] = ("knee_" + tag, (0.0, -0.43, 0.0))
     joints = {}
     for name, (parent, pos) in spec.items():          # thứ tự khai báo: cha luôn đứng trước con
         e = bpy.data.objects.new(name, None)
@@ -288,8 +289,8 @@ def build_kind(kind):
     parts = []
     # ---- Thân: ngực nở phía trước, eo thon, vai, cổ, xương đòn ----
     p = Part("Torso", "spine")
-    p.loft([(-0.03, 0.2 * sw, 0.12 * b, 0, 0.0), (0.05, 0.198 * sw, 0.124 * b, 0, 0.0), (0.16, 0.18 * sw, 0.112 * b, 0, 0.005),
-            (0.28, 0.205 * sw, 0.13 * b, 0, -0.008), (0.4, 0.248 * sw, 0.15 * b, 0, -0.015), (0.5, 0.268 * sw, 0.14 * b, 0, -0.006),
+    p.loft([(-0.03, 0.2 * sw, 0.12 * b, 0, 0.0), (0.05, 0.18 * sw, 0.124 * b, 0, 0.0), (0.16, 0.16 * sw, 0.112 * b, 0, 0.005),
+            (0.28, 0.205 * sw, 0.13 * b, 0, -0.008), (0.4, 0.248 * sw, 0.165 * b, 0, -0.015), (0.5, 0.268 * sw, 0.14 * b, 0, -0.006),
             (0.57, 0.2 * sw, 0.1 * b, 0, 0.0), (0.61, 0.09, 0.075)], "bd_cloth", 16, 2)
     p.loft([(-0.045, 0.218 * sw, 0.134 * b), (0.045, 0.218 * sw, 0.134 * b)], "bd_dark", 16, 1)                                       # đai
     p.box((0.05, 0.045, 0.04), (0, 0.0, -0.143 * b), "bd_glow", (0, 0, 0), 0.008)                                                    # khoá đai
@@ -342,11 +343,11 @@ def build_kind(kind):
         parts.append(p)
         # ---- Chân: đùi, gối, ống chân, giày ----
         p = Part("Thigh_" + tag, "hip_" + tag)
-        p.loft([(0.03, 0.108 * b, 0.11 * b), (-0.08, 0.118 * b, 0.12 * b), (-0.2, 0.112 * b, 0.112 * b), (-0.33, 0.094 * b, 0.092 * b), (-0.45, 0.082 * b, 0.082 * b)], "bd_pants", 14, 2)
+        p.loft([(0.03, 0.105 * b, 0.108 * b), (-0.1, 0.122 * b, 0.126 * b), (-0.22, 0.114 * b, 0.116 * b), (-0.34, 0.094 * b, 0.094 * b), (-0.45, 0.078 * b, 0.078 * b)], "bd_pants", 14, 2)
         parts.append(p)
         p = Part("Shin_" + tag, "knee_" + tag)
         p.ball((0, 0, 0), 0.086 * b, "bd_pants", 12, 6)
-        p.loft([(0.0, 0.08 * b, 0.08 * b), (-0.08, 0.078 * b, 0.082 * b, 0, 0.006), (-0.2, 0.065 * b, 0.07 * b, 0, 0.006), (-0.3, 0.054 * b, 0.056 * b), (-0.37, 0.05 * b, 0.05 * b), (-0.39, 0.062 * b, 0.062 * b)], "bd_pants", 14, 2)
+        p.loft([(0.0, 0.08 * b, 0.08 * b), (-0.1, 0.082 * b, 0.092 * b, 0, 0.012), (-0.2, 0.066 * b, 0.074 * b, 0, 0.008), (-0.3, 0.054 * b, 0.056 * b), (-0.37, 0.05 * b, 0.05 * b), (-0.39, 0.062 * b, 0.062 * b)], "bd_pants", 14, 2)
         parts.append(p)
         p = Part("Boot_" + tag, "ankle_" + tag)
         p.box((0.135, 0.03, 0.3), (0, -0.025, -0.06), "bd_dark", (0, 0, 0), 0.01)                        # đế

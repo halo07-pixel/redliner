@@ -131,12 +131,12 @@ const ENV: Dictionary = {
 ## armor 0=không, 1=vai nhỏ, 2=vai lớn+ngực; weapon: "none"/"sword"/"gun"; glow = vạch sáng (emissive).
 const RIG: Dictionary = {
 	"dummy": {"shoulder": 1.0, "bulk": 1.0, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
-	"swordsman": {"shoulder": 1.25, "bulk": 1.1, "armor": 1, "weapon": "sword", "glow": false, "style": "ronin"},
-	"gunner": {"shoulder": 0.85, "bulk": 0.8, "armor": 0, "weapon": "gun", "glow": false, "style": "ranger"},
-	"elite": {"shoulder": 1.4, "bulk": 1.3, "armor": 2, "weapon": "sword", "glow": true, "style": "guard"},
-	"rusher": {"shoulder": 0.9, "bulk": 0.85, "armor": 0, "weapon": "sword", "glow": true, "style": "ronin"},
-	"bomber": {"shoulder": 1.1, "bulk": 1.25, "armor": 1, "weapon": "gun", "glow": false, "style": "ranger"},
-	"titan": {"shoulder": 1.3, "bulk": 1.2, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
+	"swordsman": {"shoulder": 1.1, "bulk": 1.1, "armor": 1, "weapon": "sword", "glow": false, "style": "ronin"},
+	"gunner": {"shoulder": 0.78, "bulk": 0.8, "armor": 0, "weapon": "gun", "glow": false, "style": "ranger"},
+	"elite": {"shoulder": 1.25, "bulk": 1.3, "armor": 2, "weapon": "sword", "glow": true, "style": "guard"},
+	"rusher": {"shoulder": 0.82, "bulk": 0.85, "armor": 0, "weapon": "sword", "glow": true, "style": "ronin"},
+	"bomber": {"shoulder": 1.0, "bulk": 1.25, "armor": 1, "weapon": "gun", "glow": false, "style": "ranger"},
+	"titan": {"shoulder": 1.2, "bulk": 1.2, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
 }
 
 ## Màu da dùng chung cho đầu, cổ, bàn tay (thân/quần áo lấy màu theo loại bot).

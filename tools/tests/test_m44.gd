@@ -57,15 +57,15 @@ func _aabb_of(meshes: Array, frame: Node3D = null) -> AABB:
 ## Vị trí cục bộ mong đợi của từng khớp theo `mannequin.gd` + Global.RIG.
 func _expected(kind: String) -> Dictionary:
 	var sw: float = float(G.RIG[kind]["shoulder"])
-	var e: Dictionary = {"hips": Vector3(0.0, 0.96, 0.0), "spine": Vector3.ZERO, "head": Vector3(0.0, 0.58, 0.0)}
+	var e: Dictionary = {"hips": Vector3(0.0, 1.04, 0.0), "spine": Vector3.ZERO, "head": Vector3(0.0, 0.56, 0.0)}
 	for tag in ["l", "r"]:
 		var side: float = -1.0 if tag == "l" else 1.0
-		e["shoulder_" + tag] = Vector3(0.26 * sw * side, 0.47, 0.0)
+		e["shoulder_" + tag] = Vector3(0.23 * sw * side, 0.45, 0.0)
 		e["elbow_" + tag] = Vector3(0.0, -0.45, 0.0)
 		e["hand_" + tag] = Vector3(0.0, -0.42, 0.0)
 		e["hip_" + tag] = Vector3(0.12 * side, -0.05, 0.0)
-		e["knee_" + tag] = Vector3(0.0, -0.47, 0.0)
-		e["ankle_" + tag] = Vector3(0.0, -0.4, 0.0)
+		e["knee_" + tag] = Vector3(0.0, -0.52, 0.0)
+		e["ankle_" + tag] = Vector3(0.0, -0.43, 0.0)
 	return e
 
 
