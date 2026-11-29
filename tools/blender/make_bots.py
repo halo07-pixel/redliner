@@ -239,8 +239,6 @@ def style_parts(kind, rig, sw, b):
         p = part("Scar", "head")                                                                   # vết sẹo ở mặt
         p.box((0.02, 0.15, 0.012), (0.055, 0.15, -0.15), "bd_dark", (0, 0, 18), 0.002)
         for tag, side in (("l", -1), ("r", 1)):
-            p = part("Shoulder_" + tag, "shoulder_" + tag)
-            p.ball((0.02 * side, 0.02, 0), 0.125, "bd_cloth", 18, 10, (1.0, 0.95, 1.0))
             p = part("Wrap_" + tag, "hand_" + tag)                                                 # băng quấn tay
             p.loft([(0.02, 0.07, 0.07), (-0.08, 0.078, 0.078)], "bd_dark", 12, 1)
     return out

@@ -52,11 +52,13 @@ def graph(sw, b):
     """Đồ thị xương cho Skin modifier: nút -> (vị trí Godot, bán kính). Cạnh nối theo tên."""
     j = joint_positions(sw)
     hy = j["hips"][1]
+    bt = b                       # thân dùng bulk đầy đủ; tay chân giới hạn ~1.12 để Titan (đã phóng 1,5x trong game) không phồng
+    b = min(b, 1.12)
     N = {}
-    N["pelvis"] = ((0, hy - 0.02, 0.0), (0.155 * sw, 0.115 * b))
-    N["waist"] = ((0, hy + 0.17, 0.0), (0.135 * sw, 0.105 * b))
-    N["chest"] = ((0, hy + 0.34, 0.0), (0.2 * sw, 0.145 * b))
-    N["shcen"] = ((0, hy + 0.45, 0.0), (0.13 * sw, 0.1 * b))
+    N["pelvis"] = ((0, hy - 0.02, 0.0), (0.15 * sw, 0.115 * bt))
+    N["waist"] = ((0, hy + 0.17, 0.0), (0.135 * sw, 0.105 * bt))
+    N["chest"] = ((0, hy + 0.34, 0.0), (0.2 * sw, 0.145 * bt))
+    N["shcen"] = ((0, hy + 0.45, 0.0), (0.13 * sw, 0.1 * bt))
     N["neck"] = ((0, hy + 0.54, 0.0), (0.055, 0.055))
     N["head"] = ((0, hy + 0.69, 0.0), (0.108, 0.12))
     N["crown"] = ((0, hy + 0.78, 0.0), (0.06, 0.07))
@@ -73,8 +75,14 @@ def graph(sw, b):
         N["ak_" + tag] = ((ak[0], ak[1] + 0.02, 0.0), (0.045 * b, 0.048 * b))
         N["to_" + tag] = ((ak[0], ak[1] - 0.005, -0.15), (0.048 * b, 0.034))
         N["he_" + tag] = ((ak[0], ak[1] - 0.005, 0.03), (0.046 * b, 0.04))
-        E += [("shcen", "sh_" + tag), ("sh_" + tag, "el_" + tag), ("el_" + tag, "wr_" + tag), ("wr_" + tag, "ha_" + tag),
-              ("pelvis", "hp_" + tag), ("hp_" + tag, "kn_" + tag), ("kn_" + tag, "ak_" + tag), ("ak_" + tag, "to_" + tag), ("ak_" + tag, "he_" + tag)]
+        # đường cong cơ: bắp tay, bắp cẳng tay, đùi, bắp chân; ngón cái
+        N["bi_" + tag] = ((sh[0], sh[1] - 0.17, 0.0), (0.068 * b, 0.07 * b))
+        N["fo_" + tag] = ((el[0], el[1] - 0.1, 0.0), (0.05 * b, 0.05 * b))
+        N["th_" + tag] = ((hp[0], hp[1] - 0.2, 0.0), (0.098 * b, 0.1 * b))
+        N["ca_" + tag] = ((kn[0], kn[1] - 0.11, 0.012), (0.066 * b, 0.075 * b))
+        N["tb_" + tag] = ((hd[0] - (-1 if tag == "l" else 1) * 0.045, hd[1] - 0.012, -0.018), (0.014 * b, 0.014 * b))
+        E += [("shcen", "sh_" + tag), ("sh_" + tag, "bi_" + tag), ("bi_" + tag, "el_" + tag), ("el_" + tag, "fo_" + tag), ("fo_" + tag, "wr_" + tag), ("wr_" + tag, "ha_" + tag), ("wr_" + tag, "tb_" + tag),
+              ("pelvis", "hp_" + tag), ("hp_" + tag, "th_" + tag), ("th_" + tag, "kn_" + tag), ("kn_" + tag, "ca_" + tag), ("ca_" + tag, "ak_" + tag), ("ak_" + tag, "to_" + tag), ("ak_" + tag, "he_" + tag)]
     return j, N, E
 
 
@@ -159,7 +167,7 @@ def build(kind):
             role = "bd_dark"
         elif near.startswith(("shoulder_", "elbow_")):
             role = "bd_cloth"
-        elif gp[1] < hy - 0.01:
+        elif gp[1] < hy - 0.03:                 # đường quần thẳng ngang (không theo xương nên không răng cưa)
             role = "bd_pants"
         else:
             role = "bd_cloth"
@@ -187,7 +195,7 @@ def build(kind):
     for v in me2.vertices:
         gp = (v.co.x, v.co.z, -v.co.y)
         ds = sorted(((seg_dist(gp, *seg[jn]), jn) for jn in seg))[:3]
-        ws = [1.0 / (d + 0.02) ** 4 for d, _ in ds]
+        ws = [1.0 / (d + 0.012) ** 6 for d, _ in ds]
         tot = sum(ws)
         for (d, jn), w in zip(ds, ws):
             ob.vertex_groups[jn].add([v.index], w / tot, "REPLACE")

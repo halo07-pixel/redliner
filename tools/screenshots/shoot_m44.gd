@@ -75,5 +75,12 @@ func _run() -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png("%s/m44b_swing.png" % out_dir)
-	print("saved run, swing")
+	cam.position = Vector3(3.2, 1.7, -4.2)      # cận Titan đang chém
+	cam.rotation_degrees = Vector3(-8.0, 180.0, 0.0)
+	cam.fov = 40.0
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44b_titan_swing.png" % out_dir)
+	print("saved run, swing, titan")
 	quit()
