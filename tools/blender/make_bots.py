@@ -34,6 +34,9 @@ ROLE_COLORS = {  # chỉ để xem trong Blender
 }
 ROLES = list(ROLE_COLORS.keys())
 # M44b: mức chi tiết. Tiết diện tròn nhiều cạnh hơn (x1.5) và nội suy thêm 1 vòng giữa các tiết diện -> thân mượt hơn, ngân sách bot ~20000, Titan ~30000.
+# Tỉ lệ cơ thể M44b (người thật ~7,3 đầu): chân dài hơn, thân ngắn + hẹp, đầu nhỏ, cổ dài. (sx, sy, sz) theo toạ độ Godot cục bộ của khớp.
+JOINT_SCALE = {"spine": (0.9, 0.935, 0.95), "head": (0.9, 0.9, 0.9),
+               "hip_l": (1.0, 1.044, 1.0), "hip_r": (1.0, 1.044, 1.0), "knee_l": (1.0, 1.026, 1.0), "knee_r": (1.0, 1.026, 1.0)}
 RING_MUL = 2.0
 EXTRA_SUB = 2
 
@@ -134,6 +137,9 @@ class Part:
             f.smooth = False
 
     def build(self, mats, joints):
+        sc = JOINT_SCALE.get(self.joint)
+        if sc:   # M44b: chỉnh tỉ lệ (hình viết theo số đo cũ) -> thân ngắn/hẹp hơn, đầu nhỏ hơn, chân dài hơn; vec theo trục Blender (x, -z, y)
+            bmesh.ops.scale(self.bm, vec=Vector((sc[0], sc[2], sc[1])), verts=self.bm.verts)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         me = bpy.data.meshes.new(self.name + "Mesh")
         self.bm.to_mesh(me)
@@ -225,10 +231,9 @@ def style_parts(kind, rig, sw, b):
     elif kind == "titan":
         p = part("Torso", "spine")                                                                 # thân đồ sộ, ngực trần ôm
         p.loft([(0.18, 0.285 * sw, 0.185 * b), (0.32, 0.315 * sw, 0.2 * b), (0.46, 0.33 * sw, 0.2 * b), (0.56, 0.285 * sw, 0.16 * b)], "bd_cloth", 18, 2)
-        p = part("HideCloak", "spine")                                                             # tấm da vắt qua một vai
-        p.box((0.5, 0.14, 0.42), (0.16, 0.5, 0.0), "bd_dark", (0, 0, -14), 0.06)
-        p.box((0.32, 0.7, 0.05), (0.2, 0.22, -0.2), "bd_dark", (0, 0, -6), 0.04)
-        p.box((0.32, 0.8, 0.05), (0.2, 0.15, 0.2), "bd_dark", (0, 0, -6), 0.04)
+        p = part("Strap", "spine")                                                                 # dây da chéo ngực
+        p.box((0.09, 0.78, 0.04), (0.0, 0.3, -0.2 * b), "bd_dark", (0, 0, -32), 0.02)
+        p.box((0.09, 0.78, 0.04), (0.0, 0.3, 0.2 * b), "bd_dark", (0, 0, -32), 0.02)
         p = part("Sash", "hips")                                                                   # đai quấn eo dày + tấm vải trước
         p.loft([(-0.14, 0.24 * sw, 0.17 * b), (0.08, 0.255 * sw, 0.18 * b)], "bd_pants", 18, 2)
         p.box((0.24, 0.42, 0.04), (0, -0.28, -0.19 * b), "bd_pants", (0, 0, 0), 0.03)
@@ -236,7 +241,7 @@ def style_parts(kind, rig, sw, b):
         p.box((0.02, 0.15, 0.012), (0.055, 0.15, -0.15), "bd_dark", (0, 0, 18), 0.002)
         for tag, side in (("l", -1), ("r", 1)):
             p = part("Shoulder_" + tag, "shoulder_" + tag)
-            p.ball((0.04 * side, 0.03, 0), 0.17, "bd_cloth", 18, 10, (1.0, 0.9, 1.0))
+            p.ball((0.02 * side, 0.02, 0), 0.125, "bd_cloth", 18, 10, (1.0, 0.95, 1.0))
             p = part("Wrap_" + tag, "hand_" + tag)                                                 # băng quấn tay
             p.loft([(0.02, 0.07, 0.07), (-0.08, 0.078, 0.078)], "bd_dark", 12, 1)
     return out
@@ -261,14 +266,14 @@ def build_kind(kind):
         mats[role] = m
 
     # ---- 15 Empty khớp: [cha, vị trí cục bộ] (Godot) ----
-    spec = {"hips": ("", (0.0, 0.92, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.62, 0.0))}
+    spec = {"hips": ("", (0.0, 0.96, 0.0)), "spine": ("hips", (0, 0, 0)), "head": ("spine", (0.0, 0.58, 0.0))}
     for tag, side in (("l", -1), ("r", 1)):
-        spec["shoulder_" + tag] = ("spine", (0.3 * sw * side, 0.52, 0.0))
+        spec["shoulder_" + tag] = ("spine", (0.26 * sw * side, 0.47, 0.0))
         spec["elbow_" + tag] = ("shoulder_" + tag, (0.0, -0.45, 0.0))
         spec["hand_" + tag] = ("elbow_" + tag, (0.0, -0.42, 0.0))
-        spec["hip_" + tag] = ("hips", (0.13 * side, -0.05, 0.0))
-        spec["knee_" + tag] = ("hip_" + tag, (0.0, -0.45, 0.0))
-        spec["ankle_" + tag] = ("knee_" + tag, (0.0, -0.38, 0.0))
+        spec["hip_" + tag] = ("hips", (0.12 * side, -0.05, 0.0))
+        spec["knee_" + tag] = ("hip_" + tag, (0.0, -0.47, 0.0))
+        spec["ankle_" + tag] = ("knee_" + tag, (0.0, -0.4, 0.0))
     joints = {}
     for name, (parent, pos) in spec.items():          # thứ tự khai báo: cha luôn đứng trước con
         e = bpy.data.objects.new(name, None)
