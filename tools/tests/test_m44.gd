@@ -99,6 +99,10 @@ func _run() -> void:
 		var raw: Node3D = (load(path) as PackedScene).instantiate()
 		root.add_child(raw)
 		tris[kind] = _tris(raw)
+		var skin_scene: Node3D = (load(String(L["bodies"][kind])) as PackedScene).instantiate()   # M44b: thân liền mạch (lưới skinned)
+		root.add_child(skin_scene)
+		tris[kind] += _tris(skin_scene)
+		skin_scene.queue_free()
 		_check(tris[kind] >= 400 and tris[kind] <= (int(L["budget"]["titan"]) if kind == "titan" else bot_budget), "%d tam giác trong ngân sách %d" % [tris[kind], (int(L["budget"]["titan"]) if kind == "titan" else bot_budget)])
 		raw.queue_free()
 

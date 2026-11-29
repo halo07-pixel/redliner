@@ -44,6 +44,15 @@ const LOWPOLY: Dictionary = {
 		"bomber": "res://assets/characters/lowpoly/bomber.glb",
 		"titan": "res://assets/characters/lowpoly/titan.glb",
 	},
+	# M44b: thân liền mạch có xương (Skeleton3D 15 xương trùng 15 khớp); thiếu file -> has_asset false -> chủ nhân dùng lớp cũ
+	"bodies": {
+		"swordsman": "res://assets/characters/lowpoly/swordsman_body.glb",
+		"gunner": "res://assets/characters/lowpoly/gunner_body.glb",
+		"elite": "res://assets/characters/lowpoly/elite_body.glb",
+		"rusher": "res://assets/characters/lowpoly/rusher_body.glb",
+		"bomber": "res://assets/characters/lowpoly/bomber_body.glb",
+		"titan": "res://assets/characters/lowpoly/titan_body.glb",
+	},
 	# M45: module bản đồ Vô Tận (mesh trong khối đơn vị, co giãn theo hộp va chạm; xem scripts/endless_modules.gd)
 	"map": {
 		"building_block": "res://assets/map/lowpoly/building_block.glb",
@@ -66,7 +75,7 @@ const LOWPOLY: Dictionary = {
 	"axe": "res://assets/weapons/lowpoly/axe.glb",
 	"dagger": "res://assets/weapons/lowpoly/dagger.glb",
 	# Ngân sách tam giác tối đa mỗi loại (đếm theo mesh trong .glb)
-	"budget": {"bot": 28000, "titan": 34000, "weapon": 600, "prop": 3000, "cell": 40000},
+	"budget": {"bot": 42000, "titan": 36000, "weapon": 600, "prop": 3000, "cell": 40000},
 }
 
 ## Độ kim loại / nhám / cường độ phát sáng theo vai trò.

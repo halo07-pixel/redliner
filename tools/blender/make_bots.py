@@ -230,8 +230,6 @@ def style_parts(kind, rig, sw, b):
             p = part("Glove_" + tag, "hand_" + tag)                                                # găng to
             p.loft([(0.02, 0.07, 0.07), (-0.05, 0.085, 0.09), (-0.14, 0.08, 0.088)], "bd_dark", 14, 2)
     elif kind == "titan":
-        p = part("Torso", "spine")                                                                 # thân đồ sộ, ngực trần ôm
-        p.loft([(0.18, 0.285 * sw, 0.185 * b), (0.32, 0.315 * sw, 0.2 * b), (0.46, 0.33 * sw, 0.2 * b), (0.56, 0.285 * sw, 0.16 * b)], "bd_cloth", 18, 2)
         p = part("Strap", "spine")                                                                 # dây da chéo ngực
         p.box((0.09, 0.78, 0.04), (0.0, 0.3, -0.2 * b), "bd_dark", (0, 0, -32), 0.02)
         p.box((0.09, 0.78, 0.04), (0.0, 0.3, 0.2 * b), "bd_dark", (0, 0, -32), 0.02)
@@ -289,24 +287,15 @@ def build_kind(kind):
     parts = []
     # ---- Thân: ngực nở phía trước, eo thon, vai, cổ, xương đòn ----
     p = Part("Torso", "spine")
-    p.loft([(-0.03, 0.2 * sw, 0.12 * b, 0, 0.0), (0.05, 0.18 * sw, 0.124 * b, 0, 0.0), (0.16, 0.16 * sw, 0.112 * b, 0, 0.005),
-            (0.28, 0.205 * sw, 0.13 * b, 0, -0.008), (0.4, 0.248 * sw, 0.165 * b, 0, -0.015), (0.5, 0.268 * sw, 0.14 * b, 0, -0.006),
-            (0.57, 0.2 * sw, 0.1 * b, 0, 0.0), (0.61, 0.09, 0.075)], "bd_cloth", 16, 2)
     p.loft([(-0.045, 0.218 * sw, 0.134 * b), (0.045, 0.218 * sw, 0.134 * b)], "bd_dark", 16, 1)                                       # đai
     p.box((0.05, 0.045, 0.04), (0, 0.0, -0.143 * b), "bd_glow", (0, 0, 0), 0.008)                                                    # khoá đai
-    p.loft([(0.57, 0.065, 0.065), (0.62, 0.058, 0.058), (0.7, 0.052, 0.054, 0, -0.004)], "bd_skin", 12, 1)                           # cổ
     p.box((0.13, 0.035, 0.06), (0, 0.585, -0.035), "bd_dark", (-22, 0, 0), 0.006)                                                    # cổ áo trước
     p.box((0.13, 0.04, 0.05), (0, 0.6, 0.045), "bd_dark", (20, 0, 0), 0.006)                                                         # cổ áo sau
     if rig["glow"]:
         p.box((0.1, 0.5, 0.02), (0, 0.3, -0.21 * b), "bd_glow", (0, 0, 0), 0.004)
     parts.append(p)
-    p = Part("Pelvis", "hips")
-    p.loft([(0.05, 0.18 * sw, 0.12 * b), (-0.02, 0.19 * sw, 0.126 * b), (-0.1, 0.19 * sw, 0.13 * b, 0, 0.01), (-0.17, 0.168 * sw, 0.115 * b)], "bd_pants", 16, 2)
-    parts.append(p)
     # ---- Đầu: sọ, hàm, mũi, mắt, tai ----
     p = Part("Head", "head")
-    p.loft([(0.0, 0.052, 0.062, 0, -0.012), (0.03, 0.085, 0.1, 0, -0.008), (0.065, 0.113, 0.13, 0, -0.004), (0.11, 0.128, 0.143),
-            (0.16, 0.13, 0.146), (0.205, 0.113, 0.128), (0.245, 0.08, 0.09), (0.268, 0.04, 0.045), (0.276, 0.015, 0.017)], "bd_skin", 16, 2)
     p.box((0.034, 0.06, 0.05), (0, 0.11, -0.157), "bd_skin", (-12, 0, 0), 0.006)                                                      # sống mũi
     p.box((0.05, 0.022, 0.04), (0, 0.082, -0.155), "bd_skin", (0, 0, 0), 0.005)                                                       # chóp mũi
     p.box((0.1, 0.03, 0.025), (0, 0.045, -0.13), "bd_skin", (-10, 0, 0), 0.005)                                                       # cằm
@@ -357,6 +346,8 @@ def build_kind(kind):
         p.box((0.112, 0.1, 0.11), (0, 0.04, 0.025), "bd_dark", (0, 0, 0), 0.014)                         # gót + cổ
         p.loft([(0.03, 0.062, 0.066, 0, 0.018), (0.11, 0.066, 0.07, 0, 0.018), (0.145, 0.07, 0.074, 0, 0.018)], "bd_dark", 14, 1)   # cổ giày
         parts.append(p)
+    # M44b: thân/tay/chân/bàn tay/giày nay là MỘT lưới liền có xương (make_skinned_bodies.py -> <kind>_body.glb); file này chỉ giữ chi tiết gắn khớp
+    parts = [pt for pt in parts if not pt.name.startswith(("Arm_", "Forearm_", "Hand_", "Thigh_", "Shin_", "Boot_"))]
     parts += style_parts(kind, rig, sw, b)
 
     objs = [pt.build(mats, joints) for pt in parts]

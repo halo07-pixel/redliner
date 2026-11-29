@@ -12,7 +12,8 @@ const LowpolyClipsScript = preload("res://scripts/lowpoly_clips.gd")
 
 
 static func has_asset(k: String) -> bool:
-	return bool(VisualData.LOWPOLY["enabled"]) and VisualData.LOWPOLY["bots"].has(k) and ResourceLoader.exists(String(VisualData.LOWPOLY["bots"][k]))
+	return bool(VisualData.LOWPOLY["enabled"]) and VisualData.LOWPOLY["bots"].has(k) and ResourceLoader.exists(String(VisualData.LOWPOLY["bots"][k])) \
+			and VisualData.LOWPOLY["bodies"].has(k) and ResourceLoader.exists(String(VisualData.LOWPOLY["bodies"][k]))
 
 
 ## Nạp nền model + vũ khí khi vào trận (như MannequinGltf.warm_up).
@@ -21,10 +22,17 @@ static func warm_up() -> void:
 	for k in VisualData.LOWPOLY["bots"]:
 		if has_asset(k):
 			ResourceLoader.load_threaded_request(String(VisualData.LOWPOLY["bots"][k]))
+			ResourceLoader.load_threaded_request(String(VisualData.LOWPOLY["bodies"][k]))
 	for k in MannequinGltfScript.WEAPONS:
 		var f: String = String(MannequinGltfScript.weapon_config(k)["file"])
 		if f.ends_with(".glb") and ResourceLoader.exists(f):
 			ResourceLoader.load_threaded_request(f)
+
+
+var skeleton: Skeleton3D = null            # thân liền mạch (M44b): chép biến đổi 15 khớp sang 15 xương mỗi khung hình
+var skin_root: Node3D = null
+var _bone_joint: Array = []                # [(chỉ số xương, nút khớp)] theo thứ tự cha trước con
+var _skin_r: Basis = Basis.IDENTITY        # khung trục xoay gốc của armature xuất từ Blender
 
 
 func _ready() -> void:
@@ -36,7 +44,9 @@ func _ready() -> void:
 	add_child(hips)
 	for jn in JOINT_NAMES:
 		joints[jn] = hips if jn == "hips" else hips.find_child(jn, true, false)
+	_attach_body()
 	_tint(hips)
+	_tint(skin_root)
 	var rig: Dictionary = Global.RIG.get(kind, Global.RIG["dummy"])
 	if String(rig["weapon"]) != "none" and MannequinGltfScript.WEAPONS.has(kind):
 		_attach_weapon()
@@ -45,6 +55,59 @@ func _ready() -> void:
 	animator.setup(self)
 	animator.clip_lib = LowpolyClipsScript          # M47: clip dựng trong Blender (chân/thân/đầu + overlay chém/bắn/choáng)
 	animator.clips_enabled = LowpolyClipsScript.available()
+
+
+## Thân liền mạch: lưới skinned dựng trong Blender (make_skinned_bodies.py), 15 xương trùng tên và vị trí 15 khớp, không xoay lúc nghỉ.
+func _attach_body() -> void:
+	var ps := load(String(VisualData.LOWPOLY["bodies"][kind])) as PackedScene
+	skin_root = ps.instantiate()
+	skeleton = skin_root.find_child("*", true, false) as Skeleton3D
+	for n in skin_root.find_children("*", "Skeleton3D", true, false):
+		skeleton = n
+		break
+	add_child(skin_root)
+	_bone_joint.clear()
+	_skin_r = skeleton.get_bone_rest(skeleton.find_bone("hips")).basis
+	var by_depth: Array = []
+	for jn in JOINT_NAMES:
+		var bi: int = skeleton.find_bone(jn)
+		if bi >= 0:
+			var d: int = 0
+			var p: int = skeleton.get_bone_parent(bi)
+			while p >= 0:
+				d += 1
+				p = skeleton.get_bone_parent(p)
+			by_depth.append([d, bi, joints[jn]])
+	by_depth.sort_custom(func(a, b): return a[0] < b[0])
+	for e in by_depth:   # sắp theo độ sâu: cha luôn trước con
+		_bone_joint.append([e[1], e[2]])
+	_sync_skin()
+
+
+## Mỗi khung hình: tư thế TOÀN CỤC của khớp (trong khung `self`) -> tư thế xương. Xương xuất từ Blender mang khung trục xoay R ở gốc
+## (rest toàn cục của mọi xương = R), nên tư thế toàn cục của xương = (xoay khớp * R, vị trí khớp); tư thế cục bộ = nghịch đảo của cha * nó.
+func _sync_skin() -> void:
+	if skeleton == null:
+		return
+	var g_joint: Dictionary = {}
+	var g_bone: Dictionary = {}
+	for e in _bone_joint:
+		var bi: int = int(e[0])
+		var j: Node3D = e[1]
+		var par: Node = j.get_parent()
+		var gj: Transform3D = j.transform
+		if par != self and g_joint.has(par):
+			gj = (g_joint[par] as Transform3D) * j.transform
+		g_joint[j] = gj
+		var gb := Transform3D(gj.basis * _skin_r, gj.origin)
+		g_bone[bi] = gb
+		var pbi: int = skeleton.get_bone_parent(bi)
+		skeleton.set_bone_pose(bi, (g_bone[pbi] as Transform3D).affine_inverse() * gb if pbi >= 0 and g_bone.has(pbi) else gb)
+
+
+func animate(delta: float, speed: float, grounded: bool, vel_y: float, state_name: String = "", side: float = 1.0) -> void:
+	super(delta, speed, grounded, vel_y, state_name, side)
+	_sync_skin()
 
 
 ## Tô màu theo vai trò vật liệu (tên trong .glb): áo = color, quần = tối 30%, giáp/bốt = tối 50% kim loại, da, vạch phát sáng.
