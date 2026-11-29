@@ -91,13 +91,14 @@ func _run() -> void:
 	var lg: Node3D = _make("swordsman")
 	await process_frame
 	lg.play("swing", 0.72, d)
-	var min_y: float = 1.0
+	var rest_y: float = lg.get_joint("hips").position.y   # độ cao hông lúc nghỉ (khung xương M44b: 0.96)
+	var min_y: float = 2.0
 	var min_z: float = 0.0
 	for i in 50:
 		lg.animate(1.0 / 60.0, 0.0, true, 0.0)
 		min_y = minf(min_y, lg.get_joint("hips").position.y)
 		min_z = minf(min_z, lg.get_joint("hips").position.z)
-	_check(min_y < 0.92 - 0.06, "chém: hạ người dồn lực (hông xuống %.3f)" % min_y)
+	_check(min_y < rest_y - 0.06, "chém: hạ người dồn lực (hông xuống %.3f)" % min_y)
 	_check(min_z < -0.05, "chém: lao tới phía trước (%.3f m)" % min_z)
 
 	# --- Hết overlay -> về tư thế nền, không giật
