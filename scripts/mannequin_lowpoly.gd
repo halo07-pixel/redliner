@@ -110,18 +110,30 @@ func animate(delta: float, speed: float, grounded: bool, vel_y: float, state_nam
 	_sync_skin()
 
 
-## Tô màu theo vai trò vật liệu (tên trong .glb): áo = color, quần = tối 30%, giáp/bốt = tối 50% kim loại, da, vạch phát sáng.
+## Tô màu theo vai trò vật liệu (tên trong .glb): áo = color, quần/áo ngoài tối 30%, viền = sáng + bớt bão hoà, giày tối 50%, da, tóc, mắt, vạch phát sáng.
+## Lưới thân có màu đỉnh (AO + chuyển sắc làm sẵn trong Blender) -> nhân vào màu vật liệu; vải hai mặt vì gấu lượn nhìn thấy mặt trong.
 func _tint(root_node: Node) -> void:
+	var trim_c := Color.from_hsv(color.h, clampf(color.s * 0.45, 0.0, 1.0), clampf(color.v * 0.35 + 0.62, 0.0, 1.0))
+	var hair_c: Color = (VisualData.LOWPOLY["hair"] as Dictionary).get(kind, Color(0.1, 0.08, 0.07))
 	var cloth := _mat(color, 0.05, 0.85)
 	var pants := _mat(color.darkened(0.3), 0.05, 0.85)
 	var dark := _mat(color.darkened(0.5), 0.7, 0.4)
 	var skin := _mat(Global.SKIN_COLOR, 0.0, 0.8)
+	var trim := _mat(trim_c, 0.0, 0.85)
+	var hair := _mat(hair_c, 0.0, 0.6)
+	var eye := _mat(Color(0.95, 0.95, 0.95), 0.0, 0.3)
+	var sole := _mat(Color(0.09, 0.09, 0.1), 0.0, 0.9)
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = color
 	glow.emission_enabled = true
 	glow.emission = color.lightened(0.3)
 	glow.emission_energy_multiplier = 2.5
-	var by_role: Dictionary = {"bd_cloth": cloth, "bd_pants": pants, "bd_dark": dark, "bd_skin": skin, "bd_glow": glow}
+	var by_role: Dictionary = {"bd_cloth": cloth, "bd_pants": pants, "bd_dark": dark, "bd_skin": skin, "bd_glow": glow, "bd_trim": trim, "bd_hair": hair, "bd_eye": eye, "bd_sole": sole}
+	for r in by_role:
+		var sm: StandardMaterial3D = by_role[r]
+		sm.vertex_color_use_as_albedo = root_node == skin_root
+		if r in ["bd_cloth", "bd_pants", "bd_trim", "bd_dark", "bd_glow"]:
+			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for mi in root_node.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for s in m.mesh.get_surface_count():

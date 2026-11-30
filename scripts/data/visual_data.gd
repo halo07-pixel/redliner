@@ -53,6 +53,11 @@ const LOWPOLY: Dictionary = {
 		"bomber": "res://assets/characters/lowpoly/bomber_body.glb",
 		"titan": "res://assets/characters/lowpoly/titan_body.glb",
 	},
+	# M44b: màu tóc theo loại (vai trò bd_hair); các vai trò khác lấy từ màu của loại bot
+	"hair": {
+		"swordsman": Color(0.1, 0.08, 0.07), "gunner": Color(0.25, 0.17, 0.1), "elite": Color(0.86, 0.88, 0.95),
+		"rusher": Color(0.12, 0.1, 0.1), "bomber": Color(0.3, 0.12, 0.08), "titan": Color(0.08, 0.07, 0.07),
+	},
 	# M45: module bản đồ Vô Tận (mesh trong khối đơn vị, co giãn theo hộp va chạm; xem scripts/endless_modules.gd)
 	"map": {
 		"building_block": "res://assets/map/lowpoly/building_block.glb",
@@ -75,7 +80,7 @@ const LOWPOLY: Dictionary = {
 	"axe": "res://assets/weapons/lowpoly/axe.glb",
 	"dagger": "res://assets/weapons/lowpoly/dagger.glb",
 	# Ngân sách tam giác tối đa mỗi loại (đếm theo mesh trong .glb)
-	"budget": {"bot": 42000, "titan": 36000, "weapon": 600, "prop": 3000, "cell": 40000},
+	"budget": {"bot": 52000, "titan": 44000, "weapon": 600, "prop": 3000, "cell": 40000},
 }
 
 ## Độ kim loại / nhám / cường độ phát sáng theo vai trò.

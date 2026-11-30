@@ -345,14 +345,16 @@ def build_kind(kind):
         p.loft([(0.03, 0.062, 0.066, 0, 0.018), (0.11, 0.066, 0.07, 0, 0.018), (0.145, 0.07, 0.074, 0, 0.018)], "bd_dark", 14, 1)   # cổ giày
         parts.append(p)
     # M44b: thân/tay/chân/bàn tay/giày nay là MỘT lưới liền có xương (make_skinned_bodies.py -> <kind>_body.glb); file này chỉ giữ chi tiết gắn khớp
-    parts = [pt for pt in parts if not pt.name.startswith(("Arm_", "Forearm_", "Hand_", "Thigh_", "Shin_", "Boot_"))]
-    parts += style_parts(kind, rig, sw, b)
+    parts = [pt for pt in parts if not pt.name.startswith(("Arm_", "Forearm_", "Hand_", "Thigh_", "Shin_", "Boot_", "Torso", "Head", "Pelvis"))]
+    # M44b (v2): mặt, tóc, áo choàng/váy/tay áo/quần/giày cũng nằm trong lưới liền có xương; file này chỉ giữ phụ kiện cứng bám khớp (nón, mũ trùm, khăn)
+    keep = {"swordsman": ("Kasa",), "gunner": ("Hood", "Scarf"), "elite": ("Collar",), "rusher": ("Cap", "MaskScarf"), "bomber": ("Hood", "FurCollar"), "titan": ()}
+    parts += [pt for pt in style_parts(kind, rig, sw, b) if pt.name in keep[kind]]
 
     objs = [pt.build(mats, joints) for pt in parts]
     bpy.ops.object.select_all(action="DESELECT")
     for o in list(joints.values()) + objs:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
+    bpy.context.view_layer.objects.active = objs[0] if objs else joints["hips"]
     path = os.path.join(OUT_DIR, kind + ".glb")
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
