@@ -8,7 +8,8 @@ const INSTABILITY: Dictionary = {
 	"max": 100.0,
 	"clash_loss": 30.0,        # thua clash (nhân 0.6..1.4 theo thanh hiện tại: càng mất thế càng dễ thua)
 	"parried_loss": 40.0,      # đòn bị người kia parry
-	"parry_miss_loss": 25.0,   # parry hụt
+	"parry_miss_loss": 25.0,   # parry hụt (bot)
+	"parry_miss_loss_player": 15.0,   # parry hụt (người chơi, nhẹ hơn vì cửa sổ đã khó đoán)
 	"parry_relief": 20.0,      # parry thành công: bớt mất thế
 	"hit_relief": 8.0,         # đòn kiếm trúng: bớt mất thế
 	"decay_delay": 1.5,        # giây không bị cộng thêm thì thanh mới tự giảm
@@ -44,8 +45,12 @@ const COMBAT: Dictionary = {
 	"reflect_damage_mult": 2.5,
 	"reflect_speed_mult": 1.3,
 	# Parry
-	"parry_window": 0.18,
-	"parry_miss_cooldown": 0.8,
+	# Người chơi (nới ở M48: cửa sổ ngắn 0.18 s khó hơn phản xạ người). Bot giữ số cũ để không dễ parry hơn.
+	"parry_window": 0.28,
+	"parry_miss_cooldown": 0.5,
+	"parry_buffer": 0.12,           # bấm sớm trong thời gian hồi còn <= chừng này thì xếp hàng, hết hồi tự parry
+	"bot_parry_window": 0.18,
+	"bot_parry_miss_cooldown": 0.8,
 	"parry_hit_cooldown": 0.15,
 	# Khác
 	"respawn_time": 2.0,

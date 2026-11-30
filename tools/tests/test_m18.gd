@@ -77,7 +77,7 @@ func _run() -> void:
 
 	print("[đỡ kiếm]")
 	vm.raise()
-	await create_timer(0.1).timeout
+	_pose(vm, 0.0, "", 0.0, 6)   # 0.1 s hoạt ảnh (tay chỉ chạy khi update; timer thật không làm tay chạy vì set_process(false))
 	var gr: Vector3 = vm.sword_pivot.rotation_degrees
 	_check(gr.y > 60.0, "giơ kiếm đỡ: lưỡi quét ngang (yaw %.1f)" % gr.y)
 	_check(vm.sword_pivot.position.distance_to(Vector3(G.VIEWMODEL["guard_pos"])) < 0.1, "kiếm lên giữa màn hình khi đỡ")

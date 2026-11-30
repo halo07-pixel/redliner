@@ -12,8 +12,29 @@ var active_t: float = 0.0
 var cooldown_t: float = 0.0
 var locked: bool = false # Destabilized: không parry được
 
+# Số riêng của từng chủ (người chơi nới hơn bot). Mặc định = số của bot; người chơi gọi configure().
+var window: float = -1.0
+var miss_cooldown: float = -1.0
+var buffer_time: float = 0.0     # > 0: bấm sớm khi đang hồi còn <= buffer_time thì xếp hàng
+
 var _cd_total: float = 1.0
 var _was_cooling: bool = false
+var _queued: bool = false
+
+
+## Đặt số cho người chơi (Global.COMBAT: parry_window / parry_miss_cooldown / parry_buffer).
+func configure(p_window: float, p_miss_cooldown: float, p_buffer: float) -> void:
+	window = p_window
+	miss_cooldown = p_miss_cooldown
+	buffer_time = p_buffer
+
+
+func _window() -> float:
+	return window if window > 0.0 else float(Global.COMBAT["bot_parry_window"])
+
+
+func _miss_cooldown() -> float:
+	return miss_cooldown if miss_cooldown > 0.0 else float(Global.COMBAT["bot_parry_miss_cooldown"])
 
 
 func setup(p_body: Node3D) -> void:
@@ -30,8 +51,12 @@ func can_press() -> bool:
 
 func press() -> bool:
 	if not can_press():
+		# bấm sớm một chút lúc sắp hết hồi: nhớ lại, hết hồi thì tự mở cửa sổ (không phạt vì chưa hụt)
+		if buffer_time > 0.0 and not locked and active_t <= 0.0 and cooldown_t > 0.0 and cooldown_t <= buffer_time:
+			_queued = true
 		return false
-	active_t = Global.COMBAT["parry_window"]
+	_queued = false
+	active_t = _window()
 	parry_started.emit()
 	return true
 
@@ -56,6 +81,11 @@ func try_parry(hit: Dictionary) -> bool:
 
 func _physics_process(delta: float) -> void:
 	cooldown_t = maxf(cooldown_t - delta, 0.0)
+	if _queued:
+		if locked:
+			_queued = false
+		elif cooldown_t <= 0.0:
+			press()
 	if cooldown_t > 0.0 or _was_cooling:
 		_was_cooling = cooldown_t > 0.0
 		cooldown_progress.emit(1.0 - cooldown_t / _cd_total)
@@ -63,6 +93,6 @@ func _physics_process(delta: float) -> void:
 		active_t -= delta
 		if active_t <= 0.0:
 			active_t = 0.0
-			cooldown_t = Global.COMBAT["parry_miss_cooldown"] # phạt khi parry hụt
+			cooldown_t = _miss_cooldown() # phạt khi parry hụt
 			_cd_total = cooldown_t
 			parry_missed.emit()

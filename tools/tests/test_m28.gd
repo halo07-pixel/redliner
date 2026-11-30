@@ -22,10 +22,11 @@ func _run() -> void:
 	var G: Node = root.get_node("Global")
 	var S: Node = root.get_node("Sfx")
 
-	print("[số parry/phạt KHÔNG đổi]")
+	print("[số parry/phạt: người chơi nới ở M48, bot giữ số cũ]")
 	var C: Dictionary = G.COMBAT
-	_check(is_equal_approx(float(C["parry_window"]), 0.18), "parry_window = 0.18")
-	_check(is_equal_approx(float(C["parry_miss_cooldown"]), 0.8), "parry_miss_cooldown = 0.8")
+	_check(is_equal_approx(float(C["parry_window"]), 0.28), "parry_window (người chơi) = 0.28")
+	_check(is_equal_approx(float(C["parry_miss_cooldown"]), 0.5), "parry_miss_cooldown (người chơi) = 0.5")
+	_check(is_equal_approx(float(C["bot_parry_window"]), 0.18) and is_equal_approx(float(C["bot_parry_miss_cooldown"]), 0.8), "bot giữ 0.18 / 0.8")
 	_check(is_equal_approx(float(C["reflect_damage_mult"]), 2.5), "reflect_damage_mult = 2.5")
 	_check(is_equal_approx(float(C["reflect_speed_mult"]), 1.3), "reflect_speed_mult = 1.3")
 
@@ -163,7 +164,7 @@ func _run() -> void:
 	var m_lo: float = absf((mq4.get_joint("spine") as Node3D).rotation_degrees.x)
 	G.tune.clear()
 	_check(m_hi > m_lo + 0.5, "biên độ loạng choạng lớn hơn (%.1f so với %.1f độ)" % [m_hi, m_lo])
-	_check(is_equal_approx(float(C["parry_miss_cooldown"]), 0.8), "phạt vẫn 0.8 s")
+	_check(is_equal_approx(float(C["parry_miss_cooldown"]), 0.5), "phạt người chơi vẫn 0.5 s")
 
 	print("---- ", "TẤT CẢ ĐẠT" if failures == 0 else "%d TEST FAIL" % failures)
 	quit(1 if failures > 0 else 0)

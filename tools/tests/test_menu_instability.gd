@@ -102,8 +102,8 @@ func _run() -> void:
 	# parry hụt: +parry_miss_loss
 	player.combat.want_parry = true
 	await _frames(1)
-	await _frames(20) # cửa sổ parry 0.18s hết mà không có gì tới
-	_check(is_equal_approx(player.instability.value, float(I["parry_miss_loss"])), "parry hụt cộng %.0f (đọc %.1f)" % [float(I["parry_miss_loss"]), player.instability.value])
+	await _frames(24) # cửa sổ parry 0.28s hết mà không có gì tới
+	_check(is_equal_approx(player.instability.value, float(I["parry_miss_loss_player"])), "parry hụt cộng %.0f (đọc %.1f)" % [float(I["parry_miss_loss_player"]), player.instability.value])
 	player.instability.reset()
 	await _frames(70) # hết cooldown phạt parry hụt
 	# đòn kiếm trúng: bớt mất thế

@@ -125,6 +125,7 @@ func _ready() -> void:
 	# Chiến đấu: tiêm phụ thuộc rồi nối Signal của component (signal up). Hình ảnh nghe Signal.
 	add_to_group("player")
 	parry.setup(self)
+	parry.configure(float(Global.COMBAT["parry_window"]), float(Global.COMBAT["parry_miss_cooldown"]), float(Global.COMBAT["parry_buffer"]))
 	melee.setup(Global.TEAM_PLAYER, self)
 	hurtbox.setup(Global.TEAM_PLAYER, Global.COMBAT["player_health"], parry)
 	combat.setup(self, head, melee, parry)
@@ -151,7 +152,7 @@ func _ready() -> void:
 	# Hoạt ảnh thân chiến đấu (chỉ thấy qua bóng): nghe Signal, không ảnh hưởng logic.
 	melee.swing_started.connect(func(w, a, r): body_view.play("swing", w + a + r, {"windup": w, "active": a, "recovery": r}))
 	melee.staggered.connect(func(d): body_view.play("stagger", d))
-	parry.parry_started.connect(func(): body_view.play("parry", float(Global.ANIM["parry_time"])))
+	parry.parry_started.connect(func(): body_view.play("parry", float(Global.COMBAT["parry_window"]) + 0.1))
 	parry.parry_missed.connect(func(): body_view.play("parry_miss", float(Global.ANIM["parry_miss_time"])))
 	hurtbox.hurt.connect(func(h, _left): body_view.play("hurt", float(Global.ANIM["hurt_time"]), {"direction": body_view.global_transform.basis.inverse() * Vector3(h.get("direction", Vector3.ZERO))}))
 	combat.shot_fired.connect(func(_f, _t): body_view.play("shoot", float(Global.ANIM["shoot_time"])))
@@ -162,7 +163,7 @@ func _ready() -> void:
 	# Instability "mất thế": thua clash / parry hụt / bị parry thì tăng; parry thành công và đánh trúng thì giảm.
 	melee.clashed.connect(func(_d): instability.clash_penalty())
 	melee.got_parried.connect(func(): instability.add(Global.INSTABILITY["parried_loss"]))
-	parry.parry_missed.connect(func(): instability.add(Global.INSTABILITY["parry_miss_loss"]))
+	parry.parry_missed.connect(func(): instability.add(Global.INSTABILITY["parry_miss_loss_player"]))
 	parry.parried.connect(func(_h): instability.lose(Global.INSTABILITY["parry_relief"]))
 	melee.hit_landed.connect(func(_hb, landed): if landed: instability.lose(Global.INSTABILITY["hit_relief"]))
 	instability.destabilized_changed.connect(_on_destabilized)
