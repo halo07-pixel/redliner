@@ -57,15 +57,15 @@ func _aabb_of(meshes: Array, frame: Node3D = null) -> AABB:
 ## Vị trí cục bộ mong đợi của từng khớp theo `mannequin.gd` + Global.RIG.
 func _expected(kind: String) -> Dictionary:
 	var sw: float = float(G.RIG[kind]["shoulder"])
-	var e: Dictionary = {"hips": Vector3(0.0, 0.92, 0.0), "spine": Vector3.ZERO, "head": Vector3(0.0, 0.62, 0.0)}
+	var e: Dictionary = {"hips": Vector3(0.0, 1.04, 0.0), "spine": Vector3.ZERO, "head": Vector3(0.0, 0.56, 0.0)}
 	for tag in ["l", "r"]:
 		var side: float = -1.0 if tag == "l" else 1.0
-		e["shoulder_" + tag] = Vector3(0.3 * sw * side, 0.52, 0.0)
+		e["shoulder_" + tag] = Vector3(0.23 * sw * side, 0.45, 0.0)
 		e["elbow_" + tag] = Vector3(0.0, -0.45, 0.0)
 		e["hand_" + tag] = Vector3(0.0, -0.42, 0.0)
-		e["hip_" + tag] = Vector3(0.13 * side, -0.05, 0.0)
-		e["knee_" + tag] = Vector3(0.0, -0.45, 0.0)
-		e["ankle_" + tag] = Vector3(0.0, -0.38, 0.0)
+		e["hip_" + tag] = Vector3(0.12 * side, -0.05, 0.0)
+		e["knee_" + tag] = Vector3(0.0, -0.52, 0.0)
+		e["ankle_" + tag] = Vector3(0.0, -0.43, 0.0)
 	return e
 
 
@@ -99,7 +99,11 @@ func _run() -> void:
 		var raw: Node3D = (load(path) as PackedScene).instantiate()
 		root.add_child(raw)
 		tris[kind] = _tris(raw)
-		_check(tris[kind] >= 400 and tris[kind] <= bot_budget, "%d tam giác trong ngân sách %d" % [tris[kind], bot_budget])
+		var skin_scene: Node3D = (load(String(L["bodies"][kind])) as PackedScene).instantiate()   # M44b: thân liền mạch (lưới skinned)
+		root.add_child(skin_scene)
+		tris[kind] += _tris(skin_scene)
+		skin_scene.queue_free()
+		_check(tris[kind] >= 400 and tris[kind] <= (int(L["budget"]["titan"]) if kind == "titan" else bot_budget), "%d tam giác trong ngân sách %d" % [tris[kind], (int(L["budget"]["titan"]) if kind == "titan" else bot_budget)])
 		raw.queue_free()
 
 		var m: Node3D = LP.new()

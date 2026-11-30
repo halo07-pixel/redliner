@@ -44,6 +44,20 @@ const LOWPOLY: Dictionary = {
 		"bomber": "res://assets/characters/lowpoly/bomber.glb",
 		"titan": "res://assets/characters/lowpoly/titan.glb",
 	},
+	# M44b: thân liền mạch có xương (Skeleton3D 15 xương trùng 15 khớp); thiếu file -> has_asset false -> chủ nhân dùng lớp cũ
+	"bodies": {
+		"swordsman": "res://assets/characters/lowpoly/swordsman_body.glb",
+		"gunner": "res://assets/characters/lowpoly/gunner_body.glb",
+		"elite": "res://assets/characters/lowpoly/elite_body.glb",
+		"rusher": "res://assets/characters/lowpoly/rusher_body.glb",
+		"bomber": "res://assets/characters/lowpoly/bomber_body.glb",
+		"titan": "res://assets/characters/lowpoly/titan_body.glb",
+	},
+	# M44b: màu tóc theo loại (vai trò bd_hair); các vai trò khác lấy từ màu của loại bot
+	"hair": {
+		"swordsman": Color(0.1, 0.08, 0.07), "gunner": Color(0.25, 0.17, 0.1), "elite": Color(0.86, 0.88, 0.95),
+		"rusher": Color(0.12, 0.1, 0.1), "bomber": Color(0.3, 0.12, 0.08), "titan": Color(0.08, 0.07, 0.07),
+	},
 	# M45: module bản đồ Vô Tận (mesh trong khối đơn vị, co giãn theo hộp va chạm; xem scripts/endless_modules.gd)
 	"map": {
 		"building_block": "res://assets/map/lowpoly/building_block.glb",
@@ -66,7 +80,7 @@ const LOWPOLY: Dictionary = {
 	"axe": "res://assets/weapons/lowpoly/axe.glb",
 	"dagger": "res://assets/weapons/lowpoly/dagger.glb",
 	# Ngân sách tam giác tối đa mỗi loại (đếm theo mesh trong .glb)
-	"budget": {"bot": 13000, "weapon": 600, "prop": 3000, "cell": 40000},
+	"budget": {"bot": 52000, "titan": 44000, "weapon": 600, "prop": 3000, "cell": 40000},
 }
 
 ## Độ kim loại / nhám / cường độ phát sáng theo vai trò.
@@ -131,12 +145,12 @@ const ENV: Dictionary = {
 ## armor 0=không, 1=vai nhỏ, 2=vai lớn+ngực; weapon: "none"/"sword"/"gun"; glow = vạch sáng (emissive).
 const RIG: Dictionary = {
 	"dummy": {"shoulder": 1.0, "bulk": 1.0, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
-	"swordsman": {"shoulder": 1.25, "bulk": 1.1, "armor": 1, "weapon": "sword", "glow": false, "style": "ronin"},
-	"gunner": {"shoulder": 0.85, "bulk": 0.8, "armor": 0, "weapon": "gun", "glow": false, "style": "ranger"},
-	"elite": {"shoulder": 1.4, "bulk": 1.3, "armor": 2, "weapon": "sword", "glow": true, "style": "guard"},
-	"rusher": {"shoulder": 0.9, "bulk": 0.85, "armor": 0, "weapon": "sword", "glow": true, "style": "ronin"},
-	"bomber": {"shoulder": 1.1, "bulk": 1.25, "armor": 1, "weapon": "gun", "glow": false, "style": "ranger"},
-	"titan": {"shoulder": 1.3, "bulk": 1.2, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
+	"swordsman": {"shoulder": 1.1, "bulk": 1.1, "armor": 1, "weapon": "sword", "glow": false, "style": "ronin"},
+	"gunner": {"shoulder": 0.78, "bulk": 0.8, "armor": 0, "weapon": "gun", "glow": false, "style": "ranger"},
+	"elite": {"shoulder": 1.25, "bulk": 1.3, "armor": 2, "weapon": "sword", "glow": true, "style": "guard"},
+	"rusher": {"shoulder": 0.82, "bulk": 0.85, "armor": 0, "weapon": "sword", "glow": true, "style": "ronin"},
+	"bomber": {"shoulder": 1.0, "bulk": 1.25, "armor": 1, "weapon": "gun", "glow": false, "style": "ranger"},
+	"titan": {"shoulder": 1.2, "bulk": 1.2, "armor": 0, "weapon": "none", "glow": false, "style": "none"},
 }
 
 ## Màu da dùng chung cho đầu, cổ, bàn tay (thân/quần áo lấy màu theo loại bot).

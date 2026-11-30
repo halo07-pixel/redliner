@@ -1,5 +1,5 @@
 extends SceneTree
-## Ảnh tĩnh M44: hàng 5 loại bot + Titan (thân low poly) và viewmodel. Chạy dưới Xvfb (GL dự phòng, không phải Forward+):
+## Ảnh M44/M44b: hàng 5 loại bot + Titan (thân liền mạch có xương) đứng, chạy, chém; cận Titan/elite. Chạy dưới Xvfb (GL dự phòng, không phải Forward+):
 ##   xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 -s tools/screenshots/shoot_m44.gd -- docs/screenshots
 
 func _initialize() -> void:
@@ -46,7 +46,7 @@ func _run() -> void:
 		if kinds[i] == "titan":
 			m.scale = Vector3.ONE * 1.5
 	var cam := Camera3D.new()
-	cam.position = Vector3(0.0, 1.5, -7.0)
+	cam.position = Vector3(0.5, 1.5, -9.0)
 	cam.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
 	cam.fov = 55.0
 	world.add_child(cam)
@@ -56,4 +56,31 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png("%s/m44_bots.png" % out_dir)
 	print("saved m44_bots")
+	# M44b: chạy (khớp uốn qua thân liền) và chém
+	var ms: Array = []
+	for c in world.get_children():
+		if c.has_method("animate"):
+			ms.append(c)
+	for f in 22:
+		for m in ms:
+			m.animate(1.0 / 60.0, 6.0, true, 0.0, "", 1.0)
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44b_run.png" % out_dir)
+	for m in ms:
+		m.play("swing", 0.72, {})
+	for f in 26:
+		for m in ms:
+			m.animate(1.0 / 60.0, 0.0, true, 0.0, "", 1.0)
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44b_swing.png" % out_dir)
+	cam.position = Vector3(3.2, 1.7, -4.2)      # cận Titan đang chém
+	cam.rotation_degrees = Vector3(-8.0, 180.0, 0.0)
+	cam.fov = 40.0
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_viewport().get_texture().get_image().save_png("%s/m44b_titan_swing.png" % out_dir)
+	print("saved run, swing, titan")
 	quit()
