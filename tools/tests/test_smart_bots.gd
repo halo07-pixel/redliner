@@ -254,7 +254,7 @@ func _run() -> void:
 	b2.melee.swing_started.connect(func(w, _a, _r): winds2.append(w))
 	await _frames(60)
 	_check(b2._punish, "bot nhận ra người chơi đang mất thế")
-	_check(winds2.size() >= 1 and winds2[0] <= w_normal * 0.7, "bot báo đòn nhanh hơn (%.2f < %.2f)" % [winds2[0] if winds2.size() > 0 else -1.0, w_normal])
+	_check(winds2.size() >= 1 and winds2[0] >= float(G.DIFFICULTY["tell_windup_floor"]) - 0.001 and winds2[0] >= w_normal - 0.001, "punish không rút ngắn báo đòn (%.2f >= %.2f, parry-telegraph)" % [winds2[0] if winds2.size() > 0 else -1.0, w_normal])
 	b2.queue_free()
 	var sh = _bot("gunner", Vector3(0, 0.1, -12))
 	sh._shoot_cd = 5.0

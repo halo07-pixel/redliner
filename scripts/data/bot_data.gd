@@ -22,7 +22,7 @@ const BOTS: Dictionary = {
 	"rusher": {
 		"color": Color(0.95, 0.85, 0.2), "health": 35.0, "speed": 11.5, "melee": true, "range": 1.8,
 		"shoots": false, "shoot_interval": 0.0, "keep_range": 0.0, "flank": true,
-		"reaction": 0.3, "parry": 0.05, "dodge": 0.35, "windup": 0.18, "attack_cd": 0.8, "score": 120,
+		"reaction": 0.3, "parry": 0.05, "dodge": 0.35, "windup": 0.18, "attack_cd": 0.7, "score": 120,
 	},
 	"bomber": {
 		"color": Color(0.2, 0.75, 0.85), "health": 50.0, "speed": 4.5, "melee": false, "range": 0.0,
@@ -37,7 +37,7 @@ const BOTS: Dictionary = {
 	"elite": {
 		"color": Color(0.6, 0.25, 0.85), "health": 90.0, "speed": 8.5, "melee": true, "range": 2.0,
 		"shoots": true, "shoot_interval": 3.5, "keep_range": 0.0,
-		"reaction": 0.12, "parry": 0.5, "dodge": 0.5, "windup": 0.22, "attack_cd": 1.0, "score": 300,
+		"reaction": 0.12, "parry": 0.5, "dodge": 0.5, "windup": 0.22, "attack_cd": 0.94, "score": 300,
 	},
 }
 
@@ -70,6 +70,9 @@ const DIFFICULTY: Dictionary = {
 	# Chiến thuật nhóm
 	"max_melee_attackers": 3, "ring_radius": 5.0,
 	# Khi người chơi Destabilized: bot cận chiến báo đòn nhanh hơn, xạ thủ bắn ngay
-	"punish_windup_mult": 0.6, "punish_speed_mult": 1.25, "punish_attack_cd": 0.2, "punish_shoot_delay": 0.4,
+	"punish_windup_mult": 1.0, "punish_speed_mult": 1.25, "punish_attack_cd": 0.2, "punish_shoot_delay": 0.4,
+	# Báo đòn dễ đọc (nhánh parry-telegraph): đòn kiếm của bot không bao giờ dợm ngắn hơn sàn này (người phản ứng ~0.25 s), kể cả khi punish.
+	# Loại có windup gốc thấp hơn sàn thì attack_cd được GIẢM đúng phần windup tăng thêm (Lao nhanh -0.1, Tinh nhuệ -0.06): chu kỳ đòn (windup + hồi) giữ nguyên.
+	"tell_windup_floor": 0.28,
 	"retreat_time": 0.6, # lùi một nhịp sau khi bị parry / thua clash
 }

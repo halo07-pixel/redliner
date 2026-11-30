@@ -138,7 +138,7 @@ func _ready() -> void:
 	add_child(melee)
 	melee.setup(Global.TEAM_ENEMY, self)
 	SwordTrail.attach(melee)
-	melee.windup_override = float(cfg["windup"])
+	melee.windup_override = _tell_windup(float(cfg["windup"]))
 	# Hoạt ảnh chiến đấu nghe Signal của component (signal up); chỉ hiển thị, không ảnh hưởng logic.
 	melee.swing_started.connect(func(w, a, r): mannequin.play("swing", w + a + r, {"windup": w, "active": a, "recovery": r}))
 	melee.swing_started.connect(_on_swing_tell)
@@ -166,19 +166,35 @@ func _ready() -> void:
 	melee.add_child(blade)
 
 
-## Báo đòn (M28, chỉ hình ảnh/âm thanh): tiếng "tick" khi bắt đầu gồng, chớp sáng vũ khí đúng lúc cửa sổ parry của người chơi mở
-## (parry_window trước khi đòn chạm). Không đổi thời gian windup. Chỉ khi bot ở gần người chơi.
+## Thời gian dợm hiệu lực của đòn kiếm: không dưới sàn `tell_windup_floor` (người không kịp phản ứng với đòn ngắn hơn ~0.25 s).
+func _tell_windup(w: float) -> float:
+	return maxf(w, float(Global.DIFFICULTY["tell_windup_floor"]))
+
+
+## Báo đòn kiếm (chỉ hình ảnh/âm thanh): MỘT tín hiệu thống nhất cho mọi bot - đúng lúc cửa sổ parry của người chơi mở
+## (parry_window trước khi đòn chạm) kiếm chớp TRẮNG và có tiếng "tick": thấy chớp/nghe tick là bấm parry. Không đổi thời gian windup.
+## Chỉ khi bot ở gần người chơi.
 func _on_swing_tell(w: float, _a: float, _r: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	if global_position.distance_to((target as Node3D).global_position) > float(Global.ta("pf_tell_range")):
 		return
-	Sfx.play_at("tell", global_position + Vector3(0.0, 1.5, 0.0))
 	var win: float = float(Global.COMBAT["parry_window"])
 	var delay: float = maxf(w - win, 0.0)
 	get_tree().create_timer(delay).timeout.connect(func():
-		if is_inside_tree() and not dead and mannequin != null and mannequin.has_method("flash_weapon"):
-			mannequin.flash_weapon(win))
+		if is_inside_tree() and not dead and mannequin != null:
+			Sfx.play_at("tell", global_position + Vector3(0.0, 1.5, 0.0))
+			if mannequin.has_method("flash_weapon"):
+				mannequin.flash_weapon(win, Color(1.0, 1.0, 1.0, 0.9)))
+
+
+## Đòn bắn/ném (không parry được, phải né): chớp ĐỎ ở vũ khí lúc bắn, khác chớp trắng của đòn kiếm. Chỉ hình ảnh.
+func _tell_ranged() -> void:
+	if target == null or not is_instance_valid(target) or mannequin == null or not mannequin.has_method("flash_weapon"):
+		return
+	if global_position.distance_to((target as Node3D).global_position) > float(Global.ta("pf_tell_range")):
+		return
+	mannequin.flash_weapon(0.25, Color(1.0, 0.25, 0.15, 0.9))
 
 
 ## Destabilized: huỷ đòn đang đánh, không tấn công/parry trong vài giây (chững lại, là cơ hội cho người chơi).
@@ -410,16 +426,18 @@ func _decide(dir: Vector3, dist: float) -> Vector3:
 		wish = _melee_move(dir, dist, spd)
 
 	if bool(cfg["melee"]) and dist <= float(cfg["range"]) + 0.3 and _atk_cd <= 0.0 and melee.can_swing():
-		melee.windup_override = float(cfg["windup"]) * (float(D["punish_windup_mult"]) if _punish else 1.0)
+		melee.windup_override = _tell_windup(float(cfg["windup"]) * (float(D["punish_windup_mult"]) if _punish else 1.0))
 		if melee.try_swing():
 			_atk_cd = float(D["punish_attack_cd"]) if _punish else float(cfg["attack_cd"])
 			sound.emit("slash")
 	if bool(cfg["shoots"]) and _shoot_cd <= 0.0 and dist >= 6.0 and dist <= float(Global.COMBAT["turret_range"]) and _has_line_of_sight():
 		_shoot_cd = float(cfg["shoot_interval"]) * randf_range(0.8, 1.2)
+		_tell_ranged()
 		_shoot_predicted()
 		_maybe_take_cover()
 	if bool(cfg.get("bombs", false)) and _shoot_cd <= 0.0 and dist >= float(Global.BOMB["min_range"]) and dist <= float(Global.BOMB["max_range"]) and _has_line_of_sight():
 		_shoot_cd = float(Global.BOMB["interval"]) * randf_range(0.85, 1.15)
+		_tell_ranged()
 		_throw_bomb()
 		_maybe_take_cover()
 	return wish

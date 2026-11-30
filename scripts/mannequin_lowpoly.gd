@@ -184,13 +184,13 @@ func _mesh_aabb(root_node: Node3D) -> AABB:
 
 
 ## Chớp sáng ngắn trên vũ khí (cửa sổ parry mở); vũ khí glb có mesh nằm sâu trong cây nên tìm đệ quy.
-func flash_weapon(duration: float) -> void:
+func flash_weapon(duration: float, tint: Color = Color(0.5, 0.9, 1.0, 0.85)) -> void:
 	if weapon == null or Global.reduced_fx:
 		return
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.5, 0.9, 1.0, 0.85)
+	mat.albedo_color = tint
 	var meshes: Array = weapon.find_children("*", "MeshInstance3D", true, false)
 	for m in meshes:
 		(m as MeshInstance3D).material_overlay = mat

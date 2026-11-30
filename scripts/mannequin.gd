@@ -170,13 +170,13 @@ func support_grip() -> Vector3:
 
 
 ## Chớp sáng ngắn trên vũ khí (báo cửa sổ parry đang mở). Chỉ hình ảnh; không làm gì khi giảm hiệu ứng.
-func flash_weapon(duration: float) -> void:
+func flash_weapon(duration: float, tint: Color = Color(0.5, 0.9, 1.0, 0.85)) -> void:
 	if weapon == null or Global.reduced_fx:
 		return
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.5, 0.9, 1.0, 0.85)
+	mat.albedo_color = tint
 	var meshes: Array = []
 	for c in weapon.get_children():
 		if c is MeshInstance3D:
