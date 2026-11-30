@@ -39,7 +39,10 @@ func _run() -> void:
 	world.add_child(cam)
 	cam.current = true
 	var kinds: Array = ["swordsman", "gunner", "elite", "rusher", "bomber", "titan"]
+	var only: String = OS.get_environment("KIND")
 	for k in kinds:
+		if only != "" and k != only:
+			continue
 		var m: Node3D = L.new()
 		m.kind = k
 		m.color = Global.BOTS[k]["color"] if Global.BOTS.has(k) else Color(0.8, 0.3, 0.2)

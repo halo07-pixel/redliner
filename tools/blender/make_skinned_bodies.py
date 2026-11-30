@@ -57,8 +57,8 @@ for _t in ("l", "r"):
 def arm_dx(sw, b, y, hy=1.04):
     """Độ lệch ngang của lưới tay (không đổi xương): vai hẹp thì bàn tay nằm trong đùi nên lưới dính vào nhau và rách khi vung tay; xoè tay dần ra ngoài (tư thế chữ A nhẹ) cho tới sát cổ tay."""
     bl = min(b, 1.12)
-    need = max(0.0, 0.12 + 0.1 * bl + 0.05 - 0.23 * sw)
-    t = smooth01(((hy + 0.45) - y) / 0.8)
+    need = max(0.0, 0.12 + 0.1 * bl + 0.07 - 0.23 * sw)
+    t = smooth01(((hy + 0.45) - y) / 0.45)
     return need * t
 
 
@@ -145,10 +145,11 @@ def interp(table, y):
     return table[-1][1:]
 
 
-def nearest_w(seg, gp):
-    ds = sorted(((seg_dist(gp, *seg[jn]), jn) for jn in seg))[:3]
+def nearest_w(seg, gp, only=None):
+    """3 xương gần nhất; `only` = tiền tố xương cho phép (đồ ôm chân chỉ theo chân, đồ ôm tay chỉ theo tay: bàn tay đứng cạnh giày/đùi không kéo nhầm)."""
+    ds = sorted(((seg_dist(gp, *seg[jn]), jn) for jn in seg if only is None or jn.startswith(only)))[:3]
     hip_zone = abs(gp[1] - 1.04) < 0.22                   # vùng hông: chuyển trọng số mềm hơn để thân/đùi không rách khi gập hông mạnh
-    ex_, off = (3, 0.03) if hip_zone else (6, 0.012)
+    ex_, off = 6, 0.012
     ws = [1.0 / (d + off) ** ex_ for d, _ in ds]
     tot = sum(ws)
     return [(jn, w / tot) for (d, jn), w in zip(ds, ws)]
@@ -339,8 +340,12 @@ def build(kind):
     def torso_ys(y_top, y_hem, m):
         return [y_top + (y_hem - y_top) * i / (m - 1) for i in range(m)]
 
+    SKIP = os.environ.get("REDLINER_SKIP", "").split(",")
+
     def coat(y_top, y_hem, off, flare, amp, hem, folds, slit=0.0, slit_top=None, m=18, roles=("bd_cloth", "bd_trim"), trim_h=0.035, wfn="loose", front_only=False, glow_band=None):
         """Áo dài ôm thân rồi xoè dần xuống gấu: vòng elip, nếp gấp tăng dần về gấu, gấu lượn sóng, khe mở phía trước."""
+        if "coat" in SKIP:
+            return None
         st = []
         wst = hy - 0.02
         for y in torso_ys(y_top, y_hem, m):
@@ -368,6 +373,8 @@ def build(kind):
         return w
 
     def sleeves(flare, role="bd_cloth", trim="bd_trim", y_end=None, off=0.014, trim_h=0.04, folds=6, amp=0.03):
+        if "sleeves" in SKIP:
+            return
         for tag, side in (("l", -1), ("r", 1)):
             sh = j["shoulder_" + tag]
             yb = j["hand_" + tag][1] + 0.03 if y_end is None else y_end
@@ -380,7 +387,7 @@ def build(kind):
                 r *= 0.55 + 0.45 * top
                 st.append({"y": y, "cx": sh[0] - side * 0.02 * (1 - top) + side * arm_dx(sw, bt, y), "rx": r, "rz": r, "amp": amp * tt})
             st.append(dict(st[-1], y=yb - trim_h))
-            stack(st, lambda i: trim if i == len(st) - 2 else role, "tight", n=24, folds=folds)
+            stack(st, lambda i: trim if i == len(st) - 2 else role, "arms", n=24, folds=folds)
 
     def legs(off0, off_knee, off_hem, role="bd_pants", trim="bd_trim", y_top=None, y_hem=None, folds=7, amp=0.04, trim_h=0.04, hem=0.0):
         for tag, side in (("l", -1), ("r", 1)):
@@ -395,9 +402,11 @@ def build(kind):
                 r += off0 + (off_knee - off0) * tk + (off_hem - off_knee) * tb
                 st.append({"y": y, "cx": cx, "rx": r, "rz": r, "amp": amp * tk, "wv": tb})
             st.append(dict(st[-1], y=yb - trim_h))
-            stack(st, lambda i: trim if i == len(st) - 2 else role, "tight", n=28, folds=folds, hem=hem)
+            stack(st, lambda i: trim if i == len(st) - 2 else role, "legs", n=28, folds=folds, hem=hem)
 
     def boots(top_off, role="bd_dark", trim="bd_trim", top=None, flare=0.02, trim_h=0.035):
+        if "boots" in SKIP:
+            return
         for tag in ("l", "r"):
             cx = j["ankle_" + tag][0]
             yt = knee_y - 0.16 if top is None else top
@@ -407,13 +416,13 @@ def build(kind):
                 tt = smooth01((yt - y) / 0.12)
                 st.append({"y": y, "cx": cx, "rx": r + flare * (1 - tt) + top_off * 0.0, "rz": r + flare * (1 - tt) + 0.008, "cz": 0.004})
             st.append(dict(st[-1], y=st[-1]["y"] - 0.0))
-            rings_ = stack(st[:-1], lambda i: role, "tight", n=24)
+            rings_ = stack(st[:-1], lambda i: role, "legs", n=24)
             if trim:
                 t2 = [dict(st[0], y=yt + 0.0), dict(st[0], y=yt - trim_h)]
                 for d in t2:
                     d["rx"] += 0.012
                     d["rz"] += 0.012
-                stack(t2, lambda i: trim, "tight", n=24)
+                stack(t2, lambda i: trim, "legs", n=24)
 
     def bands(joint_tag_y, role, h=0.05, off=0.014, which="arm", n=20):
         for tag in ("l", "r"):
@@ -424,7 +433,7 @@ def build(kind):
                 cx = j["hip_" + tag][0]
                 f = lambda y: interp(LEG, y)[0]
             st = [{"y": joint_tag_y + h / 2 - h * i / 2.0, "cx": cx + (1 if tag == "r" else -1) * (arm_dx(sw, bt, joint_tag_y) if which == "arm" else 0.0), "rx": f(joint_tag_y) + off + (0.008 if i in (0, 2) else 0.0), "rz": f(joint_tag_y) + off + (0.008 if i in (0, 2) else 0.0)} for i in range(3)]
-            stack(st, lambda i: role, "tight", n=n)
+            stack(st, lambda i: role, "arms" if which == "arm" else "legs", n=n)
 
     def belt(y0, y1, off, role="bd_pants", rzx=1.0):
         st = []
@@ -433,26 +442,33 @@ def build(kind):
             st.append({"y": y, "rx": rx + off, "rz": (rz + off) * rzx})
         stack(st, lambda i: role, "loose", n=40)
 
-    def hair(kind_hair):
+    def hair(kind_hair, extra=0.0, front_deg=62.0, drop=0.0, role="bd_hair", wfn="head"):
+        """Mũ tóc / mũ trùm liền: vòng elip bao đầu, chừa khoảng hở ở mặt (chân tóc cong xuống thái dương); `drop` kéo vạt phía sau xuống vai (mũ trùm)."""
         hc = hy + 0.69
         n = 36
-        front = math.radians(62)
+        front = math.radians(front_deg)
         st = []
         ys = [hc + 0.135, hc + 0.12, hc + 0.095, hc + 0.06, hc + 0.025, hc - 0.01, hc - 0.045, hc - 0.085]
+        if drop > 0:
+            ys += [hc - 0.085 - drop * 0.5, hc - 0.085 - drop]
         for y in ys:
             t = (y - hc) / 0.125
             e = math.sqrt(max(0.0, 1 - min(t, 1.0) ** 2)) if t > 0 else 1.0
-            rx = 0.108 * e + 0.011 if t < 0.97 else 0.004
-            rz = 0.12 * e + 0.011 if t < 0.97 else 0.004
-            if y < hc - 0.04:
+            rx = 0.108 * e + 0.011 + extra if t < 0.97 else 0.004
+            rz = 0.12 * e + 0.011 + extra if t < 0.97 else 0.004
+            if y < hc - 0.04 and y >= hc - 0.085:
                 rx -= 0.008 * smooth01((hc - 0.04 - y) / 0.045)
                 rz -= 0.012 * smooth01((hc - 0.04 - y) / 0.045)
+            if y < hc - 0.085:
+                rx = 0.1 + extra + 0.06 * smooth01((hc - 0.085 - y) / drop)
+                rz = 0.1 + extra + 0.05 * smooth01((hc - 0.085 - y) / drop)
             st.append({"y": y, "rx": rx, "rz": rz, "cz": 0.006})
 
         def skip(i, th, sd):
-            return ang(th) < front and sd["y"] < hc + 0.075 + (0.012 if ang(th) < 0.5 else 0.0)
+            line = hc + 0.07 - 0.055 * smooth01(ang(th) / front) + (0.01 if extra > 0 else 0.0)
+            return ang(th) < front and sd["y"] < line and sd["y"] >= hc - 0.1
 
-        stack(st, lambda i: "bd_hair", "head", n=n, skip=skip, cap=True)
+        stack(st, lambda i: role, wfn, n=n, skip=skip, cap=True)
         return hc
 
     def face():
@@ -468,8 +484,6 @@ def build(kind):
             ell((0.036 * ex, hc + 0.025, zb + 0.002), (0.028 * s_, 0.007 * s_, 0.009), "bd_hair", roll=-9 * ex)                  # lông mày
             ell((0.042 * ex, hc + 0.02, zb + 0.002), (0.03, 0.008, 0.008), "bd_skin", roll=-6 * ex)                            # gờ mày
             ell((0.103 * ex, hc - 0.005, 0.002), (0.008, 0.02, 0.013), "bd_skin")                                              # tai
-            zc = zs(0.058 * ex, hc - 0.022)
-            ell((0.056 * ex, hc - 0.022, zc + 0.002), (0.017, 0.015, 0.012), "bd_skin")                                            # gò má
         zn = zs(0.0, hc - 0.008)
         ell((0.0, hc - 0.008, zn + 0.002), (0.0075, 0.02, 0.01), "bd_skin")                                                    # sống mũi
         ell((0.0, hc - 0.03, zn - 0.003), (0.0105, 0.008, 0.01), "bd_skin")                                                   # chóp mũi
@@ -515,6 +529,7 @@ def build(kind):
         legs(0.025, 0.085, 0.07, role="bd_pants", trim="bd_trim", hem=0.02)
         sleeves(0.085, "bd_cloth", "bd_trim", folds=5, amp=0.04)
     elif kind == "gunner":
+        hair("hood", extra=0.03, front_deg=55.0, drop=0.14, role="bd_pants")
         coat(hy + 0.5, hy - 0.55, 0.03, (0.1, 0.09), 0.05, 0.05, 11, slit=0.3, slit_top=hy + 0.46, roles=("bd_pants", "bd_cloth"))
         sleeves(0.006, "bd_cloth", "bd_trim", folds=4, amp=0.02)
         boots(0.0, "bd_dark", "bd_trim", top=knee_y - 0.02, flare=0.026)
@@ -532,6 +547,7 @@ def build(kind):
         bands(knee_y - 0.18, "bd_glow", 0.09, which="leg")
         boots(0.0, "bd_dark", "bd_glow", top=knee_y - 0.3, flare=0.012, trim_h=0.025)
     elif kind == "bomber":
+        hair("hood", extra=0.04, front_deg=58.0, drop=0.12, role="bd_pants")
         coat(hy + 0.5, hy - 0.2, 0.04, (0.06, 0.05), 0.03, 0.02, 7, slit=0.0, roles=("bd_pants", "bd_trim"), trim_h=0.06)
         sleeves(0.03, "bd_pants", "bd_trim", folds=4, amp=0.02, trim_h=0.06, off=0.03)
         boots(0.0, "bd_dark", "bd_trim", top=knee_y - 0.06, flare=0.03, trim_h=0.05)
@@ -574,8 +590,22 @@ def build(kind):
             ws = [("spine", sp_), ("hips", 1.0 - sp_)]
         elif mode is None or mode == "tight":
             ws = nearest_w(seg, gp)
+            if mode is None and gp[1] < hy + 0.1:
+                # vùng tay đứng cạnh hông/đùi: tay chỉ ảnh hưởng điểm nằm ngoài mép trong của tay, chân chỉ ảnh hưởng điểm trong khối đùi (không lai -> không có gai/dải căng)
+                armx = 0.23 * sw + arm_dx(sw, bt, gp[1])
+                allow_arm = abs(gp[0]) >= armx - 0.075 * bl - 0.01
+                allow_leg = abs(gp[0]) <= 0.12 + 0.1 * bl + 0.01
+                ws2 = [(jn, w) for jn, w in ws if (allow_arm or not jn.startswith(("shoulder_", "elbow_", "hand_"))) and (allow_leg or not jn.startswith(("hip_", "knee_", "ankle_")))]
+                if not ws2:
+                    ws2 = [("hips", 1.0)]
+                tot_ = sum(w for _, w in ws2)
+                ws = [(jn, w / tot_) for jn, w in ws2]
         elif mode == "loose":
             ws = loose_w(seg, j, gp)
+        elif mode == "legs":
+            ws = nearest_w(seg, gp, ("hip_", "knee_", "ankle_", "hips"))
+        elif mode == "arms":
+            ws = nearest_w(seg, gp, ("shoulder_", "elbow_", "hand_", "spine"))
         elif mode == "head":
             ws = [("head", 1.0)]
         elif mode == "ankle":
@@ -585,6 +615,15 @@ def build(kind):
         for jn, w in ws:
             if w > 1e-4:
                 ob.vertex_groups[jn].add([v.index], w, "REPLACE")
+    if os.environ.get("REDLINER_DEBUG"):
+        mixed = []
+        for v in me2.vertices:
+            gs = {ob.vertex_groups[g_.group].name: g_.weight for g_ in v.groups}
+            arm_w = sum(w for n_, w in gs.items() if n_.startswith(("shoulder_", "elbow_", "hand_")))
+            leg_w = sum(w for n_, w in gs.items() if n_.startswith(("hip_", "knee_", "ankle_")))
+            if arm_w > 0.1 and leg_w > 0.1:
+                mixed.append((round(v.co.x, 2), round(v.co.z, 2), round(arm_w, 2), round(leg_w, 2)))
+        print("MIXED", kind, len(mixed), mixed[:12])
     bake_colors(me2, bm, hy)
     bm.free()
     ob.parent = ao
@@ -628,6 +667,7 @@ def bake_colors(me, bm, hy):
         col.data[v.index].color = (val, val, val, 1.0)
 
 
-result = [build(k) for k in RIG]
+ONLY = os.environ.get("REDLINER_ONLY", "")
+result = [build(k) for k in RIG if not ONLY or k == ONLY]
 if __name__ == "__main__":
     print(result)

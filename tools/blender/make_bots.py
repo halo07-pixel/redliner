@@ -206,8 +206,8 @@ def style_parts(kind, rig, sw, b):
         p.loft([(-0.06, 0.225 * sw, 0.155 * b), (0.05, 0.225 * sw, 0.155 * b)], "bd_glow", 18)
     elif kind == "rusher":
         p = part("Cap", "head")                                                                    # mũ lưỡi trai nghiêng
-        p.loft([(0.18, 0.14, 0.152), (0.23, 0.132, 0.145), (0.275, 0.09, 0.1), (0.3, 0.03, 0.035)], "bd_dark", 16, 2, (0, 0, 8))
-        p.box((0.2, 0.014, 0.12), (0, 0.205, -0.17), "bd_dark", (6, 0, 8), 0.005)
+        p.loft([(0.19, 0.14, 0.152), (0.24, 0.132, 0.145), (0.285, 0.09, 0.1), (0.31, 0.03, 0.035)], "bd_dark", 16, 2, (0, 0, 8))
+        p.box((0.2, 0.014, 0.12), (0, 0.225, -0.17), "bd_dark", (-6, 0, 8), 0.005)
         p = part("Poncho", "spine")                                                                # áo tơi ngắn
         p.loft([(0.58, 0.2 * sw, 0.14 * b), (0.42, 0.29 * sw, 0.18 * b), (0.22, 0.31 * sw, 0.2 * b)], "bd_dark", 18, 2)
         p.loft([(0.22, 0.31 * sw, 0.2 * b), (0.19, 0.31 * sw, 0.2 * b)], "bd_glow", 18)
@@ -347,7 +347,7 @@ def build_kind(kind):
     # M44b: thân/tay/chân/bàn tay/giày nay là MỘT lưới liền có xương (make_skinned_bodies.py -> <kind>_body.glb); file này chỉ giữ chi tiết gắn khớp
     parts = [pt for pt in parts if not pt.name.startswith(("Arm_", "Forearm_", "Hand_", "Thigh_", "Shin_", "Boot_", "Torso", "Head", "Pelvis"))]
     # M44b (v2): mặt, tóc, áo choàng/váy/tay áo/quần/giày cũng nằm trong lưới liền có xương; file này chỉ giữ phụ kiện cứng bám khớp (nón, mũ trùm, khăn)
-    keep = {"swordsman": ("Kasa",), "gunner": ("Hood", "Scarf"), "elite": ("Collar",), "rusher": ("Cap", "MaskScarf"), "bomber": ("Hood", "FurCollar"), "titan": ()}
+    keep = {"swordsman": ("Kasa",), "gunner": ("Scarf",), "elite": ("Collar",), "rusher": ("Cap", "MaskScarf"), "bomber": ("FurCollar",), "titan": ()}
     parts += [pt for pt in style_parts(kind, rig, sw, b) if pt.name in keep[kind]]
 
     objs = [pt.build(mats, joints) for pt in parts]
