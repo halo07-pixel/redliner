@@ -1,0 +1,51 @@
+extends Node3D
+## Camera góc nhìn thứ 3: xoay bằng chuột, zoom bằng con lăn.
+
+signal yaw_changed(yaw: float)
+
+@export var mouse_sensitivity: float = 0.003
+@export var follow_height: float = 1.5
+@export var min_pitch: float = -1.2
+@export var max_pitch: float = 0.3
+@export var min_distance: float = 2.0
+@export var max_distance: float = 10.0
+@export var zoom_step: float = 0.5
+
+@onready var _arm: SpringArm3D = $SpringArm3D
+
+var _yaw: float = 0.0
+var _pitch: float = -0.3
+
+
+func _ready() -> void:
+	top_level = true # không xoay theo nhân vật
+	var target := get_parent() as CollisionObject3D
+	if target:
+		_arm.add_excluded_object(target.get_rid())
+	_arm.rotation.x = _pitch
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	yaw_changed.emit(_yaw)
+
+
+func _process(_delta: float) -> void:
+	var target := get_parent() as Node3D
+	if target:
+		global_position = target.global_position + Vector3(0.0, follow_height, 0.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_yaw -= event.relative.x * mouse_sensitivity
+		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, min_pitch, max_pitch)
+		rotation.y = _yaw
+		_arm.rotation.x = _pitch
+		yaw_changed.emit(_yaw)
+	elif event is InputEventMouseButton and event.pressed:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_arm.spring_length = maxf(_arm.spring_length - zoom_step, min_distance)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_arm.spring_length = minf(_arm.spring_length + zoom_step, max_distance)
+	elif event.is_action_pressed("ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
