@@ -31,7 +31,7 @@ REFINE = 1  # số vòng chèn thêm giữa hai vòng điều khiển (làm mư�
 COLOR_BODY = (0.80, 0.80, 0.82, 1.0)
 COLOR_JOINT = (0.30, 0.31, 0.35, 1.0)
 
-AX = 0.235  # độ lệch ngang của cánh tay
+AX = 0.27  # độ lệch ngang của cánh tay (xa thân hơn để tay không bị khép)
 LX = 0.095  # độ lệch ngang của chân
 LEG_UP = 0.43  # chiều dài đùi
 LEG_LO = 0.41  # chiều dài cẳng chân
@@ -164,8 +164,8 @@ def build_geometry():
     mb.loft("Spine", [(1.05, .10, .075, 0, 0), (1.10, .125, .09, 0, 0),
                       (1.17, .12, .09, 0, 0), (1.22, .10, .075, 0, 0)],
             sb, blends=[(1.05, "Hips", 0.09), (1.20, "Chest", 0.09)])
-    mb.loft("Chest", [(1.20, .11, .08, 0, 0), (1.26, .17, .11, 0, 0), (1.33, .19, .12, 0, 0),
-                      (1.40, .19, .125, 0, 0), (1.46, .175, .11, 0, 0), (1.51, .12, .08, 0, 0)],
+    mb.loft("Chest", [(1.20, .11, .08, 0, 0), (1.26, .17, .11, 0, 0), (1.33, .195, .12, 0, 0),
+                      (1.40, .205, .125, 0, 0), (1.46, .175, .11, 0, 0), (1.51, .12, .08, 0, 0)],
             sb, blends=[(1.20, "Spine", 0.09)])
     mb.loft("Neck", [(1.49, .047, .047, 0, 0), (1.55, .042, .042, 0, 0), (1.62, .042, .042, 0, 0)],
             12, blends=[(1.48, "Chest", 0.06), (1.60, "Head", 0.05)])
@@ -208,7 +208,7 @@ def build_geometry():
                      (0.165, .034, .018, 0, .018), (0.19, .018, .01, 0, .01)],
                 sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)])
         # --- khớp tròn (pha 50/50 giữa hai xương, che kín khe khi gập)
-        mb.sphere("Chest", (ax, 0, 1.45), .062, other=ua)
+        mb.sphere("Chest", (ax, 0, 1.45), .068, other=ua)
         mb.sphere(ua, (ax, 0, 1.18), .051, other=la)
         mb.sphere(la, (ax, 0, 0.93), .037, other=hd)
         mb.sphere("Hips", (lx, 0, 0.93), .07, other=ul)
@@ -337,14 +337,14 @@ def key_poses(arm_obj, name, keys):
 # ---------------------------------------------------------------- chu kỳ đi/chạy
 # Mốc cong theo pha của MỘT chân: 0 = chạm gót, ~0.6 = rời mũi chân, rồi vung chân.
 WALK = dict(
-    swing=0.62, h0=0.15, knee=0.95, foot=1.0, arm=0.45, elbow=0.22, elbow_gain=0.35,
+    swing=0.62, h0=0.15, knee=0.95, foot=1.0, arm=0.45, elbow=0.15, elbow_gain=0.25, spread=0.14,
     lean=0.04, pel_yaw=0.10, pel_tilt=0.035, sway=0.022, ground=1.0, flight=0.0,
     knee_k=[(0, .06), (.12, .24), (.30, .06), (.50, .22), (.62, .62), (.72, 1.0), (.85, .50), (1, .06)],
     foot_k=[(0, .15), (.12, 0.0), (.35, 0.0), (.50, -.20), (.60, -.45), (.70, -.20), (.85, .05), (1, .15)],
     toe_k=[(0, 0), (.40, 0), (.55, .40), (.62, .50), (.72, .10), (.85, 0), (1, 0)],
 )
 RUN = dict(
-    swing=1.00, h0=0.10, knee=1.35, foot=1.0, arm=0.85, elbow=1.15, elbow_gain=0.4,
+    swing=1.00, h0=0.10, knee=1.35, foot=1.0, arm=0.85, elbow=0.95, elbow_gain=0.35, spread=0.22,
     lean=0.20, pel_yaw=0.16, pel_tilt=0.03, sway=0.014, ground=0.80, flight=0.035,
     knee_k=[(0, .18), (.10, .42), (.25, .14), (.42, .50), (.60, 1.0), (.78, .72), (.92, .36), (1, .18)],
     foot_k=[(0, 0.0), (.15, -.05), (.30, -.30), (.40, -.50), (.60, -.10), (.80, .05), (1, 0.0)],
@@ -382,7 +382,7 @@ def gait(t, cfg):
         out[f"Toe_{side}"] = (toe, 0.0, 0.0)
         # tay đánh ngược chân, trễ nhẹ so với chân
         sw = -sgn * cfg["arm"] * cos(t - 0.05)
-        out[f"UpperArm_{side}"] = (sw, 0.0, sgn * 0.05)
+        out[f"UpperArm_{side}"] = (sw, 0.0, sgn * (cfg["spread"] + 0.10 * max(0.0, sw) / cfg["arm"]))
         out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw), 0.0, 0.0)
         out[f"Hand_{side}"] = (0.25 * sw, 0.0, 0.0)
     return out
@@ -405,8 +405,8 @@ def idle_pose(t):
         "Foot_R": (0.04 + 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
     }
     for side, sgn in (("L", 1), ("R", -1)):
-        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, sgn * (0.07 + 0.012 * breathe))
-        out[f"LowerArm_{side}"] = (0.12 + 0.02 * breathe, 0.0, 0.0)
+        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, sgn * (0.22 + 0.012 * breathe))
+        out[f"LowerArm_{side}"] = (0.10 + 0.02 * breathe, 0.0, 0.0)
         out[f"Hand_{side}"] = (0.05, 0.0, 0.0)
     return out
 
@@ -440,36 +440,36 @@ def build_animations(arm_obj):
     crouch_light = {
         "loc:Hips": (0, -0.07, 0), "Spine": (-0.18, 0, 0), "Head": (0.15, 0, 0),
         **sym(both={"UpperLeg": (0.40, 0, 0), "LowerLeg": (-0.80, 0, 0), "Foot": (0.40, 0, 0)}),
-        **arms_up(-0.45, 0.08, 0.25),
+        **arms_up(-0.40, 0.30, 0.20),
     }
     extend = {
         "loc:Hips": (0, 0.02, 0), "Spine": (0.04, 0, 0), "Chest": (0.03, 0, 0),
         **sym(both={"UpperLeg": (-0.05, 0, 0), "LowerLeg": (-0.05, 0, 0), "Foot": (-0.55, 0, 0),
                     "Toe": (0.3, 0, 0)}),
-        **arms_up(1.15, 0.30, 0.35),
+        **arms_up(0.95, 0.60, 0.30),
     }
     tuck_a = {
         "Spine": (-0.06, 0, 0), "Head": (0.04, 0, 0),
         **sym(left={"UpperLeg": (0.75, 0, 0), "LowerLeg": (-1.15, 0, 0), "Foot": (0.35, 0, 0)},
               right={"UpperLeg": (0.15, 0, 0), "LowerLeg": (-0.55, 0, 0), "Foot": (0.20, 0, 0)}),
-        **arms_up(0.85, 0.28, 0.55),
+        **arms_up(0.60, 0.55, 0.45),
     }
     tuck_b = {
         "Spine": (-0.08, 0, 0), "Head": (0.04, 0, 0),
         **sym(left={"UpperLeg": (0.60, 0, 0), "LowerLeg": (-1.00, 0, 0), "Foot": (0.30, 0, 0)},
               right={"UpperLeg": (0.30, 0, 0), "LowerLeg": (-0.75, 0, 0), "Foot": (0.25, 0, 0)}),
-        **arms_up(0.70, 0.34, 0.60),
+        **arms_up(0.50, 0.62, 0.50),
     }
     reach = {
         "Spine": (-0.03, 0, 0),
         **sym(left={"UpperLeg": (0.40, 0, 0), "LowerLeg": (-0.40, 0, 0), "Foot": (0.20, 0, 0)},
               right={"UpperLeg": (0.12, 0, 0), "LowerLeg": (-0.18, 0, 0), "Foot": (0.10, 0, 0)}),
-        **arms_up(0.45, 0.38, 0.30),
+        **arms_up(0.35, 0.70, 0.30),
     }
     crouch_deep = {
         "loc:Hips": (0, -0.15, 0), "Spine": (-0.30, 0, 0), "Chest": (-0.08, 0, 0), "Head": (0.25, 0, 0),
         **sym(both={"UpperLeg": (0.75, 0, 0), "LowerLeg": (-1.35, 0, 0), "Foot": (0.60, 0, 0)}),
-        **arms_up(0.25, 0.20, 0.35),
+        **arms_up(0.20, 0.40, 0.30),
     }
     settle = idle_pose(0.0)
 
