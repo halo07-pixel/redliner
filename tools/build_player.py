@@ -13,6 +13,7 @@ Quy ước:
   hai khối vẫn dính liền, không hở và không gãy gập.
 - Với các xương thẳng đứng, xoay quanh trục X (euler.x) dương = vung ra trước (+Y).
   Với xương đi lên (cột sống, cổ, đầu) thì dương = ngả ra sau.
+- Xương tay chỉ xuống nên Z cục bộ = +Y thế giới: euler.z ÂM = xoè ra ngoài với tay trái (L).
 """
 import math
 import sys
@@ -304,7 +305,10 @@ def curve(knots, p):
 def pose(arm_obj, values, frame):
     """values: {xương: (x, y, z)} là góc xoay euler; 'loc:Hips': (x, y, z) là dịch chuyển cục bộ."""
     for pb in arm_obj.pose.bones:
-        pb.rotation_mode = "XYZ"
+        # Cánh tay trên: xoay Z (xoè ra ngoài) áp dụng TRƯỚC, rồi mới vung X ra trước.
+        # Với thứ tự XYZ, khi tay giơ ra trước thì xoay Z quanh trục dọc không còn tác dụng
+        # và hai tay bị chụm lại như đệm bóng chuyền.
+        pb.rotation_mode = "ZXY" if pb.name.startswith("UpperArm") else "XYZ"
         pb.rotation_euler = values.get(pb.name, (0.0, 0.0, 0.0))
         pb.keyframe_insert("rotation_euler", frame=frame)
         if pb.name == "Hips":
@@ -382,7 +386,7 @@ def gait(t, cfg):
         out[f"Toe_{side}"] = (toe, 0.0, 0.0)
         # tay đánh ngược chân, trễ nhẹ so với chân
         sw = -sgn * cfg["arm"] * cos(t - 0.05)
-        out[f"UpperArm_{side}"] = (sw, 0.0, sgn * (cfg["spread"] + 0.10 * max(0.0, sw) / cfg["arm"]))
+        out[f"UpperArm_{side}"] = (sw, 0.0, -sgn * (cfg["spread"] + 0.10 * max(0.0, sw) / cfg["arm"]))
         out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw), 0.0, 0.0)
         out[f"Hand_{side}"] = (0.25 * sw, 0.0, 0.0)
     return out
@@ -405,7 +409,7 @@ def idle_pose(t):
         "Foot_R": (0.04 + 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
     }
     for side, sgn in (("L", 1), ("R", -1)):
-        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, sgn * (0.22 + 0.012 * breathe))
+        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, -sgn * (0.22 + 0.012 * breathe))
         out[f"LowerArm_{side}"] = (0.10 + 0.02 * breathe, 0.0, 0.0)
         out[f"Hand_{side}"] = (0.05, 0.0, 0.0)
     return out
@@ -425,7 +429,8 @@ def sym(left=None, right=None, both=None, **common):
 
 
 def arms_up(forward, out_z, elbow):
-    return {"UpperArm_L": (forward, 0, out_z), "UpperArm_R": (forward, 0, -out_z),
+    # Z cục bộ của xương tay (chỉ xuống) là +Y thế giới: Z âm = xoè ra ngoài với tay trái.
+    return {"UpperArm_L": (forward, 0, -out_z), "UpperArm_R": (forward, 0, out_z),
             "LowerArm_L": (elbow, 0, 0), "LowerArm_R": (elbow, 0, 0)}
 
 
