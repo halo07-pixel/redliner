@@ -20,10 +20,11 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="Model" parent="Body" instance=ExtResource("3_model")]
 
-[node name="Animator" type="Node" parent="." node_paths=PackedStringArray("character", "model")]
+[node name="Animator" type="Node" parent="." node_paths=PackedStringArray("character", "model", "pivot")]
 script = ExtResource("4_anim")
 character = NodePath("..")
 model = NodePath("../Body/Model")
+pivot = NodePath("../Body")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")

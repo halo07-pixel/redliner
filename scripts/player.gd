@@ -5,6 +5,7 @@ extends CharacterBody3D
 @export var sprint_speed: float = 8.0
 @export var jump_velocity: float = 4.5
 @export var acceleration: float = 14.0
+@export var air_acceleration: float = 5.0
 @export var turn_speed: float = 12.0
 
 @onready var _body: Node3D = $Body
@@ -30,13 +31,14 @@ func _physics_process(delta: float) -> void:
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 	var target := direction * speed
 
-	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
+	var accel := acceleration if is_on_floor() else air_acceleration
+	velocity.x = move_toward(velocity.x, target.x, accel * delta)
+	velocity.z = move_toward(velocity.z, target.z, accel * delta)
 	move_and_slide()
 
 	if direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)
-		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, turn_speed * delta)
+		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-turn_speed * delta))
 
 
 func _on_camera_yaw_changed(yaw: float) -> void:
