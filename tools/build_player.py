@@ -8,7 +8,11 @@ hoặc bằng module bpy:
 Quy ước:
 - Đơn vị mét, cao 1.8 m, gốc tọa độ ở chân, nhân vật quay mặt về +Y (Blender).
   Khi xuất glTF (Y-up) mặt nhân vật quay về -Z, khớp với hướng "tiến" của Godot.
-- Mỗi khối là một phần cứng gắn 100% vào một xương, nên khớp không bị méo.
+- Mỗi khối là một phần cứng gắn vào một xương. Riêng vùng sát khớp được pha
+  trọng số mềm giữa hai xương (0.5/0.5 tại tâm khớp), nên khi gập khuỷu hay gối
+  hai khối vẫn dính liền, không hở và không gãy gập.
+- Với các xương thẳng đứng, xoay quanh trục X (euler.x) dương = vung ra trước (+Y).
+  Với xương đi lên (cột sống, cổ, đầu) thì dương = ngả ra sau.
 """
 import math
 import sys
@@ -22,12 +26,15 @@ SIDES_BODY = 20
 SIDES_LIMB = 14
 JOINT_SEGMENTS = 14
 JOINT_RINGS = 8
+REFINE = 1  # số vòng chèn thêm giữa hai vòng điều khiển (làm mượt biên dạng)
 
 COLOR_BODY = (0.80, 0.80, 0.82, 1.0)
 COLOR_JOINT = (0.30, 0.31, 0.35, 1.0)
 
 AX = 0.235  # độ lệch ngang của cánh tay
 LX = 0.095  # độ lệch ngang của chân
+LEG_UP = 0.43  # chiều dài đùi
+LEG_LO = 0.41  # chiều dài cẳng chân
 
 # name: (parent, head, tail)
 BONES = {
@@ -44,26 +51,68 @@ for _s, _k in (("L", 1), ("R", -1)):
     BONES[f"Hand_{_s}"] = (f"LowerArm_{_s}", (_k * AX, 0, 0.93), (_k * AX, 0, 0.76))
     BONES[f"UpperLeg_{_s}"] = ("Hips", (_k * LX, 0, 0.93), (_k * LX, 0, 0.50))
     BONES[f"LowerLeg_{_s}"] = (f"UpperLeg_{_s}", (_k * LX, 0, 0.50), (_k * LX, 0, 0.09))
-    BONES[f"Foot_{_s}"] = (f"LowerLeg_{_s}", (_k * LX, 0, 0.09), (_k * LX, 0.16, 0.03))
+    BONES[f"Foot_{_s}"] = (f"LowerLeg_{_s}", (_k * LX, 0, 0.09), (_k * LX, 0.10, 0.035))
+    BONES[f"Toe_{_s}"] = (f"Foot_{_s}", (_k * LX, 0.10, 0.035), (_k * LX, 0.19, 0.02))
 
 
 # ---------------------------------------------------------------- mesh helpers
+def smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def refine(rings, k):
+    """Chèn k vòng giữa mỗi cặp vòng bằng nội suy Catmull-Rom để biên dạng tròn trịa hơn."""
+    if k <= 0:
+        return rings
+    out = []
+    n = len(rings)
+    for i in range(n - 1):
+        p0, p1 = rings[max(i - 1, 0)], rings[i]
+        p2, p3 = rings[i + 1], rings[min(i + 2, n - 1)]
+        out.append(p1)
+        for j in range(1, k + 1):
+            f = j / (k + 1)
+            row = [p1[0] + (p2[0] - p1[0]) * f]  # vị trí nội suy tuyến tính
+            for c in range(1, 5):
+                a, b, c2, d = p0[c], p1[c], p2[c], p3[c]
+                row.append(0.5 * ((2 * b) + (-a + c2) * f + (2 * a - 5 * b + 4 * c2 - d) * f * f
+                                  + (-a + 3 * b - 3 * c2 + d) * f ** 3))
+            out.append(tuple(row))
+    out.append(rings[-1])
+    return out
+
+
 class MeshBuilder:
     def __init__(self):
         self.bm = bmesh.new()
         self.dvert = self.bm.verts.layers.deform.verify()
         self.group_index = {name: i for i, name in enumerate(BONES)}
 
-    def _finish_part(self, verts, faces, bone, joint):
-        for v in verts:
-            v[self.dvert][self.group_index[bone]] = 1.0
+    def _weight(self, v, bone, blends, pos):
+        weights = {}
+        total = 0.0
+        for pivot, other, length in blends:
+            d = abs(pos - pivot)
+            if d < length:
+                w = 0.5 * smoothstep(1.0 - d / length)
+                weights[other] = weights.get(other, 0.0) + w
+                total += w
+        weights[bone] = max(0.0, 1.0 - total)
+        for name, w in weights.items():
+            v[self.dvert][self.group_index[name]] = w
+
+    def _finish(self, faces, joint):
         for f in faces:
             f.material_index = 1 if joint else 0
             f.smooth = True
 
-    def loft(self, bone, rings, sides, cx=0.0, axis="Z", joint=False):
-        """Khối tròn dọc theo một trục. rings: (vị trí, bán kính a, bán kính b, tâm ngang, tâm dọc)."""
+    def loft(self, bone, rings, sides, cx=0.0, axis="Z", blends=()):
+        """Khối tròn dọc theo một trục.
+        rings: (vị trí, bán kính a, bán kính b, tâm ngang, tâm dọc).
+        blends: [(vị trí khớp, xương kia, độ dài vùng pha trộn)]."""
         bm = self.bm
+        rings = refine(rings, REFINE)
         ring_verts = []
         for pos, ra, rb, c1, c2 in rings:
             row = []
@@ -74,7 +123,9 @@ class MeshBuilder:
                     co = (cx + c1 + u, c2 + v, pos)
                 else:  # trục Y (bàn chân): c1 là lệch ngang, c2 là độ cao
                     co = (cx + c1 + u, pos, c2 + v)
-                row.append(bm.verts.new(co))
+                vert = bm.verts.new(co)
+                self._weight(vert, bone, blends, pos)
+                row.append(vert)
             ring_verts.append(row)
         faces = []
         for r in range(len(ring_verts) - 1):
@@ -84,65 +135,85 @@ class MeshBuilder:
                                            ring_verts[r + 1][j], ring_verts[r + 1][i])))
         faces.append(bm.faces.new(ring_verts[0][::-1]))
         faces.append(bm.faces.new(ring_verts[-1]))
-        self._finish_part([v for row in ring_verts for v in row], faces, bone, joint)
+        self._finish(faces, False)
 
-    def sphere(self, bone, center, radius, scale=(1, 1, 1), segments=16, rings=9, joint=False):
+    def sphere(self, bone, center, radius, other=None, scale=(1, 1, 1),
+               segments=JOINT_SEGMENTS, rings=JOINT_RINGS, joint=True):
         bm = self.bm
-        before_v = set(bm.verts)
-        before_f = set(bm.faces)
+        before_v, before_f = set(bm.verts), set(bm.faces)
         mat = Matrix.Translation(Vector(center)) @ Matrix.Diagonal((*scale, 1.0))
         bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings,
                                   radius=radius, matrix=mat)
-        verts = [v for v in bm.verts if v not in before_v]
-        faces = [f for f in bm.faces if f not in before_f]
-        self._finish_part(verts, faces, bone, joint)
+        for v in [v for v in bm.verts if v not in before_v]:
+            if other:
+                v[self.dvert][self.group_index[bone]] = 0.5
+                v[self.dvert][self.group_index[other]] = 0.5
+            else:
+                v[self.dvert][self.group_index[bone]] = 1.0
+        self._finish([f for f in bm.faces if f not in before_f], joint)
 
 
 def build_geometry():
     mb = MeshBuilder()
     sb, sl = SIDES_BODY, SIDES_LIMB
 
-    # --- thân
+    # --- thân: pha trộn mềm ở các đốt nối
     mb.loft("Hips", [(0.85, .07, .06, 0, 0), (0.88, .14, .10, 0, 0), (0.93, .16, .115, 0, 0),
-                     (0.98, .165, .115, 0, 0), (1.03, .15, .105, 0, 0), (1.07, .10, .075, 0, 0)], sb)
+                     (0.98, .165, .115, 0, 0), (1.03, .15, .105, 0, 0), (1.07, .10, .075, 0, 0)],
+            sb, blends=[(1.05, "Spine", 0.09)])
     mb.loft("Spine", [(1.05, .10, .075, 0, 0), (1.10, .125, .09, 0, 0),
-                      (1.17, .12, .09, 0, 0), (1.22, .10, .075, 0, 0)], sb)
+                      (1.17, .12, .09, 0, 0), (1.22, .10, .075, 0, 0)],
+            sb, blends=[(1.05, "Hips", 0.09), (1.20, "Chest", 0.09)])
     mb.loft("Chest", [(1.20, .11, .08, 0, 0), (1.26, .17, .11, 0, 0), (1.33, .19, .12, 0, 0),
-                      (1.40, .19, .125, 0, 0), (1.46, .175, .11, 0, 0), (1.51, .12, .08, 0, 0)], sb)
-    mb.loft("Neck", [(1.49, .045, .045, 0, 0), (1.55, .04, .04, 0, 0), (1.62, .04, .04, 0, 0)], 12)
-    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=20, rings=12)
+                      (1.40, .19, .125, 0, 0), (1.46, .175, .11, 0, 0), (1.51, .12, .08, 0, 0)],
+            sb, blends=[(1.20, "Spine", 0.09)])
+    mb.loft("Neck", [(1.49, .047, .047, 0, 0), (1.55, .042, .042, 0, 0), (1.62, .042, .042, 0, 0)],
+            12, blends=[(1.48, "Chest", 0.06), (1.60, "Head", 0.05)])
+    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=20, rings=12,
+              joint=False)
+    mb.sphere("Neck", (0, 0, 1.60), .055, other="Head")
 
     for side, k in (("L", 1), ("R", -1)):
         ax, lx = k * AX, k * LX
+        ua, la, hd = f"UpperArm_{side}", f"LowerArm_{side}", f"Hand_{side}"
+        ul, ll, ft, to = f"UpperLeg_{side}", f"LowerLeg_{side}", f"Foot_{side}", f"Toe_{side}"
         # --- tay
-        mb.loft(f"UpperArm_{side}", [(1.44, .042, .042, 0, 0), (1.40, .052, .052, 0, 0),
-                                     (1.32, .048, .048, 0, 0), (1.24, .042, .042, 0, 0),
-                                     (1.19, .032, .032, 0, 0)], sl, cx=ax)
-        mb.loft(f"LowerArm_{side}", [(1.17, .034, .034, 0, 0), (1.12, .045, .045, 0, 0),
-                                     (1.04, .042, .042, 0, 0), (0.97, .03, .03, 0, 0),
-                                     (0.935, .022, .022, 0, 0)], sl, cx=ax)
-        mb.loft(f"Hand_{side}", [(0.92, .028, .016, 0, 0), (0.88, .04, .022, 0, 0),
-                                 (0.83, .046, .022, 0, 0), (0.78, .034, .017, 0, 0),
-                                 (0.755, .012, .008, 0, 0)], sl, cx=ax)
+        mb.loft(ua, [(1.44, .042, .042, 0, 0), (1.40, .052, .052, 0, 0),
+                     (1.32, .048, .048, 0, 0), (1.24, .042, .042, 0, 0),
+                     (1.19, .034, .034, 0, 0)], sl, cx=ax,
+                blends=[(1.45, "Chest", 0.08), (1.18, la, 0.08)])
+        mb.loft(la, [(1.17, .036, .036, 0, 0), (1.12, .046, .046, 0, 0),
+                     (1.04, .043, .043, 0, 0), (0.97, .032, .032, 0, 0),
+                     (0.935, .024, .024, 0, 0)], sl, cx=ax,
+                blends=[(1.18, ua, 0.08), (0.93, hd, 0.07)])
+        mb.loft(hd, [(0.92, .029, .017, 0, 0), (0.88, .04, .022, 0, 0),
+                     (0.83, .046, .022, 0, 0), (0.78, .034, .017, 0, 0),
+                     (0.755, .012, .008, 0, 0)], sl, cx=ax,
+                blends=[(0.93, la, 0.06)])
         # --- chân
-        mb.loft(f"UpperLeg_{side}", [(0.93, .07, .07, 0, 0), (0.87, .082, .082, 0, 0),
-                                     (0.75, .076, .076, 0, 0), (0.62, .06, .06, 0, 0),
-                                     (0.52, .046, .046, 0, 0)], sb, cx=lx)
-        mb.loft(f"LowerLeg_{side}", [(0.485, .046, .046, 0, 0), (0.44, .06, .056, 0, 0),
-                                     (0.33, .05, .05, 0, 0), (0.19, .038, .038, 0, 0),
-                                     (0.11, .03, .03, 0, 0)], sb, cx=lx)
-        mb.loft(f"Foot_{side}", [(-0.07, .03, .035, 0, .035), (-0.03, .04, .04, 0, .04),
-                                 (0.06, .045, .035, 0, .035), (0.14, .04, .025, 0, .025),
-                                 (0.18, .025, .015, 0, .015)], sl, cx=lx, axis="Y")
-        # --- khớp tròn
-        js = dict(segments=JOINT_SEGMENTS, rings=JOINT_RINGS, joint=True)
-        mb.sphere("Chest", (ax, 0, 1.45), .056, **js)
-        mb.sphere("UpperArm_" + side, (ax, 0, 1.18), .046, **js)
-        mb.sphere("LowerArm_" + side, (ax, 0, 0.93), .033, **js)
-        mb.sphere("Hips", (lx, 0, 0.93), .066, **js)
-        mb.sphere("UpperLeg_" + side, (lx, 0, 0.50), .056, **js)
-        mb.sphere("LowerLeg_" + side, (lx, 0, 0.09), .04, **js)
-    mb.sphere("Head", (0, 0, 1.60), .05, segments=JOINT_SEGMENTS, rings=JOINT_RINGS, joint=True)
+        mb.loft(ul, [(0.93, .07, .07, 0, 0), (0.87, .082, .082, 0, 0),
+                     (0.75, .076, .076, 0, 0), (0.62, .06, .06, 0, 0),
+                     (0.52, .048, .048, 0, 0)], sb, cx=lx,
+                blends=[(0.93, "Hips", 0.09), (0.50, ll, 0.09)])
+        mb.loft(ll, [(0.485, .048, .048, 0, 0), (0.44, .061, .057, 0, 0),
+                     (0.33, .051, .051, 0, 0), (0.19, .039, .039, 0, 0),
+                     (0.11, .032, .032, 0, 0)], sb, cx=lx,
+                blends=[(0.50, ul, 0.09), (0.09, ft, 0.07)])
+        # bàn chân (gót -> ngón) gồm hai khối: Foot và Toe, khớp ở bóng bàn chân y=0.10
+        mb.loft(ft, [(-0.07, .03, .035, 0, .035), (-0.03, .04, .04, 0, .04),
+                     (0.03, .046, .038, 0, .038), (0.07, .046, .034, 0, .034),
+                     (0.105, .043, .028, 0, .028)], sl, cx=lx, axis="Y",
+                blends=[(0.10, to, 0.05)])
+        mb.loft(to, [(0.095, .043, .03, 0, .03), (0.13, .042, .024, 0, .024),
+                     (0.165, .034, .018, 0, .018), (0.19, .018, .01, 0, .01)],
+                sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)])
+        # --- khớp tròn (pha 50/50 giữa hai xương, che kín khe khi gập)
+        mb.sphere("Chest", (ax, 0, 1.45), .062, other=ua)
+        mb.sphere(ua, (ax, 0, 1.18), .051, other=la)
+        mb.sphere(la, (ax, 0, 0.93), .037, other=hd)
+        mb.sphere("Hips", (lx, 0, 0.93), .07, other=ul)
+        mb.sphere(ul, (lx, 0, 0.50), .062, other=ll)
+        mb.sphere(ll, (lx, 0, 0.09), .046, other=ft)
 
     bm = mb.bm
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
@@ -194,7 +265,7 @@ def build_character(collection):
     return obj, arm_obj, tri_count
 
 
-# ---------------------------------------------------------------- animation
+# ---------------------------------------------------------------- animation helpers
 def sin(t):
     return math.sin(2.0 * math.pi * t)
 
@@ -203,12 +274,38 @@ def cos(t):
     return math.cos(2.0 * math.pi * t)
 
 
+def curve(knots, p):
+    """Đường cong tuần hoàn (Catmull-Rom/Hermite) qua các mốc (pha, giá trị); pha đầu = 0, mốc cuối lặp lại mốc đầu."""
+    pts = knots[:-1]
+    n = len(pts)
+    p %= 1.0
+
+    def pt(j):
+        return pts[j % n][0] + (j // n), pts[j % n][1]
+
+    i = n - 1
+    for k in range(n - 1):
+        if pts[k][0] <= p < pts[k + 1][0]:
+            i = k
+            break
+    x0, y0 = pt(i)
+    x1, y1 = pt(i + 1)
+    xm, ym = pt(i - 1)
+    x2, y2 = pt(i + 2)
+    m0 = (y1 - ym) / (x1 - xm)
+    m1 = (y2 - y0) / (x2 - x0)
+    h = x1 - x0
+    t = (p - x0) / h
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m0
+            + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h * m1)
+
+
 def pose(arm_obj, values, frame):
-    """values: {bone: (rot_x, rot_y, rot_z)} cộng thêm 'loc:<bone>': (x,y,z)."""
+    """values: {xương: (x, y, z)} là góc xoay euler; 'loc:Hips': (x, y, z) là dịch chuyển cục bộ."""
     for pb in arm_obj.pose.bones:
         pb.rotation_mode = "XYZ"
-        rot = values.get(pb.name, (0.0, 0.0, 0.0))
-        pb.rotation_euler = rot
+        pb.rotation_euler = values.get(pb.name, (0.0, 0.0, 0.0))
         pb.keyframe_insert("rotation_euler", frame=frame)
         if pb.name == "Hips":
             pb.location = values.get("loc:Hips", (0.0, 0.0, 0.0))
@@ -223,31 +320,6 @@ def new_action(arm_obj, name):
     return action
 
 
-def gait(t, swing, knee, arm, elbow, lean, bob):
-    """Một chu kỳ chạy/đi bộ. t trong [0,1)."""
-    th = t
-    hips_y = bob * (cos(2 * th) - 1.0) / 2.0  # trục Y cục bộ của Hips là trục Z thế giới
-    flex_l = knee * max(0.0, cos(th)) + 0.05
-    flex_r = knee * max(0.0, -cos(th)) + 0.05
-    return {
-        "loc:Hips": (0.0, hips_y, 0.0),
-        "Hips": (0.0, 0.10 * sin(th) * (swing / 0.65), 0.0),
-        "Spine": (-lean, -0.07 * sin(th) * (swing / 0.65), 0.0),
-        "Chest": (-lean * 0.5, -0.05 * sin(th) * (swing / 0.65), 0.0),
-        "Head": (lean * 1.2, 0.0, 0.0),
-        "UpperLeg_L": (swing * sin(th), 0.0, 0.0),
-        "UpperLeg_R": (-swing * sin(th), 0.0, 0.0),
-        "LowerLeg_L": (-flex_l, 0.0, 0.0),
-        "LowerLeg_R": (-flex_r, 0.0, 0.0),
-        "Foot_L": (0.25 * flex_l, 0.0, 0.0),
-        "Foot_R": (0.25 * flex_r, 0.0, 0.0),
-        "UpperArm_L": (-arm * sin(th), 0.0, 0.0),
-        "UpperArm_R": (arm * sin(th), 0.0, 0.0),
-        "LowerArm_L": (elbow + 0.15 * max(0.0, sin(th)), 0.0, 0.0),
-        "LowerArm_R": (elbow + 0.15 * max(0.0, -sin(th)), 0.0, 0.0),
-    }
-
-
 def key_cycle(arm_obj, name, frames, fn):
     action = new_action(arm_obj, name)
     for f in range(frames + 1):
@@ -255,50 +327,156 @@ def key_cycle(arm_obj, name, frames, fn):
     return action
 
 
+def key_poses(arm_obj, name, keys):
+    action = new_action(arm_obj, name)
+    for frame, values in keys:
+        pose(arm_obj, values, frame)
+    return action
+
+
+# ---------------------------------------------------------------- chu kỳ đi/chạy
+# Mốc cong theo pha của MỘT chân: 0 = chạm gót, ~0.6 = rời mũi chân, rồi vung chân.
+WALK = dict(
+    swing=0.62, h0=0.15, knee=0.95, foot=1.0, arm=0.45, elbow=0.22, elbow_gain=0.35,
+    lean=0.04, pel_yaw=0.10, pel_tilt=0.035, sway=0.022, ground=1.0, flight=0.0,
+    knee_k=[(0, .06), (.12, .24), (.30, .06), (.50, .22), (.62, .62), (.72, 1.0), (.85, .50), (1, .06)],
+    foot_k=[(0, .15), (.12, 0.0), (.35, 0.0), (.50, -.20), (.60, -.45), (.70, -.20), (.85, .05), (1, .15)],
+    toe_k=[(0, 0), (.40, 0), (.55, .40), (.62, .50), (.72, .10), (.85, 0), (1, 0)],
+)
+RUN = dict(
+    swing=1.00, h0=0.10, knee=1.35, foot=1.0, arm=0.85, elbow=1.15, elbow_gain=0.4,
+    lean=0.20, pel_yaw=0.16, pel_tilt=0.03, sway=0.014, ground=0.80, flight=0.035,
+    knee_k=[(0, .18), (.10, .42), (.25, .14), (.42, .50), (.60, 1.0), (.78, .72), (.92, .36), (1, .18)],
+    foot_k=[(0, 0.0), (.15, -.05), (.30, -.30), (.40, -.50), (.60, -.10), (.80, .05), (1, 0.0)],
+    toe_k=[(0, 0), (.30, .20), (.40, .50), (.50, .20), (.60, 0), (1, 0)],
+)
+
+
+def leg_state(cfg, p):
+    th = cfg["swing"] * (cfg["h0"] + (1.0 - cfg["h0"]) * cos(p))
+    flex = cfg["knee"] * curve(cfg["knee_k"], p)
+    phi = cfg["foot"] * curve(cfg["foot_k"], p)
+    toe = curve(cfg["toe_k"], p)
+    lift = (LEG_UP + LEG_LO) - LEG_UP * math.cos(th) - LEG_LO * math.cos(th - flex)
+    return th, flex, phi, toe, lift
+
+
+def gait(t, cfg):
+    """Tư thế tại pha t (0..1) của chu kỳ: chân L bắt đầu bằng chạm gót."""
+    legs = {"L": leg_state(cfg, t % 1.0), "R": leg_state(cfg, (t + 0.5) % 1.0)}
+    drop = -min(legs["L"][4], legs["R"][4]) * cfg["ground"]
+    bounce = cfg["flight"] * (0.5 + 0.5 * cos(2 * (t - 0.15)))  # chỉ có khi chạy (pha bay)
+    pel = cfg["pel_yaw"] * cos(t)
+    out = {
+        "loc:Hips": (cfg["sway"] * sin(t), drop + bounce, 0.0),
+        "Hips": (0.0, pel, cfg["pel_tilt"] * sin(t)),
+        "Spine": (-cfg["lean"] * 0.6 + 0.012 * cos(2 * t), -0.55 * pel, 0.0),
+        "Chest": (-cfg["lean"] * 0.4, -0.70 * pel, 0.0),
+        "Head": (cfg["lean"] * 0.9, 0.25 * pel, 0.0),
+    }
+    for side, sgn in (("L", 1), ("R", -1)):
+        th, flex, phi, toe, _ = legs[side]
+        out[f"UpperLeg_{side}"] = (th, 0.0, 0.0)
+        out[f"LowerLeg_{side}"] = (-flex, 0.0, 0.0)
+        out[f"Foot_{side}"] = (phi - th + flex, 0.0, 0.0)
+        out[f"Toe_{side}"] = (toe, 0.0, 0.0)
+        # tay đánh ngược chân, trễ nhẹ so với chân
+        sw = -sgn * cfg["arm"] * cos(t - 0.05)
+        out[f"UpperArm_{side}"] = (sw, 0.0, sgn * 0.05)
+        out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw), 0.0, 0.0)
+        out[f"Hand_{side}"] = (0.25 * sw, 0.0, 0.0)
+    return out
+
+
+def idle_pose(t):
+    breathe = sin(t)
+    out = {
+        "loc:Hips": (0.008 * sin(t + 0.25), -0.004 * (1 - cos(t)) / 2.0, 0.0),
+        "Hips": (0.0, 0.015 * sin(t), 0.012 * sin(t + 0.25)),
+        "Spine": (-0.012 * breathe, -0.01 * sin(t), 0.0),
+        "Chest": (-0.03 * breathe, -0.015 * sin(t), 0.0),
+        "Neck": (0.0, 0.0, 0.0),
+        "Head": (0.025 * sin(t - 0.1) + 0.01, 0.05 * sin(t + 0.3), 0.0),
+        "UpperLeg_L": (0.02 * sin(t + 0.25), 0.0, 0.0),
+        "UpperLeg_R": (-0.02 * sin(t + 0.25), 0.0, 0.0),
+        "LowerLeg_L": (-0.04 - 0.03 * max(0.0, sin(t)), 0.0, 0.0),
+        "LowerLeg_R": (-0.04 - 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
+        "Foot_L": (0.04 + 0.03 * max(0.0, sin(t)), 0.0, 0.0),
+        "Foot_R": (0.04 + 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
+    }
+    for side, sgn in (("L", 1), ("R", -1)):
+        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, sgn * (0.07 + 0.012 * breathe))
+        out[f"LowerArm_{side}"] = (0.12 + 0.02 * breathe, 0.0, 0.0)
+        out[f"Hand_{side}"] = (0.05, 0.0, 0.0)
+    return out
+
+
+def sym(left=None, right=None, both=None, **common):
+    """Dựng dict tư thế đối xứng: both áp cho cả hai bên (tên không hậu tố)."""
+    out = dict(common)
+    for name, val in (both or {}).items():
+        out[f"{name}_L"] = val
+        out[f"{name}_R"] = val
+    for name, val in (left or {}).items():
+        out[f"{name}_L"] = val
+    for name, val in (right or {}).items():
+        out[f"{name}_R"] = val
+    return out
+
+
+def arms_up(forward, out_z, elbow):
+    return {"UpperArm_L": (forward, 0, out_z), "UpperArm_R": (forward, 0, -out_z),
+            "LowerArm_L": (elbow, 0, 0), "LowerArm_R": (elbow, 0, 0)}
+
+
 def build_animations(arm_obj):
-    actions = []
+    actions = [
+        key_cycle(arm_obj, "idle", 90, idle_pose),
+        key_cycle(arm_obj, "walk", 20, lambda t: gait(t, WALK)),
+        key_cycle(arm_obj, "run", 20, lambda t: gait(t, RUN)),
+    ]
 
-    def idle(t):
-        return {
-            "loc:Hips": (0.0, -0.004 * (1 - cos(t)) / 2.0, 0.0),
-            "Chest": (-0.025 * sin(t), 0.0, 0.0),
-            "Head": (0.015 * sin(t), 0.02 * sin(t), 0.0),
-            "UpperArm_L": (0.0, 0.0, -0.06 - 0.01 * sin(t)),
-            "UpperArm_R": (0.0, 0.0, 0.06 + 0.01 * sin(t)),
-            "LowerArm_L": (0.10, 0.0, 0.0),
-            "LowerArm_R": (0.10, 0.0, 0.0),
-        }
+    # --- nhảy gồm ba đoạn: bật lên -> trên không (lặp) -> tiếp đất
+    crouch_light = {
+        "loc:Hips": (0, -0.07, 0), "Spine": (-0.18, 0, 0), "Head": (0.15, 0, 0),
+        **sym(both={"UpperLeg": (0.40, 0, 0), "LowerLeg": (-0.80, 0, 0), "Foot": (0.40, 0, 0)}),
+        **arms_up(-0.45, 0.08, 0.25),
+    }
+    extend = {
+        "loc:Hips": (0, 0.02, 0), "Spine": (0.04, 0, 0), "Chest": (0.03, 0, 0),
+        **sym(both={"UpperLeg": (-0.05, 0, 0), "LowerLeg": (-0.05, 0, 0), "Foot": (-0.55, 0, 0),
+                    "Toe": (0.3, 0, 0)}),
+        **arms_up(1.15, 0.30, 0.35),
+    }
+    tuck_a = {
+        "Spine": (-0.06, 0, 0), "Head": (0.04, 0, 0),
+        **sym(left={"UpperLeg": (0.75, 0, 0), "LowerLeg": (-1.15, 0, 0), "Foot": (0.35, 0, 0)},
+              right={"UpperLeg": (0.15, 0, 0), "LowerLeg": (-0.55, 0, 0), "Foot": (0.20, 0, 0)}),
+        **arms_up(0.85, 0.28, 0.55),
+    }
+    tuck_b = {
+        "Spine": (-0.08, 0, 0), "Head": (0.04, 0, 0),
+        **sym(left={"UpperLeg": (0.60, 0, 0), "LowerLeg": (-1.00, 0, 0), "Foot": (0.30, 0, 0)},
+              right={"UpperLeg": (0.30, 0, 0), "LowerLeg": (-0.75, 0, 0), "Foot": (0.25, 0, 0)}),
+        **arms_up(0.70, 0.34, 0.60),
+    }
+    reach = {
+        "Spine": (-0.03, 0, 0),
+        **sym(left={"UpperLeg": (0.40, 0, 0), "LowerLeg": (-0.40, 0, 0), "Foot": (0.20, 0, 0)},
+              right={"UpperLeg": (0.12, 0, 0), "LowerLeg": (-0.18, 0, 0), "Foot": (0.10, 0, 0)}),
+        **arms_up(0.45, 0.38, 0.30),
+    }
+    crouch_deep = {
+        "loc:Hips": (0, -0.15, 0), "Spine": (-0.30, 0, 0), "Chest": (-0.08, 0, 0), "Head": (0.25, 0, 0),
+        **sym(both={"UpperLeg": (0.75, 0, 0), "LowerLeg": (-1.35, 0, 0), "Foot": (0.60, 0, 0)}),
+        **arms_up(0.25, 0.20, 0.35),
+    }
+    settle = idle_pose(0.0)
 
-    actions.append(key_cycle(arm_obj, "idle", 90, idle))
-    actions.append(key_cycle(arm_obj, "walk", 20, lambda t: gait(
-        t, swing=0.65, knee=0.75, arm=0.45, elbow=0.25, lean=0.04, bob=0.025)))
-    actions.append(key_cycle(arm_obj, "run", 16, lambda t: gait(
-        t, swing=1.0, knee=1.35, arm=0.9, elbow=1.15, lean=0.22, bob=0.06)))
+    actions.append(key_poses(arm_obj, "jump_start", [(1, crouch_light), (7, extend), (11, tuck_a)]))
+    actions.append(key_poses(arm_obj, "jump_air", [(1, tuck_a), (13, tuck_b), (25, tuck_a)]))
+    actions.append(key_poses(arm_obj, "jump_land", [(1, reach), (5, crouch_deep), (15, settle)]))
 
-    # nhảy (không lặp): chuẩn bị -> bật -> co chân trên không -> duỗi chân chuẩn bị đáp
-    def jump_pose(stage):
-        poses = {
-            "stand": {},
-            "crouch": {"loc:Hips": (0.0, -0.10, 0.0), "UpperLeg_L": (0.5, 0, 0), "UpperLeg_R": (0.5, 0, 0),
-                       "LowerLeg_L": (-0.9, 0, 0), "LowerLeg_R": (-0.9, 0, 0),
-                       "Spine": (-0.25, 0, 0), "UpperArm_L": (-0.5, 0, 0), "UpperArm_R": (-0.5, 0, 0)},
-            "tuck": {"UpperLeg_L": (0.75, 0, 0), "UpperLeg_R": (0.2, 0, 0),
-                     "LowerLeg_L": (-1.1, 0, 0), "LowerLeg_R": (-0.5, 0, 0),
-                     "UpperArm_L": (0.9, 0, -0.25), "UpperArm_R": (0.9, 0, 0.25),
-                     "LowerArm_L": (0.5, 0, 0), "LowerArm_R": (0.5, 0, 0), "Spine": (-0.05, 0, 0)},
-            "reach": {"UpperLeg_L": (0.35, 0, 0), "UpperLeg_R": (0.1, 0, 0),
-                      "LowerLeg_L": (-0.35, 0, 0), "LowerLeg_R": (-0.15, 0, 0),
-                      "UpperArm_L": (0.5, 0, -0.35), "UpperArm_R": (0.5, 0, 0.35),
-                      "LowerArm_L": (0.3, 0, 0), "LowerArm_R": (0.3, 0, 0)},
-        }
-        return poses[stage]
-
-    action = new_action(arm_obj, "jump")
-    for frame, stage in ((1, "stand"), (5, "crouch"), (10, "tuck"), (22, "tuck"), (30, "reach")):
-        pose(arm_obj, jump_pose(stage), frame)
-    actions.append(action)
-
-    # trả về tư thế gốc
     arm_obj.animation_data.action = actions[0]
     return actions
 
