@@ -570,6 +570,7 @@ func _throw_bomb() -> void:
 	tpos += Vector3(tvel.x, 0.0, tvel.z) * flight * 0.6
 	var aim: Vector3 = tpos - from
 	var flat_len: float = Vector2(aim.x, aim.z).length()
+	mannequin.play("throw", 0.5)   # hình ảnh: quật tay ném (chỉ tín hiệu hiển thị)
 	var r: Node3D = RocketScript.new()
 	var rc: Dictionary = B.duplicate()
 	rc["hit_mask"] = Global.L_WORLD | Global.L_PLAYER_HURT

@@ -366,7 +366,7 @@ func _start_stomp() -> void:
 	_stomp_pt = target.global_position
 	_stomp_pt.y = global_position.y
 	_show_marker("disc", _stomp_pt, float(T["stomp_radius"]))
-	mannequin.play("swing", _t + 0.5, {"windup": _t, "active": 0.2, "recovery": 0.3})
+	mannequin.play("slam", _t + 0.5, {"windup": _t, "active": 0.2, "recovery": 0.3})
 
 
 func _do_stomp() -> void:

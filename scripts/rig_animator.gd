@@ -49,7 +49,7 @@ var _stride_v: float = 0.0
 ## "hurt"/"die"/"parry" vẫn do code vì phụ thuộc hướng đòn. Chân/hông cộng thêm lên hoạt ảnh nền (bot vẫn chạy khi chém), phần còn lại thay thế.
 const OVERLAY_CLIPS: Dictionary = {"swing": "Slash", "shoot": "Shoot", "stagger": "Stagger"}
 const ADDITIVE_JOINTS: Array = ["hip_l", "hip_r", "knee_l", "knee_r", "ankle_l", "ankle_r"]
-const OVERLAY_PRIO: Dictionary = {"swing": 1, "shoot": 1, "parry": 1, "parry_miss": 1, "parry_hit": 1, "hurt": 1, "stagger": 2, "clash": 2, "die": 3}
+const OVERLAY_PRIO: Dictionary = {"swing": 1, "slam": 1, "throw": 1, "shoot": 1, "parry": 1, "parry_miss": 1, "parry_hit": 1, "hurt": 1, "stagger": 2, "clash": 2, "die": 3}
 
 
 func setup(p_mannequin: Node3D) -> void:
@@ -297,6 +297,12 @@ func overlay_pose(name: String, t: float, dur: float, data: Dictionary) -> Dicti
 			o["shoulder_r"] = Vector3(-60.0, 0.0, -25.0) * pk
 			o["elbow_r"] = Vector3(110.0, 0.0, 0.0) * pk
 			o["spine"] = Vector3(-4.0, 22.0, 0.0) * pk
+			o["shoulder_l"] = Vector3(-50.0, 0.0, 25.0) * pk       # tay trái đỡ chéo trước ngực: thế thủ nhìn rõ
+			o["elbow_l"] = Vector3(100.0, 0.0, 0.0) * pk
+			o["head"] = Vector3(8.0, -12.0, 0.0) * pk
+			o["+hips_y"] = Vector3(-0.07, 0.0, 0.0) * pk            # hạ trọng tâm
+			o["+knee_l"] = Vector3(-26.0, 0.0, 0.0) * pk
+			o["+knee_r"] = Vector3(-26.0, 0.0, 0.0) * pk
 		"parry_miss": # loạng choạng ngắn
 			var e: float = sin(PI * p)
 			var bounce: float = exp(-3.5 * p) * sin(p * TAU * 1.5)    # nảy đàn hồi tắt dần
@@ -304,16 +310,22 @@ func overlay_pose(name: String, t: float, dur: float, data: Dictionary) -> Dicti
 			o["spine"] = Vector3(16.0 * e + 10.0 * bounce, 0.0, sin(t * 14.0) * 4.0 * (1.0 - p)) * st
 			o["head"] = Vector3(12.0 * e + 8.0 * bounce, 0.0, 0.0) * st
 			o["shoulder_r"] = Vector3(10.0 + 14.0 * bounce, 0.0, 15.0 * e) * st
+			o["shoulder_l"] = Vector3(40.0 * e, 0.0, -45.0 * e)     # hai tay vung ra giữ thăng bằng
+			o["elbow_r"] = Vector3(30.0 * e, 0.0, 0.0)
+			o["hips_z"] = Vector3(-0.12 * e, 0.0, 0.0)              # chúi người tới
+			o["+hips_y"] = Vector3(-0.08 * e, 0.0, 0.0)
+			o["+knee_l"] = Vector3(-30.0 * e, 0.0, 0.0)
+			o["+knee_r"] = Vector3(-14.0 * e, 0.0, 0.0)
 		"hurt":     # giật người theo hướng đòn tới
 			var env: float = sin(PI * clampf(p, 0.0, 1.0))
 			var d: Vector3 = data.get("direction", Vector3(0.0, 0.0, 1.0))
 			var side: float = clampf(d.x, -1.0, 1.0)
 			var recoil: float = env * (1.0 + 0.35 * sin(p * TAU * 1.5) * (1.0 - p))       # giật rồi dội nhẹ
-			o["spine"] = Vector3(22.0 * recoil * signf(d.z if absf(d.z) > 0.01 else 1.0), -10.0 * env * side, -14.0 * env * side)
+			o["spine"] = Vector3(32.0 * recoil * signf(d.z if absf(d.z) > 0.01 else 1.0), -10.0 * env * side, -14.0 * env * side)
 			o["hips"] = Vector3(0.0, 12.0 * env * side, 0.0)                              # hông xoay lệch theo hướng đòn
-			o["head"] = Vector3(14.0 * env, 16.0 * env * side, 8.0 * env * side)           # đầu bật theo hướng đòn tới
-			o["shoulder_l"] = Vector3(-25.0 * env, 0.0, -20.0 * env)
-			o["shoulder_r"] = Vector3(-14.0 * env, 0.0, 12.0 * env * (1.0 + side))
+			o["head"] = Vector3(24.0 * env, 16.0 * env * side, 8.0 * env * side)           # đầu bật theo hướng đòn tới
+			o["shoulder_l"] = Vector3(-45.0 * env, 0.0, -35.0 * env)           # hai tay giật tung ra
+			o["shoulder_r"] = Vector3(-30.0 * env, 0.0, 28.0 * env * (1.0 + side))
 			o["+knee_l"] = Vector3(-18.0 * env, 0.0, 0.0)                                         # khuỵu gối
 			o["+knee_r"] = Vector3(-12.0 * env, 0.0, 0.0)
 			o["+hips_y"] = Vector3(-0.06 * env, 0.0, 0.0)
@@ -342,11 +354,11 @@ func overlay_pose(name: String, t: float, dur: float, data: Dictionary) -> Dicti
 			var kb2: float = exp(-t * 7.0)
 			var env2: float = sin(PI * clampf(p, 0.0, 1.0)) * (1.0 - p * 0.3)
 			o["hips_z"] = Vector3(0.14 * kb2 * signf(d2.z if absf(d2.z) > 0.01 else 1.0), 0.0, 0.0)
-			o["spine"] = Vector3(16.0 * env2, -10.0 * clampf(d2.x, -1.0, 1.0) * env2, 0.0)
+			o["spine"] = Vector3(-14.0 * env2, -10.0 * clampf(d2.x, -1.0, 1.0) * env2, 0.0)   # ngửa ra sau (khác hurt: cúi)
 			o["head"] = Vector3(10.0 * env2, 0.0, 0.0)
 			o["shoulder_r"] = Vector3(-15.0 + 125.0 * kb2, 0.0, 10.0 * kb2)
 			o["elbow_r"] = Vector3(60.0 + 40.0 * kb2, 0.0, 0.0)
-			o["shoulder_l"] = Vector3(-20.0 * env2, 0.0, -18.0 * env2)
+			o["shoulder_l"] = Vector3(-40.0 * env2, 0.0, -50.0 * env2)
 			o["+knee_l"] = Vector3(-18.0 * env2, 0.0, 0.0)
 			o["+knee_r"] = Vector3(-24.0 * env2, 0.0, 0.0)
 			o["+hips_y"] = Vector3(-0.05 * env2, 0.0, 0.0)
@@ -356,7 +368,67 @@ func overlay_pose(name: String, t: float, dur: float, data: Dictionary) -> Dicti
 			o["shoulder_r"] = Vector3(lerpf(-60.0, 15.0, snap) * (1.0 - back) + -15.0 * back, 0.0, -25.0 * (1.0 - snap))
 			o["elbow_r"] = Vector3(lerpf(110.0, 25.0, snap) * (1.0 - back) + 60.0 * back, 0.0, 0.0)
 			o["spine"] = Vector3(-10.0 * snap * (1.0 - back), 14.0 * (1.0 - back), 0.0)
-			o["hips_z"] = Vector3(-0.08 * snap * (1.0 - back), 0.0, 0.0)
+			o["hips_z"] = Vector3(-0.16 * snap * (1.0 - back), 0.0, 0.0)
+			o["shoulder_l"] = Vector3(-30.0 * snap * (1.0 - back), 0.0, -35.0 * snap * (1.0 - back))   # tay kia vung ra sau lấy đà
+			o["head"] = Vector3(-8.0 * snap * (1.0 - back), 0.0, 0.0)
+			o["+hip_l"] = Vector3(30.0 * snap * (1.0 - back), 0.0, 0.0)                              # bước dấn tới
+			o["+knee_l"] = Vector3(-24.0 * snap * (1.0 - back), 0.0, 0.0)
+		"throw":    # ném bom: lấy đà ngắn (tay đưa ra sau đầu) -> quật tay qua đầu thả bom -> thu về
+			var tw: float = 0.3
+			if p < tw:
+				var kw: float = _ease(p / tw)
+				o["shoulder_r"] = Vector3(lerpf(-15.0, 165.0, kw), 0.0, 20.0 * kw)
+				o["elbow_r"] = Vector3(lerpf(60.0, 100.0, kw), 0.0, 0.0)
+				o["spine"] = Vector3(-12.0 * kw, 30.0 * kw, 0.0)
+				o["+hips_y"] = Vector3(-0.05 * kw, 0.0, 0.0)
+			else:
+				var kt: float = _ease(clampf((p - tw) / 0.4, 0.0, 1.0))
+				var bk: float = _ease(clampf((p - 0.7) / 0.3, 0.0, 1.0))
+				o["shoulder_r"] = Vector3(lerpf(lerpf(165.0, -25.0, kt), -15.0, bk), 0.0, lerpf(20.0, 0.0, kt))
+				o["elbow_r"] = Vector3(lerpf(lerpf(100.0, 15.0, kt), 60.0, bk), 0.0, 0.0)
+				o["spine"] = Vector3(lerpf(lerpf(-12.0, 22.0, kt), 0.0, bk), lerpf(lerpf(30.0, -30.0, kt), 0.0, bk), 0.0)
+				o["hips_z"] = Vector3(-0.1 * kt * (1.0 - bk), 0.0, 0.0)
+				o["+hips_y"] = Vector3(lerpf(-0.05, -0.08, kt) * (1.0 - bk), 0.0, 0.0)
+				o["+hip_l"] = Vector3(35.0 * kt * (1.0 - bk), 0.0, 0.0)
+		"slam":     # Titan giậm/đập: hai tay giơ cao trong windup -> đập xuống, hạ thấp người -> thu về
+			var wu2: float = float(data.get("windup", 0.5))
+			var ac2: float = float(data.get("active", 0.2))
+			var rc2: float = float(data.get("recovery", 0.3))
+			if t < wu2:
+				var kk: float = _ease_out(t / maxf(wu2, 0.001))
+				o["shoulder_l"] = Vector3(165.0 * kk, 0.0, -10.0 * kk)
+				o["shoulder_r"] = Vector3(165.0 * kk, 0.0, 10.0 * kk)
+				o["elbow_l"] = Vector3(25.0 * kk, 0.0, 0.0)
+				o["elbow_r"] = Vector3(25.0 * kk, 0.0, 0.0)
+				o["spine"] = Vector3(-16.0 * kk, 0.0, 0.0)
+				o["head"] = Vector3(-10.0 * kk, 0.0, 0.0)
+				o["+hips_y"] = Vector3(-0.05 * kk, 0.0, 0.0)
+				o["+hip_l"] = Vector3(-25.0 * kk, 0.0, 0.0)          # nhấc một chân lên chuẩn bị giậm
+				o["+knee_l"] = Vector3(-35.0 * kk, 0.0, 0.0)
+			elif t < wu2 + ac2:
+				var ks: float = _ease_in((t - wu2) / maxf(ac2, 0.001))
+				o["shoulder_l"] = Vector3(lerpf(165.0, 5.0, ks), 0.0, -10.0 * (1.0 - ks))
+				o["shoulder_r"] = Vector3(lerpf(165.0, 5.0, ks), 0.0, 10.0 * (1.0 - ks))
+				o["elbow_l"] = Vector3(lerpf(25.0, 10.0, ks), 0.0, 0.0)
+				o["elbow_r"] = Vector3(lerpf(25.0, 10.0, ks), 0.0, 0.0)
+				o["spine"] = Vector3(lerpf(-16.0, 32.0, ks), 0.0, 0.0)
+				o["head"] = Vector3(lerpf(-10.0, 14.0, ks), 0.0, 0.0)
+				o["+hips_y"] = Vector3(lerpf(-0.05, -0.16, ks), 0.0, 0.0)
+				o["+hip_l"] = Vector3(lerpf(-25.0, 20.0, ks), 0.0, 0.0)
+				o["+knee_l"] = Vector3(lerpf(-35.0, -30.0, ks), 0.0, 0.0)
+				o["+knee_r"] = Vector3(-30.0 * ks, 0.0, 0.0)
+			else:
+				var kr: float = _ease((t - wu2 - ac2) / maxf(rc2, 0.001))
+				o["shoulder_l"] = Vector3(lerpf(5.0, 0.0, kr), 0.0, 0.0)
+				o["shoulder_r"] = Vector3(lerpf(5.0, 0.0, kr), 0.0, 0.0)
+				o["elbow_l"] = Vector3(lerpf(10.0, 20.0, kr), 0.0, 0.0)
+				o["elbow_r"] = Vector3(lerpf(10.0, 20.0, kr), 0.0, 0.0)
+				o["spine"] = Vector3(lerpf(32.0, 0.0, kr), 0.0, 0.0)
+				o["head"] = Vector3(lerpf(14.0, 0.0, kr), 0.0, 0.0)
+				o["+hips_y"] = Vector3(lerpf(-0.16, 0.0, kr), 0.0, 0.0)
+				o["+hip_l"] = Vector3(lerpf(20.0, 0.0, kr), 0.0, 0.0)
+				o["+knee_l"] = Vector3(lerpf(-30.0, 0.0, kr), 0.0, 0.0)
+				o["+knee_r"] = Vector3(lerpf(-30.0, 0.0, kr), 0.0, 0.0)
 		"die":      # ngã ngửa ra sau, hông hạ xuống đất
 			var k4: float = _ease(p)
 			# Kiểu ngã theo hướng đòn cuối (hệ cục bộ; z>0 = từ phía trước): trước -> ngửa, sau -> sấp, bên -> ngã nghiêng; đầu -> hất cổ, chân -> sụp gối.
@@ -414,6 +486,13 @@ func clip_overlay_pose(name: String, t: float, dur: float, data: Dictionary) -> 
 		o[("+" + j) if j in ADDITIVE_JOINTS else j] = e
 	o["+hips_y"] = Vector3(_hips_base_y * float(smp["hips_y"]), 0.0, 0.0)
 	o["hips_z"] = Vector3(float(smp["hips_z"]), 0.0, 0.0)
+	if name == "shoot":   # giật súng thấy rõ: tay/vai/đầu hất lên rồi hạ xuống (cộng thêm lên clip)
+		var kick: float = pow(1.0 - clampf(t / maxf(dur, 0.001), 0.0, 1.0), 1.5)
+		o["shoulder_r"] = (o["shoulder_r"] as Vector3) + Vector3(18.0 * kick, 0.0, 0.0)
+		o["elbow_r"] = (o["elbow_r"] as Vector3) + Vector3(22.0 * kick, 0.0, 0.0)
+		o["shoulder_l"] = (o["shoulder_l"] as Vector3) + Vector3(10.0 * kick, 0.0, 0.0)
+		o["spine"] = (o["spine"] as Vector3) + Vector3(8.0 * kick, 0.0, 0.0)
+		o["head"] = (o["head"] as Vector3) + Vector3(-6.0 * kick, 0.0, 0.0)
 	return o
 
 
