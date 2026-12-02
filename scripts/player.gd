@@ -1,44 +1,146 @@
 extends CharacterBody3D
-## Di chuyển nhân vật. Chỉ chứa logic vật lý; camera nằm ở CameraRig.
+## Di chuyển nhân vật. Chỉ chứa logic vật lý và trạng thái; camera ở CameraRig,
+## animation ở player_animation.gd (hai phía nhận thông tin qua signal).
+
+signal crouch_changed(is_crouching: bool)
+signal aim_changed(is_aiming: bool)
+signal knocked_down
+signal getting_up
+signal recovered
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
+@export var crouch_speed: float = 2.5
+## Tốc độ khi giữ chuột phải (ngắm): nhân vật luôn quay mặt theo hướng camera.
+@export var aim_speed: float = 3.0
 @export var jump_velocity: float = 4.5
 @export var acceleration: float = 14.0
 @export var air_acceleration: float = 5.0
 @export var turn_speed: float = 12.0
+@export var aim_turn_speed: float = 14.0
+@export var stand_height: float = 1.8
+@export var crouch_height: float = 1.2
+@export var crouch_camera_height: float = 1.05
+@export var standing_camera_height: float = 1.5
+## Thời gian nằm sau khi ngã, và thời gian đứng dậy (khớp với clip get_up ~0.9 s).
+@export var down_duration: float = 1.3
+@export var get_up_duration: float = 0.9
+
+enum State { NORMAL, DOWN, GETTING_UP }
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
+@onready var _collision: CollisionShape3D = $Collision
 
 var _camera_yaw: float = 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _state: State = State.NORMAL
+var _state_timer: float = 0.0
+var _crouching: bool = false
+var _aiming: bool = false
 
 
 func _ready() -> void:
 	# Signal up: camera báo hướng nhìn, player không gọi ngược lên camera.
 	_camera_rig.yaw_changed.connect(_on_camera_yaw_changed)
+	_apply_crouch_shape()
 
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	elif Input.is_action_just_pressed("jump"):
+
+	match _state:
+		State.NORMAL:
+			_process_normal(delta)
+		State.DOWN, State.GETTING_UP:
+			_process_down(delta)
+	move_and_slide()
+
+
+## Gọi từ ngoài (sau này: bị trúng đòn, ragdoll) hoặc bằng phím F để thử.
+func knock_down() -> void:
+	if _state != State.NORMAL:
+		return
+	_set_crouching(false)
+	_set_aiming(false)
+	_state = State.DOWN
+	_state_timer = down_duration
+	knocked_down.emit()
+
+
+func _process_normal(delta: float) -> void:
+	if Input.is_action_just_pressed("fall") and is_on_floor():
+		knock_down()
+		return
+
+	_set_crouching(Input.is_action_pressed("crouch") and is_on_floor())
+	_set_aiming(Input.is_action_pressed("aim") and not _crouching)
+
+	if is_on_floor() and not _crouching and Input.is_action_just_pressed("jump"):
 		velocity.y = jump_velocity
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
-	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	var speed := walk_speed
+	if _crouching:
+		speed = crouch_speed
+	elif _aiming:
+		speed = aim_speed
+	elif Input.is_action_pressed("sprint"):
+		speed = sprint_speed
 	var target := direction * speed
 
 	var accel := acceleration if is_on_floor() else air_acceleration
 	velocity.x = move_toward(velocity.x, target.x, accel * delta)
 	velocity.z = move_toward(velocity.z, target.z, accel * delta)
-	move_and_slide()
 
-	if direction.length_squared() > 0.0001:
+	if _aiming:
+		# Ngắm: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
+		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
+	elif direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)
 		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-turn_speed * delta))
+
+
+func _process_down(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+	_state_timer -= delta
+	if _state_timer > 0.0:
+		return
+	if _state == State.DOWN:
+		_state = State.GETTING_UP
+		_state_timer = get_up_duration
+		getting_up.emit()
+	else:
+		_state = State.NORMAL
+		recovered.emit()
+
+
+func _set_crouching(value: bool) -> void:
+	if value == _crouching:
+		return
+	_crouching = value
+	_apply_crouch_shape()
+	crouch_changed.emit(_crouching)
+
+
+func _set_aiming(value: bool) -> void:
+	if value == _aiming:
+		return
+	_aiming = value
+	aim_changed.emit(_aiming)
+
+
+func _apply_crouch_shape() -> void:
+	var height := crouch_height if _crouching else stand_height
+	var capsule := _collision.shape as CapsuleShape3D
+	if capsule:
+		capsule.height = height
+	_collision.position.y = height * 0.5
+	# Call down: đổi độ cao điểm bám của camera.
+	_camera_rig.set_follow_height(crouch_camera_height if _crouching else standing_camera_height)
 
 
 func _on_camera_yaw_changed(yaw: float) -> void:
