@@ -7,6 +7,8 @@ signal aim_changed(is_aiming: bool)
 signal knocked_down
 signal getting_up
 signal recovered
+## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
+signal ragdoll_started(velocity: Vector3)
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
@@ -25,12 +27,17 @@ signal recovered
 ## Thời gian nằm sau khi ngã, và thời gian đứng dậy (khớp với clip get_up ~0.9 s).
 @export var down_duration: float = 1.3
 @export var get_up_duration: float = 0.9
+## Ragdoll: nằm tối thiểu, tối đa bao lâu; hông chậm hơn ngưỡng này (m/s) thì coi là đã yên.
+@export var ragdoll_min_time: float = 1.0
+@export var ragdoll_max_time: float = 6.0
+@export var ragdoll_settle_speed: float = 0.25
 
-enum State { NORMAL, DOWN, GETTING_UP }
+enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL }
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
 @onready var _collision: CollisionShape3D = $Collision
+@onready var _ragdoll := get_node_or_null("Ragdoll") as RagdollController
 
 var _camera_yaw: float = 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -55,6 +62,10 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _state == State.RAGDOLL:
+		_process_ragdoll(delta)
+		return
+
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 
@@ -77,7 +88,50 @@ func knock_down() -> void:
 	knocked_down.emit()
 
 
+## Mềm người ra và ngã theo vật lý (phím R, hoặc gọi từ ngoài khi trúng đòn/nổ).
+func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
+	if _state != State.NORMAL or _ragdoll == null:
+		return
+	_set_crouching(false)
+	_set_aiming(false)
+	var start_velocity := velocity + impulse_velocity
+	if not _ragdoll.start(start_velocity):
+		return
+	_state = State.RAGDOLL
+	_state_timer = 0.0
+	_collision.disabled = true
+	velocity = Vector3.ZERO
+	ragdoll_started.emit(start_velocity)
+
+
+func _process_ragdoll(delta: float) -> void:
+	_state_timer += delta
+	# Viên nang đi theo hông để camera bám theo thân đang lăn (chỉ x, z; y giữ nguyên).
+	var hips := _ragdoll.get_hips_position()
+	global_position = Vector3(hips.x, global_position.y, hips.z)
+	var settled := _state_timer >= ragdoll_min_time and _ragdoll.get_speed() < ragdoll_settle_speed
+	var skip := _state_timer >= ragdoll_min_time and Input.is_action_just_pressed("ragdoll")
+	if settled or skip or _state_timer >= ragdoll_max_time:
+		_end_ragdoll()
+
+
+func _end_ragdoll() -> void:
+	# Lấy tư thế nằm TRƯỚC khi tắt ragdoll.
+	var hips := _ragdoll.get_hips_position()
+	_body.rotation.y = _ragdoll.get_lying_yaw()
+	_ragdoll.stop(0.25)
+	# y giữ nguyên (gốc player nằm ở chân, đang trên sàn); chỉ dời ngang về chỗ hông.
+	global_position = Vector3(hips.x, global_position.y, hips.z)
+	_collision.disabled = false
+	_state = State.GETTING_UP
+	_state_timer = get_up_duration
+	getting_up.emit()
+
+
 func _process_normal(delta: float) -> void:
+	if Input.is_action_just_pressed("ragdoll") and is_on_floor():
+		ragdoll()
+		return
 	if Input.is_action_just_pressed("fall") and is_on_floor():
 		knock_down()
 		return
