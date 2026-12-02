@@ -5,6 +5,8 @@ signal yaw_changed(yaw: float)
 
 @export var mouse_sensitivity: float = 0.003
 @export var follow_height: float = 1.5
+## Tốc độ camera trượt tới độ cao mới (khi ngồi/đứng).
+@export var height_smoothing: float = 10.0
 @export var min_pitch: float = -1.2
 @export var max_pitch: float = 0.3
 @export var min_distance: float = 2.0
@@ -15,10 +17,12 @@ signal yaw_changed(yaw: float)
 
 var _yaw: float = 0.0
 var _pitch: float = -0.3
+var _target_height: float = 1.5
 
 
 func _ready() -> void:
 	top_level = true # không xoay theo nhân vật
+	_target_height = follow_height
 	var target := get_parent() as CollisionObject3D
 	if target:
 		_arm.add_excluded_object(target.get_rid())
@@ -27,7 +31,12 @@ func _ready() -> void:
 	yaw_changed.emit(_yaw)
 
 
-func _process(_delta: float) -> void:
+func set_follow_height(height: float) -> void:
+	_target_height = height
+
+
+func _process(delta: float) -> void:
+	follow_height = lerpf(follow_height, _target_height, 1.0 - exp(-height_smoothing * delta))
 	var target := get_parent() as Node3D
 	if target:
 		global_position = target.global_position + Vector3(0.0, follow_height, 0.0)
