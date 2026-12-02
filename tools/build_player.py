@@ -77,6 +77,20 @@ for _s, _k in (("L", 1), ("R", -1)):
             _z -= _l
             _parent = _bn
 
+# Điểm gắn đồ (không có lưới): xương thẳng đứng, trục Y của xương = hướng "lên" của món đồ.
+# Lưu ý: hậu tố _L/_R của các xương khác là bên +X/-X; còn tên socket dùng bên giải phẫu của
+# nhân vật (nhân vật quay mặt +Y nên bên phải của nhân vật là +X, tức xương _L).
+SOCKETS = {
+    "Socket_Head": ("Head", (0.0, 0.005, 1.80), 0.10),
+    "Socket_Back": ("Chest", (0.0, -0.14, 1.30), 0.10),
+    "Socket_HandRight": ("Hand_L", (AX, 0.012, 0.875), 0.08),
+    "Socket_HandLeft": ("Hand_R", (-AX, 0.012, 0.875), 0.08),
+    "Socket_HipRight": ("Hips", (0.19, 0.0, 0.95), 0.08),
+    "Socket_HipLeft": ("Hips", (-0.19, 0.0, 0.95), 0.08),
+}
+for _name, (_parent, (_x, _y, _z), _len) in SOCKETS.items():
+    BONES[_name] = (_parent, (_x, _y, _z), (_x, _y, _z + _len))
+
 FINGER_BONES = {n for n in BONES if n.rsplit("_", 1)[0].rstrip("123") in
                 {f[0] for f in FINGERS} and n.rsplit("_", 1)[0][-1] in "123"}
 
