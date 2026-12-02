@@ -80,6 +80,7 @@ func _ready() -> void:
 	character.connect(&"knocked_down", _on_knocked_down)
 	character.connect(&"getting_up", _on_getting_up)
 	character.connect(&"recovered", _on_recovered)
+	character.connect(&"ragdoll_started", _on_ragdoll_started)
 
 	if attachments:
 		attachments.equipped.connect(_on_item_equipped)
@@ -345,8 +346,22 @@ func _on_item_unequipped(socket: StringName) -> void:
 		_grip_target[socket] = 0.0
 
 
+func _on_ragdoll_started(_velocity: Vector3) -> void:
+	# Vật lý điều khiển xương, nên tắt cây animation cho tới khi đứng dậy.
+	_down = true
+	_in_air = false
+	_land_time = 0.0
+	_turn_dir = 0
+	_tree.active = false
+
+
 func _on_getting_up() -> void:
-	_playback.travel(&"GetUp")
+	if not _tree.active:
+		_tree.active = true
+		_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
+		_playback.start(&"GetUp")
+	else:
+		_playback.travel(&"GetUp")
 
 
 func _on_recovered() -> void:

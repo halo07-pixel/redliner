@@ -15,6 +15,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Ctrl (giữ) | Ngồi (đi khom) |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
 | F | Ngã rồi tự đứng dậy (để thử animation) |
+| R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
 | 1 / 2 / 3 | Gắn hoặc gỡ mũ / ba lô / gậy (tay phải) |
 | T | Đổi màu phe |
 | B | Đổi thân hình (thường, cao, thấp, vạm vỡ) |
@@ -29,6 +30,7 @@ Các phím 1/2/3/T/B nằm trong `scripts/loadout_demo.gd` (tạm thời để t
 - `scenes/items/`: các món đồ mẫu (mũ, ba lô, gậy).
 - `scripts/player.gd`: vật lý và trạng thái (đi, nhảy, ngồi, ngắm, ngã). Giao tiếp qua signal.
 - `scripts/player_animation.gd`: AnimationTree dựng bằng code, chọn clip theo trạng thái.
+- `scripts/ragdoll_controller.gd`: ragdoll bằng PhysicalBone3D trên chính khung xương (dựng khi bắt đầu, dọn khi xong).
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
