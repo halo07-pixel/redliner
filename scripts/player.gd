@@ -5,7 +5,8 @@ extends CharacterBody3D
 signal crouch_changed(is_crouching: bool)
 signal aim_changed(is_aiming: bool)
 signal knocked_down
-signal getting_up
+## face_down: nằm sấp (đứng dậy bằng clip get_up) hay nằm ngửa (get_up_back).
+signal getting_up(face_down: bool)
 signal recovered
 ## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
 signal ragdoll_started(velocity: Vector3)
@@ -77,7 +78,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-## Gọi từ ngoài (sau này: bị trúng đòn, ragdoll) hoặc bằng phím F để thử.
+## Gọi từ ngoài (sau này: bị trúng đòn, ragdoll) hoặc bằng phím C để thử.
 func knock_down() -> void:
 	if _state != State.NORMAL:
 		return
@@ -118,6 +119,7 @@ func _process_ragdoll(delta: float) -> void:
 func _end_ragdoll() -> void:
 	# Lấy tư thế nằm TRƯỚC khi tắt ragdoll.
 	var hips := _ragdoll.get_hips_position()
+	var face_down := _ragdoll.is_face_down()
 	_body.rotation.y = _ragdoll.get_lying_yaw()
 	_ragdoll.stop(0.25)
 	# y giữ nguyên (gốc player nằm ở chân, đang trên sàn); chỉ dời ngang về chỗ hông.
@@ -125,7 +127,7 @@ func _end_ragdoll() -> void:
 	_collision.disabled = false
 	_state = State.GETTING_UP
 	_state_timer = get_up_duration
-	getting_up.emit()
+	getting_up.emit(face_down)
 
 
 func _process_normal(delta: float) -> void:
@@ -174,7 +176,7 @@ func _process_down(delta: float) -> void:
 	if _state == State.DOWN:
 		_state = State.GETTING_UP
 		_state_timer = get_up_duration
-		getting_up.emit()
+		getting_up.emit(true)
 	else:
 		_state = State.NORMAL
 		recovered.emit()

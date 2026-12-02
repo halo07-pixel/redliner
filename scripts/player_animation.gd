@@ -33,7 +33,7 @@ extends Node
 const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
 	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk",
-	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up", &"grip",
+	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up", &"get_up_back", &"grip",
 ]
 const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 const LOOPING_CLIPS: Array[StringName] = [
@@ -106,6 +106,7 @@ func _build_tree() -> void:
 	machine.add_node(&"Land", _clip(&"jump_land"), Vector2(500, 260))
 	machine.add_node(&"Fall", _clip(&"fall"), Vector2(0, 400))
 	machine.add_node(&"GetUp", _clip(&"get_up"), Vector2(250, 400))
+	machine.add_node(&"GetUpBack", _clip(&"get_up_back"), Vector2(500, 400))
 
 	# Mặt đất: chuyển qua lại giữa mọi trạng thái
 	for src in GROUND_STATES:
@@ -127,6 +128,7 @@ func _build_tree() -> void:
 		_link(machine, source, &"Fall", 0.1)
 	_link(machine, &"Fall", &"GetUp", 0.15)
 	_link(machine, &"GetUp", &"Idle", 0.2, true)
+	_link(machine, &"GetUpBack", &"Idle", 0.2, true)
 
 	# Gốc cây: state machine -> blend ngón tay phải -> blend ngón tay trái -> output.
 	# bone _L nằm ở +X, tức tay phải của nhân vật.
@@ -355,13 +357,14 @@ func _on_ragdoll_started(_velocity: Vector3) -> void:
 	_tree.active = false
 
 
-func _on_getting_up() -> void:
+func _on_getting_up(face_down: bool) -> void:
+	var clip := &"GetUp" if face_down else &"GetUpBack"
 	if not _tree.active:
 		_tree.active = true
 		_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
-		_playback.start(&"GetUp")
+		_playback.start(clip)
 	else:
-		_playback.travel(&"GetUp")
+		_playback.travel(clip)
 
 
 func _on_recovered() -> void:

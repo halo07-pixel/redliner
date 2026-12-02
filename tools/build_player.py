@@ -645,39 +645,62 @@ def jump_actions(arm_obj):
 
 
 def fall_actions(arm_obj):
-    """Ngã ngửa rồi đứng dậy. Root xoay quanh chân (gốc tọa độ), nên người đổ về phía -Y."""
+    """Ngã sấp (về phía trước) rồi chống tay đứng dậy. Root xoay quanh chân (gốc tọa độ),
+    Root.x âm nên người đổ về phía +Y (phía trước)."""
     stand = idle_pose(0.0)
     stagger = {
-        **stand, "Root": (0.16, 0, 0), "loc:Hips": (0, -0.04, 0), "Spine": (0.12, 0, 0),
-        "Chest": (0.15, 0, 0), "Head": (-0.2, 0, 0),
-        **arms_up(0.9, 0.7, 0.3),
-        **sym(both={"UpperLeg": (0.25, 0, 0), "LowerLeg": (-0.5, 0, 0)}),
+        **stand, "Root": (-0.14, 0, 0), "loc:Hips": (0, -0.04, 0), "Spine": (-0.10, 0, 0),
+        "Chest": (-0.12, 0, 0), "Head": (0.25, 0, 0),
+        **arms_up(1.0, 0.5, 0.4),
+        **sym(both={"UpperLeg": (0.15, 0, 0), "LowerLeg": (-0.35, 0, 0)}),
     }
     falling = {
-        **stagger, "Root": (0.85, 0, 0), "loc:Root": (0, 0.03, 0), "Head": (-0.35, 0, 0),
-        **arms_up(1.1, 0.9, 0.2),
-        **sym(both={"UpperLeg": (0.5, 0, 0), "LowerLeg": (-0.9, 0, 0)}),
+        **stagger, "Root": (-0.80, 0, 0), "loc:Root": (0, 0.03, 0), "Head": (0.45, 0, 0),
+        **arms_up(1.8, 0.5, 0.2),
+        **sym(both={"UpperLeg": (-0.05, 0, 0), "LowerLeg": (-0.3, 0, 0)}),
     }
     down = {
-        **stand, "Root": (1.50, 0, 0), "loc:Root": (0, 0.14, 0), "Head": (0.05, 0, 0),
+        **stand, "Root": (-1.45, 0, 0), "loc:Root": (0, 0.14, 0), "Head": (0.35, 0.5, 0),
+        **arms_up(2.3, 0.6, 0.35),
+        **sym(left={"UpperLeg": (-0.12, 0, -0.08), "LowerLeg": (-0.25, 0, 0)},
+              right={"UpperLeg": (-0.05, 0, 0.08), "LowerLeg": (-0.55, 0, 0)}),
+    }
+    lying = {**down, "Root": (-1.57, 0, 0), "loc:Root": (0, 0.14, 0)}
+
+    # Chống hai tay dưới vai, thân nâng lên như tư thế hít đất.
+    push_up = {
+        **stand, "Root": (-1.30, 0, 0), "loc:Root": (0, 0.20, 0), "Head": (0.35, 0, 0),
+        **arms_up(1.45, 0.25, 0.05),
+        **sym(both={"UpperLeg": (-0.05, 0, 0), "LowerLeg": (-0.15, 0, 0)}),
+    }
+    # Co chân về phía ngực, hông hạ gần gót.
+    kneel = {
+        **crouch_idle(0.0), "Root": (-0.65, 0, 0), "loc:Root": (0, 0.05, 0), "Head": (0.5, 0, 0),
+        **arms_up(1.25, 0.2, 0.1),
+    }
+    crouch_up = {**crouch_idle(0.0), "Root": (-0.22, 0, 0), "loc:Root": (0, 0.03, 0),
+                 **arms_up(0.5, 0.35, 0.5)}
+    # Đứng dậy từ tư thế nằm ngửa (dùng cho ragdoll khi rơi xuống ngửa).
+    back_lying = {
+        **stand, "Root": (1.57, 0, 0), "loc:Root": (0, 0.14, 0), "Head": (0.05, 0, 0),
         **arms_up(0.15, 0.8, 0.15),
         **sym(left={"UpperLeg": (0.60, 0, 0), "LowerLeg": (-1.2, 0, 0), "Foot": (0.3, 0, 0)},
               right={"UpperLeg": (0.20, 0, 0), "LowerLeg": (-0.5, 0, 0), "Foot": (0.1, 0, 0)}),
     }
-    lying = {**down, "Root": (1.57, 0, 0), "loc:Root": (0, 0.14, 0)}
-
     sit_up = {
         **stand, "Root": (1.15, 0, 0), "loc:Root": (0, 0.12, 0), "Spine": (-0.45, 0, 0),
         "Chest": (-0.25, 0, 0), "Head": (0.5, 0, 0),
         **arms_up(0.8, 0.3, 0.4),
         **sym(both={"UpperLeg": (1.2, 0, 0), "LowerLeg": (-1.6, 0, 0), "Foot": (0.4, 0, 0)}),
     }
-    crouch_up = {**crouch_idle(0.0), "Root": (0.28, 0, 0), "loc:Root": (0, 0.03, 0),
-                 **arms_up(0.5, 0.35, 0.5)}
+    back_crouch_up = {**crouch_idle(0.0), "Root": (0.28, 0, 0), "loc:Root": (0, 0.03, 0),
+                      **arms_up(0.5, 0.35, 0.5)}
     return [
+        key_poses(arm_obj, "get_up_back", [(1, back_lying), (9, sit_up), (17, back_crouch_up),
+                                           (25, crouch_idle(0.0)), (31, stand)]),
         key_poses(arm_obj, "fall", [(1, stand), (6, stagger), (13, falling), (19, down), (24, lying)]),
-        key_poses(arm_obj, "get_up", [(1, lying), (9, sit_up), (17, crouch_up),
-                                      (25, crouch_idle(0.0)), (31, stand)]),
+        key_poses(arm_obj, "get_up", [(1, lying), (9, push_up), (15, kneel), (21, crouch_up),
+                                      (26, crouch_idle(0.0)), (31, stand)]),
     ]
 
 

@@ -14,7 +14,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Space | Nhảy |
 | Ctrl (giữ) | Ngồi (đi khom) |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
-| F | Ngã rồi tự đứng dậy (để thử animation) |
+| C | Ngã sấp về phía trước rồi tự đứng dậy (để thử animation) |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
 | 1 / 2 / 3 | Gắn hoặc gỡ mũ / ba lô / gậy (tay phải) |
 | T | Đổi màu phe |
