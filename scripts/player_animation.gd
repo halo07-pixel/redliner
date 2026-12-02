@@ -3,12 +3,16 @@ extends Node
 ##   mặt đất : Idle, Move (blend 2D: đi/chạy/lùi/đi ngang), CrouchIdle, CrouchMove, TurnL, TurnR
 ##   trên không: JumpStart -> Air -> Land
 ##   ngã     : Fall -> GetUp -> Idle
+## Ngoài ra, hai nút blend có bộ lọc chỉ cho xương ngón tay để nắm tay quanh món đang cầm.
 ## Chỉ đọc trạng thái nhân vật, không điều khiển vật lý (logic vật lý ở player.gd).
 
 @export var character: CharacterBody3D
 @export var model: Node3D
 ## Node xoay theo hướng nhân vật, dùng để đo tốc độ rẽ và hướng di chuyển so với mặt.
 @export var pivot: Node3D
+## Khi có món đồ gắn vào tay thì tay nắm lại quanh nó.
+@export var attachments: AttachmentPoints
+@export var grip_smoothing: float = 12.0
 ## Tốc độ (m/s) mà từng clip khớp với bước chân.
 @export var walk_reference_speed: float = 2.7
 @export var strafe_reference_speed: float = 2.4
@@ -29,11 +33,12 @@ extends Node
 const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
 	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk",
-	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up",
+	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up", &"grip",
 ]
+const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
-	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk", &"jump_air",
+	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk", &"jump_air", &"grip",
 ]
 const GROUND_STATES: Array[StringName] = [
 	&"Idle", &"Move", &"CrouchIdle", &"CrouchMove", &"TurnL", &"TurnR",
@@ -49,6 +54,9 @@ var _land_time: float = 0.0
 var _prev_yaw: float = 0.0
 var _yaw_rate: float = 0.0
 var _turn_dir: int = 0
+# Độ nắm của từng bàn tay (0 = thả lỏng, 1 = nắm quanh vật), theo tên socket.
+var _grip_target: Dictionary = {&"hand_right": 0.0, &"hand_left": 0.0}
+var _grip: Dictionary = {&"hand_right": 0.0, &"hand_left": 0.0}
 
 
 func _ready() -> void:
@@ -72,6 +80,10 @@ func _ready() -> void:
 	character.connect(&"knocked_down", _on_knocked_down)
 	character.connect(&"getting_up", _on_getting_up)
 	character.connect(&"recovered", _on_recovered)
+
+	if attachments:
+		attachments.equipped.connect(_on_item_equipped)
+		attachments.unequipped.connect(_on_item_unequipped)
 
 	_build_tree()
 	if pivot:
@@ -115,13 +127,50 @@ func _build_tree() -> void:
 	_link(machine, &"Fall", &"GetUp", 0.15)
 	_link(machine, &"GetUp", &"Idle", 0.2, true)
 
+	# Gốc cây: state machine -> blend ngón tay phải -> blend ngón tay trái -> output.
+	# bone _L nằm ở +X, tức tay phải của nhân vật.
+	var root := AnimationNodeBlendTree.new()
+	root.add_node(&"States", machine, Vector2(0, 0))
+	root.add_node(&"GripClipRight", _clip(&"grip"), Vector2(0, 200))
+	root.add_node(&"GripClipLeft", _clip(&"grip"), Vector2(0, 320))
+	root.add_node(&"GripRight", _build_finger_blend(&"L"), Vector2(300, 0))
+	root.add_node(&"GripLeft", _build_finger_blend(&"R"), Vector2(600, 0))
+	root.connect_node(&"GripRight", 0, &"States")
+	root.connect_node(&"GripRight", 1, &"GripClipRight")
+	root.connect_node(&"GripLeft", 0, &"GripRight")
+	root.connect_node(&"GripLeft", 1, &"GripClipLeft")
+	root.connect_node(&"output", 0, &"GripLeft")
+
 	_tree = AnimationTree.new()
 	add_child(_tree)
 	_tree.anim_player = _tree.get_path_to(_anim_player)
-	_tree.tree_root = machine
+	_tree.tree_root = root
 	_tree.active = true
-	_playback = _tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+	_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
 	_playback.start(&"Idle")
+
+
+## Blend chỉ ảnh hưởng các xương ngón tay của một bên: đầu vào 0 = animation hiện tại,
+## đầu vào 1 = tư thế nắm (clip grip). Lấy đường dẫn track trực tiếp từ clip grip.
+func _build_finger_blend(side: StringName) -> AnimationNodeBlend2:
+	var blend := AnimationNodeBlend2.new()
+	blend.filter_enabled = true
+	var grip := _anim_player.get_animation(&"grip")
+	for i in grip.get_track_count():
+		var path := grip.track_get_path(i)
+		var bone := String(path).get_slice(":", 1)
+		if bone.ends_with("_" + String(side)) and _is_finger_bone(bone):
+			blend.set_filter_path(path, true)
+	return blend
+
+
+func _is_finger_bone(bone: String) -> bool:
+	var base := bone.get_slice("_", 0)
+	for finger in FINGER_NAMES:
+		if base.begins_with(finger) and base.length() == finger.length() + 1 \
+				and base.substr(base.length() - 1).is_valid_int():
+			return true
+	return false
 
 
 func _build_move_node() -> AnimationNodeBlendTree:
@@ -177,6 +226,15 @@ func _physics_process(delta: float) -> void:
 		_update_state(speed, delta)
 		_update_locomotion(speed)
 	_update_lean(speed, delta)
+	_update_grip(delta)
+
+
+func _update_grip(delta: float) -> void:
+	var weight := 1.0 - exp(-grip_smoothing * delta)
+	for socket in _grip:
+		_grip[socket] = lerpf(_grip[socket], _grip_target[socket], weight)
+	_tree.set("parameters/GripRight/blend_amount", _grip[&"hand_right"])
+	_tree.set("parameters/GripLeft/blend_amount", _grip[&"hand_left"])
 
 
 func _update_yaw_rate(delta: float) -> void:
@@ -241,15 +299,15 @@ func _update_locomotion(speed: float) -> void:
 	var blend_position := Vector2(0.0, walk_reference_speed)
 	if planar.length() > 0.01:
 		blend_position = planar.normalized() * clampf(planar.length(), min_ref, run_reference_speed)
-	_tree.set("parameters/Move/Blend/blend_position", blend_position)
+	_tree.set("parameters/States/Move/Blend/blend_position", blend_position)
 
 	# Giữ nhịp bước khớp tốc độ thật: trong khoảng giữa hai clip thì phát bình thường,
 	# ngoài khoảng đó thì tăng/giảm tốc clip gần nhất.
 	var move_scale := 1.0
 	if speed > 0.01:
 		move_scale = speed / clampf(speed, min_ref, run_reference_speed)
-	_tree.set("parameters/Move/TimeScale/scale", move_scale)
-	_tree.set("parameters/CrouchMove/TimeScale/scale",
+	_tree.set("parameters/States/Move/TimeScale/scale", move_scale)
+	_tree.set("parameters/States/CrouchMove/TimeScale/scale",
 		maxf(speed, 0.1) / crouch_reference_speed)
 
 
@@ -275,6 +333,16 @@ func _on_knocked_down() -> void:
 	_land_time = 0.0
 	_turn_dir = 0
 	_playback.travel(&"Fall")
+
+
+func _on_item_equipped(socket: StringName, _item: Node3D) -> void:
+	if _grip_target.has(socket):
+		_grip_target[socket] = 1.0
+
+
+func _on_item_unequipped(socket: StringName) -> void:
+	if _grip_target.has(socket):
+		_grip_target[socket] = 0.0
 
 
 func _on_getting_up() -> void:

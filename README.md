@@ -30,14 +30,18 @@ Các phím 1/2/3/T/B nằm trong `scripts/loadout_demo.gd` (tạm thời để t
 - `scripts/player.gd`: vật lý và trạng thái (đi, nhảy, ngồi, ngắm, ngã). Giao tiếp qua signal.
 - `scripts/player_animation.gd`: AnimationTree dựng bằng code, chọn clip theo trạng thái.
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
-- `scripts/character_variant.gd`: màu phe và kiểu thân hình.
+- `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).
 
 ## Gắn đồ lên nhân vật
 
 Model có các socket: `head`, `back`, `hand_right`, `hand_left`, `hip_right`, `hip_left`.
-Món đồ là một `PackedScene` dựng thẳng đứng (+Y là hướng lên, -Z là phía trước), gốc tại điểm bám.
+Món đồ là một `PackedScene`, gốc tại điểm bám:
+
+- `head`, `back`, `hip_*`: dựng thẳng đứng (+Y là hướng lên, -Z là phía trước).
+- `hand_*`: +Y là hướng **ra trước** (thân vật cầm nằm ngang xuyên qua nắm tay), +Z là hướng lên.
+  Khi gắn món vào tay, ngón tay tự nắm lại quanh nó; gỡ ra thì tay thả lỏng.
 
 ```gdscript
 @onready var attachments: AttachmentPoints = $Attachments

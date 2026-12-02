@@ -1,9 +1,14 @@
 class_name AttachmentPoints
 extends Node
 ## Gắn / gỡ đồ lên nhân vật qua các xương "socket" có sẵn trong model.
-## Trục của socket: +Y = hướng lên của món đồ, -Z = phía trước (như quy ước Godot),
-## nên món đồ cứ dựng thẳng đứng, gốc ở điểm bám là được.
+## Trục của socket:
+##   head, back, hip_*: +Y = hướng lên, -Z = phía trước (như quy ước Godot), món đồ dựng thẳng đứng.
+##   hand_*: +Y = hướng RA TRƯỚC (thân vật cầm nằm ngang xuyên qua nắm tay), +Z = hướng lên.
+## Gốc của món đồ nằm ở điểm bám; với tay, gốc là tâm nắm (thân vật cần trải dài theo +Y).
 ## "right"/"left" là bên của nhân vật (nhân vật quay mặt -Z, bên phải của nó là +X).
+
+signal equipped(socket: StringName, item: Node3D)
+signal unequipped(socket: StringName)
 
 const SOCKETS: Dictionary = {
 	&"head": &"Socket_Head",
@@ -51,13 +56,17 @@ func equip(socket: StringName, item_scene: PackedScene) -> Node3D:
 		return null
 	_get_attachment(socket).add_child(item)
 	_items[socket] = item
+	equipped.emit(socket, item)
 	return item
 
 
 func unequip(socket: StringName) -> void:
-	if is_equipped(socket):
+	var had_item := is_equipped(socket)
+	if had_item:
 		(_items[socket] as Node3D).queue_free()
 	_items.erase(socket)
+	if had_item:
+		unequipped.emit(socket)
 
 
 ## Gắn nếu đang trống, gỡ nếu đang có. Trả về true khi đã gắn.

@@ -4,6 +4,9 @@ extends Node
 ## Mọi kiểu thân hình dùng chung khung xương và animation (chỉ co giãn model),
 ## nên không cần dựng lại model hay animation.
 
+## Phát khi đổi thân hình, kèm tỉ lệ co giãn của model (để khung va chạm và camera theo kịp).
+signal build_changed(model_scale: Vector3)
+
 enum Team { NEUTRAL, RED, BLUE, GREEN, YELLOW }
 enum Build { NORMAL, TALL, SHORT, STOCKY }
 
@@ -84,3 +87,4 @@ func _apply_build() -> void:
 	if not _ready_done or model == null:
 		return
 	model.scale = BUILD_SCALES[build]
+	build_changed.emit(model.scale)
