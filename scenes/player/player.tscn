@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -6,11 +6,13 @@
 [ext_resource type="Script" path="res://scripts/player_animation.gd" id="4_anim"]
 [ext_resource type="Script" path="res://scripts/attachment_points.gd" id="5_attach"]
 [ext_resource type="Script" path="res://scripts/character_variant.gd" id="6_variant"]
-[ext_resource type="Script" path="res://scripts/loadout_demo.gd" id="7_demo"]
 [ext_resource type="Script" path="res://scripts/ragdoll_controller.gd" id="11_ragdoll"]
-[ext_resource type="PackedScene" path="res://scenes/items/hat.tscn" id="8_hat"]
-[ext_resource type="PackedScene" path="res://scenes/items/backpack.tscn" id="9_pack"]
-[ext_resource type="PackedScene" path="res://scenes/items/baton.tscn" id="10_baton"]
+[ext_resource type="Script" path="res://scripts/inventory.gd" id="12_inv"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_ui.gd" id="13_invui"]
+[ext_resource type="Script" path="res://scripts/ui/pause_menu.gd" id="14_menu"]
+[ext_resource type="Resource" path="res://data/items/baton.tres" id="15_baton"]
+[ext_resource type="Resource" path="res://data/items/flashlight.tres" id="16_flash"]
+[ext_resource type="Resource" path="res://data/items/backpack.tres" id="17_pack"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -46,13 +48,11 @@ model = NodePath("../Body/Model")
 script = ExtResource("6_variant")
 model = NodePath("../Body/Model")
 
-[node name="LoadoutDemo" type="Node" parent="." node_paths=PackedStringArray("attachments", "variant")]
-script = ExtResource("7_demo")
+[node name="Inventory" type="Node" parent="." node_paths=PackedStringArray("attachments")]
+script = ExtResource("12_inv")
 attachments = NodePath("../Attachments")
-variant = NodePath("../Variant")
-hat_scene = ExtResource("8_hat")
-backpack_scene = ExtResource("9_pack")
-baton_scene = ExtResource("10_baton")
+worn_items = [ExtResource("17_pack")]
+starting_items = [ExtResource("15_baton"), ExtResource("16_flash")]
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")
@@ -62,3 +62,22 @@ spring_length = 5.0
 margin = 0.2
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="InventoryUI" type="Control" parent="UI" node_paths=PackedStringArray("inventory")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("13_invui")
+inventory = NodePath("../../Inventory")
+
+[node name="PauseMenu" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("14_menu")
+
+[connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]

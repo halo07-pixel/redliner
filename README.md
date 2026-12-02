@@ -14,23 +14,25 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Space | Nhảy |
 | Ctrl (giữ) | Ngồi (đi khom) |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
-| C | Ngã sấp về phía trước rồi tự đứng dậy (để thử animation) |
+| C | Nằm sấp xuống, bấm C lần nữa mới đứng dậy |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
-| 1 / 2 / 3 | Gắn hoặc gỡ mũ / ba lô / gậy (tay phải) |
-| T | Đổi màu phe |
-| B | Đổi thân hình (thường, cao, thấp, vạm vỡ) |
+| 1 / 2 / 3 | Cầm hoặc cất món ở ô cầm nhanh (mặc định: 1 gậy, 2 đèn pin) |
+| T | Mở / đóng túi đồ (kéo món xuống ô cầm nhanh để gán phím, chuột phải để bỏ gán) |
+| Tab | Menu: bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
-Các phím 1/2/3/T/B nằm trong `scripts/loadout_demo.gd` (tạm thời để thử, xóa được khi có menu thật).
+Ba lô luôn mang sẵn trên lưng. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.
 
 ## Cấu trúc
 
 - `scenes/world.tscn`: thế giới (một mặt sàn, trời, sương chân trời).
 - `scenes/player/player.tscn`: nhân vật, camera, animation, điểm gắn đồ, biến thể.
 - `scenes/items/`: các món đồ mẫu (mũ, ba lô, gậy).
-- `scripts/player.gd`: vật lý và trạng thái (đi, nhảy, ngồi, ngắm, ngã). Giao tiếp qua signal.
+- `scripts/player.gd`: vật lý và trạng thái (đi, nhảy, ngồi, ngắm, nằm, ragdoll). Giao tiếp qua signal.
 - `scripts/player_animation.gd`: AnimationTree dựng bằng code, chọn clip theo trạng thái.
 - `scripts/ragdoll_controller.gd`: ragdoll bằng PhysicalBone3D trên chính khung xương (dựng khi bắt đầu, dọn khi xong).
+- `scripts/inventory.gd`, `scripts/item_data.gd`: túi đồ (ô ba lô, ô cầm nhanh) và mô tả món đồ (`data/items/*.tres`).
+- `scripts/ui/`: giao diện túi đồ (T), menu (Tab), ô kéo thả.
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
@@ -53,3 +55,8 @@ attachments.unequip(&"head")
 
 Lưu ý: hậu tố `_L`/`_R` của các xương là bên +X/-X. Nhân vật quay mặt -Z nên bên phải của nó là +X, tức xương `_L`.
 Tên socket dùng bên thực của nhân vật (`hand_right` ở +X).
+
+## Thêm món đồ vào túi
+
+Tạo `scenes/items/ten.tscn` (gốc theo quy ước socket ở trên) và `data/items/ten.tres` (resource `ItemData`: tên, scene, socket),
+rồi thêm vào `starting_items` của node `Inventory` trong `player.tscn`.

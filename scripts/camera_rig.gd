@@ -31,6 +31,10 @@ func _ready() -> void:
 	yaw_changed.emit(_yaw)
 
 
+func set_sensitivity(value: float) -> void:
+	mouse_sensitivity = value
+
+
 func set_follow_height(height: float) -> void:
 	_target_height = height
 

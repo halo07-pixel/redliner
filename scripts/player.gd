@@ -25,8 +25,10 @@ signal ragdoll_started(velocity: Vector3)
 @export var crouch_height: float = 1.2
 @export var crouch_camera_height: float = 1.05
 @export var standing_camera_height: float = 1.5
-## Thời gian nằm sau khi ngã, và thời gian đứng dậy (khớp với clip get_up ~0.9 s).
+## Thời gian nằm sau khi bị đánh ngã (tự đứng dậy), và thời gian đứng dậy (khớp clip ~0.9 s).
 @export var down_duration: float = 1.3
+## Phím C: nằm xuống và giữ nguyên; tối thiểu phải nằm từng này giây (cho clip ngã chạy xong).
+@export var min_lying_time: float = 1.0
 @export var get_up_duration: float = 0.9
 ## Ragdoll: nằm tối thiểu, tối đa bao lâu; hông chậm hơn ngưỡng này (m/s) thì coi là đã yên.
 @export var ragdoll_min_time: float = 1.0
@@ -44,6 +46,7 @@ var _camera_yaw: float = 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _state: State = State.NORMAL
 var _state_timer: float = 0.0
+var _auto_recover: bool = true
 var _crouching: bool = false
 var _aiming: bool = false
 var _build_scale: Vector3 = Vector3.ONE
@@ -85,7 +88,8 @@ func knock_down() -> void:
 	_set_crouching(false)
 	_set_aiming(false)
 	_state = State.DOWN
-	_state_timer = down_duration
+	_auto_recover = auto_recover
+	_state_timer = down_duration if auto_recover else min_lying_time
 	knocked_down.emit()
 
 
@@ -135,7 +139,7 @@ func _process_normal(delta: float) -> void:
 		ragdoll()
 		return
 	if Input.is_action_just_pressed("fall") and is_on_floor():
-		knock_down()
+		knock_down(false)
 		return
 
 	_set_crouching(Input.is_action_pressed("crouch") and is_on_floor())
@@ -170,6 +174,13 @@ func _process_normal(delta: float) -> void:
 func _process_down(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
 	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+	if _state == State.DOWN and not _auto_recover:
+		_state_timer = maxf(_state_timer - delta, 0.0)
+		if _state_timer == 0.0 and Input.is_action_just_pressed("fall"):
+			_state = State.GETTING_UP
+			_state_timer = get_up_duration
+			getting_up.emit(true)
+		return
 	_state_timer -= delta
 	if _state_timer > 0.0:
 		return
