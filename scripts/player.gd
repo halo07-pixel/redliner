@@ -38,11 +38,19 @@ var _state: State = State.NORMAL
 var _state_timer: float = 0.0
 var _crouching: bool = false
 var _aiming: bool = false
+var _build_scale: Vector3 = Vector3.ONE
+var _base_radius: float = 0.35
 
 
 func _ready() -> void:
 	# Signal up: camera báo hướng nhìn, player không gọi ngược lên camera.
 	_camera_rig.yaw_changed.connect(_on_camera_yaw_changed)
+	var capsule := _collision.shape as CapsuleShape3D
+	if capsule:
+		_base_radius = capsule.radius
+	var variant := get_node_or_null("Variant")
+	if variant:
+		variant.connect(&"build_changed", _on_build_changed)
 	_apply_crouch_shape()
 
 
@@ -134,14 +142,22 @@ func _set_aiming(value: bool) -> void:
 
 
 func _apply_crouch_shape() -> void:
-	var height := crouch_height if _crouching else stand_height
+	# Khung va chạm và camera co giãn theo thân hình (cao/thấp/vạm vỡ).
+	var height := (crouch_height if _crouching else stand_height) * _build_scale.y
 	var capsule := _collision.shape as CapsuleShape3D
 	if capsule:
-		capsule.height = height
+		capsule.radius = _base_radius * (_build_scale.x + _build_scale.z) * 0.5
+		capsule.height = maxf(height, capsule.radius * 2.0)
 	_collision.position.y = height * 0.5
 	# Call down: đổi độ cao điểm bám của camera.
-	_camera_rig.set_follow_height(crouch_camera_height if _crouching else standing_camera_height)
+	var camera_height := crouch_camera_height if _crouching else standing_camera_height
+	_camera_rig.set_follow_height(camera_height * _build_scale.y)
 
 
 func _on_camera_yaw_changed(yaw: float) -> void:
 	_camera_yaw = yaw
+
+
+func _on_build_changed(model_scale: Vector3) -> void:
+	_build_scale = model_scale
+	_apply_crouch_shape()

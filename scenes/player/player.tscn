@@ -1,9 +1,15 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
 [ext_resource type="PackedScene" path="res://assets/characters/player.glb" id="3_model"]
 [ext_resource type="Script" path="res://scripts/player_animation.gd" id="4_anim"]
+[ext_resource type="Script" path="res://scripts/attachment_points.gd" id="5_attach"]
+[ext_resource type="Script" path="res://scripts/character_variant.gd" id="6_variant"]
+[ext_resource type="Script" path="res://scripts/loadout_demo.gd" id="7_demo"]
+[ext_resource type="PackedScene" path="res://scenes/items/hat.tscn" id="8_hat"]
+[ext_resource type="PackedScene" path="res://scenes/items/backpack.tscn" id="9_pack"]
+[ext_resource type="PackedScene" path="res://scenes/items/baton.tscn" id="10_baton"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -20,11 +26,28 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="Model" parent="Body" instance=ExtResource("3_model")]
 
-[node name="Animator" type="Node" parent="." node_paths=PackedStringArray("character", "model", "pivot")]
+[node name="Animator" type="Node" parent="." node_paths=PackedStringArray("character", "model", "pivot", "attachments")]
 script = ExtResource("4_anim")
 character = NodePath("..")
 model = NodePath("../Body/Model")
 pivot = NodePath("../Body")
+attachments = NodePath("../Attachments")
+
+[node name="Attachments" type="Node" parent="." node_paths=PackedStringArray("model")]
+script = ExtResource("5_attach")
+model = NodePath("../Body/Model")
+
+[node name="Variant" type="Node" parent="." node_paths=PackedStringArray("model")]
+script = ExtResource("6_variant")
+model = NodePath("../Body/Model")
+
+[node name="LoadoutDemo" type="Node" parent="." node_paths=PackedStringArray("attachments", "variant")]
+script = ExtResource("7_demo")
+attachments = NodePath("../Attachments")
+variant = NodePath("../Variant")
+hat_scene = ExtResource("8_hat")
+backpack_scene = ExtResource("9_pack")
+baton_scene = ExtResource("10_baton")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")

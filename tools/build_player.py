@@ -77,6 +77,27 @@ for _s, _k in (("L", 1), ("R", -1)):
             _z -= _l
             _parent = _bn
 
+# Điểm gắn đồ (không có lưới). Mỗi socket: (xương cha, đầu, đuôi). Trục Y của xương là trục
+# chính của món đồ: với đầu/lưng/hông là hướng "lên"; với tay là hướng "ra trước", để thân
+# vật cầm nằm ngang xuyên qua nắm tay (ngón co quanh nó).
+# Lưu ý: hậu tố _L/_R của các xương khác là bên +X/-X; còn tên socket dùng bên giải phẫu của
+# nhân vật (nhân vật quay mặt +Y nên bên phải của nhân vật là +X, tức xương _L).
+HAND_GRIP_Y = 0.0  # vị trí trước/sau của trục nắm trong lòng bàn tay
+HAND_GRIP_Z = 0.845  # độ cao trục nắm (ngay dưới đáy lòng bàn tay, trong vòng ngón co)
+HAND_GRIP_IN = 0.025  # lệch vào phía thân so với tâm cổ tay
+SOCKETS = {
+    "Socket_Head": ("Head", (0.0, 0.005, 1.80), (0.0, 0.005, 1.90)),
+    "Socket_Back": ("Chest", (0.0, -0.14, 1.30), (0.0, -0.14, 1.40)),
+    "Socket_HandRight": ("Hand_L", (AX - HAND_GRIP_IN, HAND_GRIP_Y - 0.01, HAND_GRIP_Z),
+                         (AX - HAND_GRIP_IN, HAND_GRIP_Y + 0.07, HAND_GRIP_Z)),
+    "Socket_HandLeft": ("Hand_R", (-AX + HAND_GRIP_IN, HAND_GRIP_Y - 0.01, HAND_GRIP_Z),
+                        (-AX + HAND_GRIP_IN, HAND_GRIP_Y + 0.07, HAND_GRIP_Z)),
+    "Socket_HipRight": ("Hips", (0.19, 0.0, 0.95), (0.19, 0.0, 1.03)),
+    "Socket_HipLeft": ("Hips", (-0.19, 0.0, 0.95), (-0.19, 0.0, 1.03)),
+}
+for _name, (_parent, _head, _tail) in SOCKETS.items():
+    BONES[_name] = (_parent, _head, _tail)
+
 FINGER_BONES = {n for n in BONES if n.rsplit("_", 1)[0].rstrip("123") in
                 {f[0] for f in FINGERS} and n.rsplit("_", 1)[0][-1] in "123"}
 
@@ -349,6 +370,9 @@ FINGER_RELAXED = {1: 0.22, 2: 0.30, 3: 0.22}
 FINGER_FIST = {1: 1.35, 2: 1.70, 3: 1.20}
 THUMB_RELAXED = {1: 0.10, 2: 0.15}
 THUMB_FIST = {1: 0.55, 2: 0.80}
+# Nắm quanh thân vật bán kính ~1.8 cm (cầm gậy): lỏng hơn nắm đấm để còn chỗ cho vật
+FINGER_GRIP = {1: 0.90, 2: 1.10, 3: 0.80}
+THUMB_GRIP = {1: 0.60, 2: 0.50}
 
 
 def finger_rotation(bone_name, values):
@@ -356,14 +380,17 @@ def finger_rotation(bone_name, values):
     base, side = bone_name.rsplit("_", 1)
     digit, finger = int(base[-1]), base[:-1]
     amount = values.get(f"fist_{side}", 0.0)
-    relaxed, fist = (THUMB_RELAXED, THUMB_FIST) if finger == "Thumb" else (FINGER_RELAXED, FINGER_FIST)
+    grip = values.get(f"grip_{side}", 0.0)
+    thumb = finger == "Thumb"
+    relaxed, fist = (THUMB_RELAXED, THUMB_FIST) if thumb else (FINGER_RELAXED, FINGER_FIST)
     angle = relaxed[digit] + (fist[digit] - relaxed[digit]) * amount
+    angle += ((THUMB_GRIP if thumb else FINGER_GRIP)[digit] - angle) * grip
     return (0.0, 0.0, angle if side == "L" else -angle)
 
 
 def pose(arm_obj, values, frame):
     """values: {xương: (x, y, z)} là góc xoay euler; 'loc:Hips'/'loc:Root': dịch chuyển cục bộ;
-    'fist_L'/'fist_R': độ nắm tay."""
+    'fist_L'/'fist_R': độ nắm đấm; 'grip_L'/'grip_R': độ nắm quanh thân vật (0..1)."""
     for pb in arm_obj.pose.bones:
         # Cánh tay trên: xoay Z (xoè ra ngoài) áp dụng TRƯỚC, rồi mới vung X ra trước.
         # Với thứ tự XYZ, khi tay giơ ra trước thì xoay Z quanh trục dọc không còn tác dụng
@@ -668,6 +695,9 @@ def build_animations(arm_obj):
         key_cycle(arm_obj, "crouch_idle", 90, crouch_idle),
         key_cycle(arm_obj, "crouch_walk", 20, lambda t: gait(t, CROUCH)),
     ]
+    # tư thế nắm chặt của các ngón (chỉ các track ngón được dùng, bằng bộ lọc trong AnimationTree)
+    actions.append(key_poses(arm_obj, "grip", [(1, {"grip_L": 1.0, "grip_R": 1.0}),
+                                               (10, {"grip_L": 1.0, "grip_R": 1.0})]))
     actions += jump_actions(arm_obj)
     actions += fall_actions(arm_obj)
     arm_obj.animation_data.action = actions[0]
