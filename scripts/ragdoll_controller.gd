@@ -99,7 +99,17 @@ func get_hips_position() -> Vector3:
 	return _prev_hips
 
 
-## Hướng nằm (yaw, quanh trục Y) tính từ hông tới đầu, theo quy ước nhân vật quay -Z.
+## Nằm sấp (bụng úp xuống đất)? Trục +Z của xương hông hướng ra sau lưng, nên lưng
+## quay xuống dưới là nằm ngửa, lưng quay lên trên là nằm sấp.
+func is_face_down() -> bool:
+	var hips := _find_bone(&"Hips")
+	if hips == null:
+		return true
+	return hips.global_basis.z.y > 0.0
+
+
+## Hướng nằm (yaw quanh trục Y) tính từ hông tới đầu, theo quy ước nhân vật quay -Z.
+## Nằm sấp: đầu ở phía trước mặt. Nằm ngửa: đầu ở phía sau lưng.
 func get_lying_yaw() -> float:
 	var hips := _find_bone(&"Hips")
 	var head := _find_bone(&"Head")
@@ -109,8 +119,8 @@ func get_lying_yaw() -> float:
 	dir.y = 0.0
 	if dir.length_squared() < 0.0001:
 		return 0.0
-	# Clip get_up xuất phát từ tư thế nằm ngửa: đầu ở phía sau lưng nên mặt hướng ngược
-	# với hướng hông -> đầu.
+	if is_face_down():
+		return atan2(-dir.x, -dir.z)
 	return atan2(dir.x, dir.z)
 
 
