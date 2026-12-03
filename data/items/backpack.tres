@@ -9,3 +9,5 @@ id = &"backpack"
 display_name = "Ba lô"
 scene = ExtResource("2_scene")
 socket = &"back"
+description = "Đeo sau lưng."
+equip_slots = Array[StringName]([&"back"])

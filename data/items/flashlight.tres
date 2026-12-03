@@ -9,3 +9,5 @@ id = &"flashlight"
 display_name = "Đèn pin"
 scene = ExtResource("2_scene")
 socket = &"hand_right"
+description = "Đèn pin cầm tay."
+equip_slots = Array[StringName]([&"hand_right", &"hand_left"])

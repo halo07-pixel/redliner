@@ -9,3 +9,5 @@ id = &"baton"
 display_name = "Gậy"
 scene = ExtResource("2_scene")
 socket = &"hand_right"
+description = "Gậy ngắn, cầm một tay."
+equip_slots = Array[StringName]([&"hand_right", &"hand_left"])
