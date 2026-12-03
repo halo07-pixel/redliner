@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/item_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/items/backpack.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"backpack"
+display_name = "Ba lô"
+scene = ExtResource("2_scene")
+socket = &"back"
