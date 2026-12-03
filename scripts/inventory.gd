@@ -11,9 +11,9 @@ signal equipment_changed(slot: StringName, item: ItemData)
 signal held_changed(slot: int)
 
 @export var attachments: AttachmentPoints
-@export var bag_size: int = 27
-## Số cột của lưới ba lô trong giao diện (27 ô / 9 cột = 3 hàng).
-@export var bag_columns: int = 9
+@export var bag_size: int = 18
+## Số cột của lưới ba lô trong giao diện (18 ô / 6 cột = 3 hàng).
+@export var bag_columns: int = 6
 @export var hotbar_size: int = 3
 ## Đồ mặc sẵn lúc đầu, vào ô trang bị theo `socket` của món (vd: ba lô). Mảng các ItemData.
 @export var worn_items: Array = []

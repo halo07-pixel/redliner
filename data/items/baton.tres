@@ -11,3 +11,4 @@ scene = ExtResource("2_scene")
 socket = &"hand_right"
 description = "Gậy ngắn, cầm một tay."
 equip_slots = Array[StringName]([&"hand_right", &"hand_left"])
+color = Color(0.72, 0.5, 0.3, 1)
