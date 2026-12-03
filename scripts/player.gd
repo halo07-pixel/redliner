@@ -51,6 +51,8 @@ var _crouching: bool = false
 var _aiming: bool = false
 var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
+## Tắt khi bảng túi đồ đang mở (UI báo qua signal): nhân vật đứng yên, không nhận phím điều khiển.
+var _input_enabled: bool = true
 
 
 func _ready() -> void:
@@ -63,6 +65,19 @@ func _ready() -> void:
 	if variant:
 		variant.connect(&"build_changed", _on_build_changed)
 	_apply_crouch_shape()
+
+
+## Nối với signal `opened` của InventoryUI.
+func set_inventory_open(is_open: bool) -> void:
+	_input_enabled = not is_open
+
+
+func _action_pressed(action: StringName) -> bool:
+	return _input_enabled and Input.is_action_pressed(action)
+
+
+func _action_just_pressed(action: StringName) -> bool:
+	return _input_enabled and Input.is_action_just_pressed(action)
 
 
 func _physics_process(delta: float) -> void:
@@ -116,7 +131,7 @@ func _process_ragdoll(delta: float) -> void:
 	var hips := _ragdoll.get_hips_position()
 	global_position = Vector3(hips.x, global_position.y, hips.z)
 	var settled := _state_timer >= ragdoll_min_time and _ragdoll.get_speed() < ragdoll_settle_speed
-	var skip := _state_timer >= ragdoll_min_time and Input.is_action_just_pressed("ragdoll")
+	var skip := _state_timer >= ragdoll_min_time and _action_just_pressed("ragdoll")
 	if settled or skip or _state_timer >= ragdoll_max_time:
 		_end_ragdoll()
 
@@ -136,27 +151,29 @@ func _end_ragdoll() -> void:
 
 
 func _process_normal(delta: float) -> void:
-	if Input.is_action_just_pressed("ragdoll") and is_on_floor():
+	if _action_just_pressed("ragdoll") and is_on_floor():
 		ragdoll()
 		return
-	if Input.is_action_just_pressed("fall") and is_on_floor():
+	if _action_just_pressed("fall") and is_on_floor():
 		knock_down(false)
 		return
 
-	_set_crouching(Input.is_action_pressed("crouch") and is_on_floor())
-	_set_aiming(Input.is_action_pressed("aim") and not _crouching)
+	_set_crouching(_action_pressed("crouch") and is_on_floor())
+	_set_aiming(_action_pressed("aim") and not _crouching)
 
-	if is_on_floor() and not _crouching and Input.is_action_just_pressed("jump"):
+	if is_on_floor() and not _crouching and _action_just_pressed("jump"):
 		velocity.y = jump_velocity
 
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO
+	if _input_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
 	var speed := walk_speed
 	if _crouching:
 		speed = crouch_speed
 	elif _aiming:
 		speed = aim_speed
-	elif Input.is_action_pressed("sprint"):
+	elif _action_pressed("sprint"):
 		speed = sprint_speed
 	var target := direction * speed
 
@@ -177,7 +194,7 @@ func _process_down(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
 	if _state == State.DOWN and not _auto_recover:
 		_state_timer = maxf(_state_timer - delta, 0.0)
-		if _state_timer == 0.0 and Input.is_action_just_pressed("fall"):
+		if _state_timer == 0.0 and _action_just_pressed("fall"):
 			_state = State.GETTING_UP
 			_state_timer = get_up_duration
 			getting_up.emit(true)

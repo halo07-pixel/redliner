@@ -81,4 +81,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("14_menu")
 
+[connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
+[connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
