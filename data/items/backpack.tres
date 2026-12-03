@@ -11,3 +11,4 @@ scene = ExtResource("2_scene")
 socket = &"back"
 description = "Đeo sau lưng."
 equip_slots = Array[StringName]([&"back"])
+color = Color(0.4, 0.7, 0.4, 1)

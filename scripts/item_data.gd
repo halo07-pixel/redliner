@@ -8,6 +8,8 @@ extends Resource
 ## Chỗ để gắn icon sau này; chưa có thì ô đồ hiện chữ.
 @export var icon: Texture2D
 @export var scene: PackedScene
+## Màu nhận diện, hiện thành vạch ở đáy ô đồ (khi chưa có icon).
+@export var color: Color = Color(0.6, 0.65, 0.75)
 ## Socket mặc định khi cầm bằng phím nhanh: head, back, hand_right, hand_left, hip_right, hip_left.
 @export var socket: StringName = &"hand_right"
 ## Các ô trang bị được phép mặc món này. Để trống thì chỉ hợp với `socket`.

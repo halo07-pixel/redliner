@@ -1,28 +1,32 @@
 class_name InventoryUI
 extends Control
-## Giao diện túi đồ: thanh ô cầm nhanh luôn hiện ở đáy màn hình; bấm T để mở ba lô.
-## Bảng trái: ô trang bị theo socket của nhân vật. Bảng phải: lưới ba lô.
+## Giao diện túi đồ. Thanh ô cầm nhanh hiện ở đáy màn hình khi chơi; bấm T mở bảng giữa màn hình
+## gồm: ô trang bị quanh hình nhân (trái), lưới ba lô và hàng ô cầm nhanh 1/2/3 (phải).
 ## Kéo thả giữa mọi loại ô (ô đích có đồ thì đổi chỗ); Shift+click chuyển nhanh ba lô <-> ô trang bị;
 ## chuột phải vào ô cầm nhanh để bỏ gán. Giao diện chỉ gọi Inventory, không tự đổi dữ liệu.
+
+const SLOT := 76.0
+const GAP := 8.0
+## Ô trang bị đặt theo (cột, hàng), nhìn từ phía trước nhân vật: bên phải của nhân vật nằm bên trái màn hình.
+const EQUIP_CELLS: Dictionary = {
+	&"head": Vector2i(1, 0),
+	&"hand_right": Vector2i(0, 1), &"back": Vector2i(1, 1), &"hand_left": Vector2i(2, 1),
+	&"hip_right": Vector2i(0, 2), &"hip_left": Vector2i(2, 2),
+}
+const EQUIP_LABELS: Dictionary = {
+	&"head": "Đầu", &"back": "Lưng", &"hand_right": "Tay phải",
+	&"hand_left": "Tay trái", &"hip_right": "Hông phải", &"hip_left": "Hông trái",
+}
 
 @export var inventory: Inventory
 
 var _dim: ColorRect
 var _panel_root: CenterContainer
+var _bar: HBoxContainer  # thanh cầm nhanh ở đáy màn hình (chỉ hiện khi bảng đóng)
 var _bag_slots: Array[ItemSlot] = []
-var _hotbar_slots: Array[ItemSlot] = []
+var _hotbar_slots: Array[ItemSlot] = []  # cả thanh đáy lẫn hàng trong bảng, cùng dữ liệu
+var _hotbar_by_index: Array = []  # chỉ số ô -> mảng ItemSlot (thanh đáy + trong bảng)
 var _equip_slots: Dictionary = {}  # tên socket -> ItemSlot
-
-# Thứ tự bố trí nhìn từ phía trước nhân vật (bên phải của nhân vật nằm bên trái màn hình); "" là ô trống.
-const EQUIP_LAYOUT: Array[StringName] = [
-	&"", &"head", &"",
-	&"hand_right", &"back", &"hand_left",
-	&"hip_right", &"", &"hip_left",
-]
-const EQUIP_LABELS: Dictionary = {
-	&"head": "Đầu", &"back": "Lưng", &"hand_right": "Tay phải",
-	&"hand_left": "Tay trái", &"hip_right": "Hông phải", &"hip_left": "Hông trái",
-}
 
 
 func _ready() -> void:
@@ -46,9 +50,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Chuột đã được camera thả ra khi bấm Esc; ở đây chỉ đóng bảng.
 		_dim.visible = false
 		_panel_root.visible = false
+		_bar.visible = true
 
 
 func _build() -> void:
+	var hotbar_count := inventory.hotbar_size if inventory else 3
+	_hotbar_by_index.resize(hotbar_count)
+	for i in hotbar_count:
+		_hotbar_by_index[i] = []
+
 	# Thanh ô cầm nhanh ở đáy màn hình.
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -58,21 +68,18 @@ func _build() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(spacer)
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(bar)
+	_bar = HBoxContainer.new()
+	_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_bar)
 	var margin := Control.new()
 	margin.custom_minimum_size = Vector2(0, 18)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(margin)
-	for i in (inventory.hotbar_size if inventory else 3):
-		var slot := _make_slot(&"hotbar", i)
-		slot.pressed.connect(_on_hotbar_pressed.bind(i))
-		bar.add_child(slot)
-		_hotbar_slots.append(slot)
+	for i in hotbar_count:
+		_bar.add_child(_make_hotbar_slot(i))
 
-	# Bảng ba lô ở giữa màn hình, có lớp mờ phía sau để bấm ra ngoài không bắt lại chuột.
+	# Bảng ở giữa màn hình, có lớp mờ phía sau để bấm ra ngoài không bắt lại chuột.
 	_dim = ColorRect.new()
 	_dim.color = Color(0, 0, 0, 0.35)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -94,48 +101,69 @@ func _build() -> void:
 	columns.add_theme_constant_override("separation", 24)
 	box.add_child(columns)
 
-	# Trái: trang bị.
+	# Trái: hình nhân + ô trang bị.
 	var equip_box := VBoxContainer.new()
 	columns.add_child(equip_box)
-	var equip_title := Label.new()
-	equip_title.text = "Trang bị"
-	equip_box.add_child(equip_title)
-	var equip_grid := GridContainer.new()
-	equip_grid.columns = 3
-	equip_grid.add_theme_constant_override("h_separation", 8)
-	equip_grid.add_theme_constant_override("v_separation", 8)
-	equip_box.add_child(equip_grid)
-	for socket in EQUIP_LAYOUT:
-		if socket == &"":
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(76, 76)
-			equip_grid.add_child(gap)
-			continue
-		var slot := _make_slot(&"equip", socket)
-		equip_grid.add_child(slot)
-		_equip_slots[socket] = slot
+	equip_box.add_child(_make_label("Trang bị (mặc lên người)"))
+	equip_box.add_child(_build_figure())
 
-	# Phải: ba lô (ô cầm nhanh nằm ngay bên dưới, ở thanh đáy màn hình).
+	# Phải: ba lô, bên dưới là hàng ô cầm nhanh.
 	var bag_box := VBoxContainer.new()
+	bag_box.add_theme_constant_override("separation", 6)
 	columns.add_child(bag_box)
-	var bag_title := Label.new()
-	bag_title.text = "Ba lô"
-	bag_box.add_child(bag_title)
+	bag_box.add_child(_make_label("Ba lô"))
 	var grid := GridContainer.new()
-	grid.columns = maxi(1, inventory.bag_columns if inventory else 9)
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = maxi(1, inventory.bag_columns if inventory else 6)
+	grid.add_theme_constant_override("h_separation", int(GAP))
+	grid.add_theme_constant_override("v_separation", int(GAP))
 	bag_box.add_child(grid)
-	for i in (inventory.bag_size if inventory else 27):
+	for i in (inventory.bag_size if inventory else 18):
 		var slot := _make_slot(&"bag", i)
 		grid.add_child(slot)
 		_bag_slots.append(slot)
+	bag_box.add_child(_make_label("Cầm nhanh (bấm phím 1 2 3 để cầm)"))
+	var hotbar_row := HBoxContainer.new()
+	hotbar_row.add_theme_constant_override("separation", int(GAP))
+	bag_box.add_child(hotbar_row)
+	for i in hotbar_count:
+		hotbar_row.add_child(_make_hotbar_slot(i))
 
-	var hint := Label.new()
-	hint.text = "Kéo thả để đổi chỗ / mặc đồ. Shift+click: chuyển nhanh. Kéo món xuống ô cầm nhanh để gán phím, chuột phải vào ô đó để bỏ gán. T hoặc Esc để đóng."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(520, 0)
-	box.add_child(hint)
+	box.add_child(_make_label("Kéo thả để di chuyển  ·  Shift+click: mặc / cất nhanh  ·  Chuột phải ô cầm nhanh: bỏ gán  ·  T hoặc Esc: đóng"))
+
+
+## Khung 3x3 ô: vài thanh mờ nối các ô lại thành hình người đứng, ô trang bị đặt đè lên.
+func _build_figure() -> Control:
+	var cell := SLOT + GAP
+	var figure := Control.new()
+	figure.custom_minimum_size = Vector2(cell * 3 - GAP, cell * 3 - GAP)
+	var bone_color := Color(1, 1, 1, 0.1)
+	var mid := cell + SLOT * 0.5
+	for rect in [
+		Rect2(mid - 10, SLOT * 0.5, 20, cell * 2),  # thân
+		Rect2(SLOT * 0.5, cell + SLOT * 0.5 - 8, cell * 2, 16),  # hai tay
+		Rect2(SLOT * 0.5, cell * 2 + SLOT * 0.5 - 8, cell * 2, 16),  # hông
+	]:
+		var bone := ColorRect.new()
+		bone.color = bone_color
+		bone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bone.position = rect.position
+		bone.size = rect.size
+		figure.add_child(bone)
+	for socket: StringName in EQUIP_CELLS:
+		var c: Vector2i = EQUIP_CELLS[socket]
+		var slot := _make_slot(&"equip", socket)
+		slot.position = Vector2(c.x, c.y) * cell
+		slot.size = Vector2(SLOT, SLOT)
+		figure.add_child(slot)
+		_equip_slots[socket] = slot
+	return figure
+
+
+func _make_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.modulate = Color(1, 1, 1, 0.8)
+	return label
 
 
 func _make_slot(kind: StringName, index: Variant) -> ItemSlot:
@@ -150,9 +178,18 @@ func _make_slot(kind: StringName, index: Variant) -> ItemSlot:
 	return slot
 
 
+func _make_hotbar_slot(i: int) -> ItemSlot:
+	var slot := _make_slot(&"hotbar", i)
+	slot.pressed.connect(_on_hotbar_pressed.bind(i))
+	_hotbar_slots.append(slot)
+	_hotbar_by_index[i].append(slot)
+	return slot
+
+
 func _set_open(open: bool) -> void:
 	_dim.visible = open
 	_panel_root.visible = open
+	_bar.visible = not open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 
@@ -160,24 +197,15 @@ func _refresh() -> void:
 	if inventory == null:
 		return
 	for i in _bag_slots.size():
-		_show_item(_bag_slots[i], inventory.bag[i], "")
-	for i in _hotbar_slots.size():
-		_show_item(_hotbar_slots[i], inventory.hotbar[i], "%d\n" % (i + 1))
+		var item: ItemData = inventory.bag[i]
+		var key := inventory.hotbar.find(item) if item else -1  # món đang gán phím nào thì ghi số đó
+		_bag_slots[i].show_item(item, str(key + 1) if key >= 0 else "")
+	for i in _hotbar_by_index.size():
+		for slot: ItemSlot in _hotbar_by_index[i]:
+			slot.show_item(inventory.hotbar[i], str(i + 1))
 	for socket: StringName in _equip_slots:
-		_show_item(_equip_slots[socket], inventory.equipment.get(socket), EQUIP_LABELS[socket] + "\n")
+		_equip_slots[socket].show_item(inventory.equipment.get(socket), "", EQUIP_LABELS[socket])
 	_on_held_changed(inventory.held_slot)
-
-
-func _show_item(slot: ItemSlot, item: ItemData, prefix: String) -> void:
-	slot.has_item = item != null
-	slot.icon = item.icon if item else null
-	if item:
-		slot.text = prefix + item.display_name
-		slot.tooltip_text = item.display_name if item.description.is_empty() \
-			else "%s\n%s" % [item.display_name, item.description]
-	else:
-		slot.text = prefix + "—"
-		slot.tooltip_text = ""
 
 
 func _on_equipment_changed(_socket: StringName, _item: ItemData) -> void:
@@ -185,8 +213,8 @@ func _on_equipment_changed(_socket: StringName, _item: ItemData) -> void:
 
 
 func _on_held_changed(slot: int) -> void:
-	for i in _hotbar_slots.size():
-		_hotbar_slots[i].set_held(i == slot)
+	for s in _hotbar_slots:
+		s.set_held(s.index == slot)
 
 
 func _on_hotbar_pressed(slot: int) -> void:
