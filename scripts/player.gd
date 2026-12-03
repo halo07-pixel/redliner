@@ -81,8 +81,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-## Gọi từ ngoài (sau này: bị trúng đòn, ragdoll) hoặc bằng phím C để thử.
-func knock_down() -> void:
+## Ngã sấp. auto_recover = true (bị đánh ngã): tự đứng dậy sau down_duration.
+## auto_recover = false (phím C): nằm yên cho tới khi bấm C lần nữa.
+func knock_down(auto_recover: bool = true) -> void:
 	if _state != State.NORMAL:
 		return
 	_set_crouching(false)
