@@ -17,11 +17,11 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | C | Nằm sấp xuống, bấm C lần nữa mới đứng dậy |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
 | 1 / 2 / 3 | Cầm hoặc cất món ở ô cầm nhanh (mặc định: 1 gậy, 2 đèn pin) |
-| T | Mở / đóng túi đồ (kéo món xuống ô cầm nhanh để gán phím, chuột phải để bỏ gán) |
+| T | Mở / đóng túi đồ: ô trang bị (đầu, lưng, tay, hông) + lưới ba lô 9x3. Kéo thả để đổi chỗ / mặc đồ, Shift+click chuyển nhanh, kéo xuống ô cầm nhanh để gán phím, chuột phải để bỏ gán |
 | Tab | Menu: bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
-Ba lô luôn mang sẵn trên lưng. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.
+Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món khai báo `equip_slots` trong `data/items/*.tres` để biết mặc được vào ô nào. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.
 
 ## Cấu trúc
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -13,6 +13,7 @@
 [ext_resource type="Resource" path="res://data/items/baton.tres" id="15_baton"]
 [ext_resource type="Resource" path="res://data/items/flashlight.tres" id="16_flash"]
 [ext_resource type="Resource" path="res://data/items/backpack.tres" id="17_pack"]
+[ext_resource type="Resource" path="res://data/items/hat.tres" id="18_hat"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -52,7 +53,7 @@ model = NodePath("../Body/Model")
 script = ExtResource("12_inv")
 attachments = NodePath("../Attachments")
 worn_items = [ExtResource("17_pack")]
-starting_items = [ExtResource("15_baton"), ExtResource("16_flash")]
+starting_items = [ExtResource("15_baton"), ExtResource("16_flash"), ExtResource("18_hat")]
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")

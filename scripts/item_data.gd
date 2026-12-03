@@ -4,6 +4,23 @@ extends Resource
 
 @export var id: StringName = &""
 @export var display_name: String = ""
+@export_multiline var description: String = ""
+## Chỗ để gắn icon sau này; chưa có thì ô đồ hiện chữ.
+@export var icon: Texture2D
 @export var scene: PackedScene
-## Socket gắn: head, back, hand_right, hand_left, hip_right, hip_left.
+## Socket mặc định khi cầm bằng phím nhanh: head, back, hand_right, hand_left, hip_right, hip_left.
 @export var socket: StringName = &"hand_right"
+## Các ô trang bị được phép mặc món này. Để trống thì chỉ hợp với `socket`.
+@export var equip_slots: Array[StringName] = []
+
+
+func can_equip(slot: StringName) -> bool:
+	if equip_slots.is_empty():
+		return slot == socket
+	return equip_slots.has(slot)
+
+
+func first_equip_slots() -> Array[StringName]:
+	if equip_slots.is_empty():
+		return [socket]
+	return equip_slots
