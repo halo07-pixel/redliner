@@ -38,12 +38,12 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `scripts/ui/`: giao diện túi đồ (T), menu (Tab), ô kéo thả.
 - `scripts/combat/stamina.gd`, `lock_on.gd`: thể lực (đánh/lăn/chạy tốn, tự hồi) và khóa mục tiêu (nhóm `lock_target`).
 - `scripts/combat/`: máu và sát thương dùng chung. `Health` (số liệu + signal), `Hurtbox` (vùng nhận đòn), `Hitbox` (vùng gây đòn, bật/tắt), `PlayerCombat` (người chơi đánh), `Respawner` (hồi sinh). Layer: người chơi nhận đòn = 2, boss nhận đòn = 4, mặt đất cho vật rơi = 16.
-- `scripts/enemy/boss.gd`, `scenes/enemy/boss.tscn`: boss (đuổi, đánh, giai đoạn 2 dưới 50% máu: rớt giáp vai `boss_pad.tscn`, nhanh và mạnh hơn). Không tiến vào người chơi để tránh "ôm boss".
+- `scripts/enemy/boss.gd`, `scenes/enemy/boss.tscn`: boss kiểu Souls (đuổi, chọn chiêu, giai đoạn 2 dưới 50% máu: gầm, rớt giáp vai `boss_pad.tscn`, nhanh và mạnh hơn). Mỗi chiêu là một file `data/boss/*.tres` (`scripts/enemy/boss_attack.gd`): đập đất, quét ngang, lao tới; giai đoạn 2 thêm combo 3 đòn và nhảy đập. Có vùng báo hiệu đỏ dưới đất (`telegraph.gd`), thân boss sáng đỏ khi đang tung chiêu, và đánh trúng lúc boss hồi chiêu gây thêm 50% sát thương. Muốn thêm chiêu: tạo clip animation trong `tools/build_boss.py` + một `.tres` mới rồi thêm vào mảng `attacks`. Không tiến vào người chơi để tránh "ôm boss".
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
 - `assets/characters/boss.glb`, `tools/build_boss.py`: model boss, dùng lại xương và animation của mannequin (`python tools/build_boss.py assets/characters/boss.glb`).
-- `tests/stamina_test.gd`: test thể lực và khung bất tử (`godot --headless -s tests/stamina_test.gd`).
+- `tests/stamina_test.gd`, `tests/boss_attack_test.gd`: test thể lực, khung bất tử và chọn chiêu boss (`godot --headless -s tests/boss_attack_test.gd`).
 - `tests/health_test.gd`: test logic máu không cần giao diện (`godot --headless -s tests/health_test.gd`, thoát mã 0 là đạt).
 - `tests/inventory_test.gd`: test logic túi đồ không cần giao diện (`godot --headless -s tests/inventory_test.gd`, thoát mã 0 là đạt).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).
