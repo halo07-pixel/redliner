@@ -9,6 +9,8 @@ signal attacked
 @export var hitbox: Hitbox
 @export var inventory: Inventory
 @export var health: Health
+@export var stamina: Stamina
+@export var attack_stamina_cost: float = 20.0
 ## Node xoay mặt nhân vật (Body); khi đánh thì quay về hướng camera nhìn.
 @export var body: Node3D
 @export var camera_rig: Node
@@ -47,6 +49,8 @@ func try_attack() -> bool:
 		return false
 	var item: ItemData = inventory.get_held_item() if inventory else null
 	if item == null or item.damage <= 0.0 or hitbox == null:
+		return false
+	if stamina and not stamina.try_use(attack_stamina_cost):
 		return false
 	hitbox.damage = item.damage
 	if body:

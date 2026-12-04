@@ -14,6 +14,8 @@ func _ready() -> void:
 
 
 func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
+	if health and health.invulnerable:
+		return  # né được: không trừ máu, không bị đẩy lùi
 	if health:
 		health.take_damage(damage, source)
 	hit_received.emit(damage, impulse, source)

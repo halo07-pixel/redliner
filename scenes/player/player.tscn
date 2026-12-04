@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -21,6 +21,8 @@
 [ext_resource type="Script" path="res://scripts/combat/respawner.gd" id="23_respawn"]
 [ext_resource type="Script" path="res://scripts/ui/health_bar.gd" id="24_hbar"]
 [ext_resource type="Script" path="res://scripts/ui/damage_flash.gd" id="25_flash"]
+[ext_resource type="Script" path="res://scripts/combat/stamina.gd" id="26_stamina"]
+[ext_resource type="Script" path="res://scripts/combat/lock_on.gd" id="27_lockon"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -137,11 +139,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 visible = false
 mesh = SubResource("BoxMesh_swing")
 
-[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "inventory", "health", "body", "camera_rig", "swing")]
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "inventory", "health", "stamina", "body", "camera_rig", "swing")]
 script = ExtResource("22_combat")
 hitbox = NodePath("../Body/Hitbox")
 inventory = NodePath("../Inventory")
 health = NodePath("../Health")
+stamina = NodePath("../Stamina")
 body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 swing = NodePath("../Body/Hitbox/Swing")
@@ -175,7 +178,32 @@ color = Color(0.8, 0.05, 0.05, 0)
 script = ExtResource("25_flash")
 health = NodePath("../../Health")
 
+[node name="Stamina" type="Node" parent="."]
+script = ExtResource("26_stamina")
+
+[node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
+script = ExtResource("27_lockon")
+camera_rig = NodePath("../CameraRig")
+origin = NodePath("..")
+
+[node name="StaminaBar" type="Control" parent="UI" node_paths=PackedStringArray("stamina")]
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -122.0
+offset_right = 284.0
+offset_bottom = -80.0
+grow_vertical = 0
+script = ExtResource("24_hbar")
+stamina = NodePath("../../Stamina")
+title = "Thể lực"
+fill_color = Color(0.2, 0.65, 0.3, 1)
+
 [connection signal="hit_received" from="Hurtbox" to="." method="apply_hit"]
+[connection signal="invulnerable_changed" from="." to="Health" method="set_invulnerable"]
+[connection signal="target_changed" from="LockOn" to="." method="set_lock_target"]
 [connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
