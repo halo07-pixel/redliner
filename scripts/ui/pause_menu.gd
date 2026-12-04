@@ -21,6 +21,8 @@ const KEYS := [
 
 var _panel_root: CenterContainer
 var _dim: ColorRect
+## Bảng túi đồ đang mở thì phím Tab không mở menu chồng lên (InventoryUI báo qua signal).
+var _blocked: bool = false
 
 
 func _ready() -> void:
@@ -31,7 +33,13 @@ func _ready() -> void:
 	_set_open(false)
 
 
+func set_blocked(value: bool) -> void:
+	_blocked = value
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _blocked and not _dim.visible:
+		return
 	if event.is_action_pressed("menu"):
 		_set_open(not _dim.visible)
 		get_viewport().set_input_as_handled()

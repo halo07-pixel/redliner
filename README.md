@@ -41,6 +41,7 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
 - `assets/characters/boss.glb`, `tools/build_boss.py`: model boss, dùng lại xương và animation của mannequin (`python tools/build_boss.py assets/characters/boss.glb`).
 - `tests/health_test.gd`: test logic máu không cần giao diện (`godot --headless -s tests/health_test.gd`, thoát mã 0 là đạt).
+- `tests/inventory_test.gd`: test logic túi đồ không cần giao diện (`godot --headless -s tests/inventory_test.gd`, thoát mã 0 là đạt).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).
 
 ## Gắn đồ lên nhân vật

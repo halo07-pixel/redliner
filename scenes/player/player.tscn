@@ -176,4 +176,7 @@ script = ExtResource("25_flash")
 health = NodePath("../../Health")
 
 [connection signal="hit_received" from="Hurtbox" to="." method="apply_hit"]
+[connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
+[connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
+[connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]

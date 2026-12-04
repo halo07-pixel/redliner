@@ -8,6 +8,8 @@ extends Button
 signal item_dropped(from_kind: StringName, from_index: Variant, to_kind: StringName, to_index: Variant)
 signal cleared(kind: StringName, index: Variant)
 signal quick_moved(kind: StringName, index: Variant)
+## Phát khi bắt đầu kéo món từ ô này (để giao diện tô sáng/tối các ô đích).
+signal drag_started(kind: StringName, index: Variant)
 
 const COLOR_HELD := Color(1.0, 0.88, 0.35)
 const COLOR_REJECT := Color(1.0, 0.35, 0.35)
@@ -39,6 +41,7 @@ func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	custom_minimum_size = Vector2(76, 76)
 	clip_text = true
+	add_theme_font_size_override("font_size", 13)
 	autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stripe = ColorRect.new()
 	_stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,20 +76,18 @@ func show_item(item: ItemData, badge: String = "", caption: String = "") -> void
 	_caption.add_theme_color_override("font_color", CAPTION_WORN if item else CAPTION_EMPTY)
 
 
+func mark_drop_target(accepts: bool) -> void:
+	_drag_state = 1 if accepts else -1
+	_update_tint()
+
+
 func set_held(value: bool) -> void:
 	_held = value
 	_update_tint()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_DRAG_BEGIN:
-		var data: Variant = get_viewport().gui_get_drag_data()
-		if data is Dictionary and data.has("kind") and data.has("index") \
-				and drop_validator.is_valid() \
-				and not (data["kind"] == kind and data["index"] == index):
-			_drag_state = 1 if drop_validator.call(data["kind"], data["index"], kind, index) else -1
-			_update_tint()
-	elif what == NOTIFICATION_DRAG_END:
+	if what == NOTIFICATION_DRAG_END:
 		_drag_state = 0
 		_rejecting = false
 		_update_tint()
@@ -98,6 +99,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	var preview := Label.new()
 	preview.text = text.replace("\n", " ")
 	set_drag_preview(preview)
+	drag_started.emit(kind, index)
 	return {"kind": kind, "index": index}
 
 
