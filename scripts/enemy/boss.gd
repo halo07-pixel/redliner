@@ -191,8 +191,10 @@ func _tick_roar(delta: float) -> void:
 	if _roar_left <= 0.0:
 		health.set_invulnerable(false)
 		_set_glow(0.0)
+		_set_vulnerable(false)
 		_state = State.CHASE
 		_think_left = 0.4
+		_play(&"run", 1.0)
 
 
 func _start_roar() -> void:
@@ -202,9 +204,10 @@ func _start_roar() -> void:
 	_roar_left = roar_duration
 	health.set_invulnerable(true)  # đang gầm thì không bị đánh
 	_telegraph.clear()
+	hitbox.deactivate()
 	_play_clip(&"roar", 1.0)
-	_drop_pads()
 	phase_changed.emit(2)
+	_drop_pads()
 
 
 # ------------------------------------------------------------ chiêu đánh
@@ -402,6 +405,7 @@ func _is_facing(flat: Vector3, tolerance: float) -> bool:
 
 func _play(clip: StringName, speed: float = 1.0) -> void:
 	if _anim == null or not _anim.has_animation(clip):
+		push_warning("Boss: thiếu clip animation '%s'" % clip)
 		return
 	_anim.speed_scale = speed
 	if _anim.current_animation != clip:
@@ -411,6 +415,7 @@ func _play(clip: StringName, speed: float = 1.0) -> void:
 ## Phát một clip đòn từ đầu (không hòa với clip đang chạy để mốc thời gian khớp).
 func _play_clip(clip: StringName, speed: float) -> void:
 	if _anim == null or not _anim.has_animation(clip):
+		push_warning("Boss: thiếu clip animation '%s'" % clip)
 		return
 	_anim.speed_scale = speed
 	_anim.play(clip, 0.12)
@@ -448,12 +453,13 @@ func _attach_pads() -> void:
 
 
 func _drop_pads() -> void:
-	for pad in _pads:
+	var dropping := _pads.duplicate()
+	_pads.clear()
+	for pad in dropping:
 		if is_instance_valid(pad):
-			var outward := pad.global_position - global_position
+			var outward: Vector3 = pad.global_position - global_position
 			outward.y = 0.0
 			pad.drop(outward.normalized() * 2.5 + Vector3.UP * 3.0)
-	_pads.clear()
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
