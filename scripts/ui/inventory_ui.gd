@@ -18,6 +18,9 @@ const EQUIP_LABELS: Dictionary = {
 	&"hand_left": "Tay trái", &"hip_right": "Hông phải", &"hip_left": "Hông trái",
 }
 
+## Báo bảng đang mở/đóng để nhân vật ngừng nhận phím điều khiển và menu Tab không mở chồng lên.
+signal opened(is_open: bool)
+
 @export var inventory: Inventory
 
 var _dim: ColorRect
@@ -47,10 +50,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_open(not _dim.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") and _dim.visible:
-		# Chuột đã được camera thả ra khi bấm Esc; ở đây chỉ đóng bảng.
-		_dim.visible = false
-		_panel_root.visible = false
-		_bar.visible = true
+		# Đóng như phím T (khóa chuột lại) và chặn Esc để camera không thả chuột ra nữa.
+		_set_open(false)
+		get_viewport().set_input_as_handled()
 
 
 func _build() -> void:
@@ -173,6 +175,7 @@ func _make_slot(kind: StringName, index: Variant) -> ItemSlot:
 	slot.item_dropped.connect(_on_item_dropped)
 	slot.cleared.connect(_on_slot_cleared)
 	slot.quick_moved.connect(_on_quick_moved)
+	slot.drag_started.connect(_on_drag_started)
 	if inventory:
 		slot.drop_validator = inventory.can_move
 	return slot
@@ -191,6 +194,7 @@ func _set_open(open: bool) -> void:
 	_panel_root.visible = open
 	_bar.visible = not open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	opened.emit(open)
 
 
 func _refresh() -> void:
@@ -232,6 +236,22 @@ func _on_quick_moved(kind: StringName, index: Variant) -> void:
 		inventory.quick_transfer(kind, index)
 
 
+## Chuột phải: ô cầm nhanh thì bỏ gán, ô trang bị thì tháo về ba lô.
 func _on_slot_cleared(kind: StringName, index: Variant) -> void:
-	if inventory and kind == &"hotbar":
+	if inventory == null:
+		return
+	if kind == &"hotbar":
 		inventory.clear_hotbar(index)
+	elif kind == &"equip":
+		inventory.quick_transfer(kind, index)
+
+
+## Bắt đầu kéo: ô nào nhận được món thì sáng xanh, ô không nhận được thì tối đi (hết kéo ô tự trả lại).
+func _on_drag_started(from_kind: StringName, from_index: Variant) -> void:
+	if inventory == null:
+		return
+	var all_slots: Array = _bag_slots + _hotbar_slots + _equip_slots.values()
+	for slot: ItemSlot in all_slots:
+		if slot.kind == from_kind and slot.index == from_index:
+			continue
+		slot.mark_drop_target(inventory.can_move(from_kind, from_index, slot.kind, slot.index))

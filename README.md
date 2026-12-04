@@ -36,6 +36,7 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
+- `tests/inventory_test.gd`: test logic túi đồ không cần giao diện (`godot --headless -s tests/inventory_test.gd`, thoát mã 0 là đạt).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).
 
 ## Gắn đồ lên nhân vật
