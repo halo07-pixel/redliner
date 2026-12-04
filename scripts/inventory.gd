@@ -48,6 +48,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 
+## Món đang cầm trên tay (null = tay không).
+func get_held_item() -> ItemData:
+	return _held_item
+
+
 ## Cầm món ở ô cầm nhanh; bấm lại đúng ô đó thì cất.
 func use_hotbar(slot: int) -> void:
 	if slot < 0 or slot >= hotbar_size or attachments == null:

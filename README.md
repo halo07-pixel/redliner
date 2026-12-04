@@ -13,6 +13,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Shift | Chạy nhanh |
 | Space | Nhảy |
 | Ctrl (giữ) | Ngồi (đi khom) |
+| Chuột trái | Đánh (cần đang cầm món có sát thương, vd gậy). Máu người chơi 100; hết máu thì ngã rồi hồi sinh tại chỗ xuất phát |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
 | C | Nằm sấp xuống, bấm C lần nữa mới đứng dậy |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
@@ -33,9 +34,13 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `scripts/ragdoll_controller.gd`: ragdoll bằng PhysicalBone3D trên chính khung xương (dựng khi bắt đầu, dọn khi xong).
 - `scripts/inventory.gd`, `scripts/item_data.gd`: túi đồ (ô ba lô, ô cầm nhanh) và mô tả món đồ (`data/items/*.tres`).
 - `scripts/ui/`: giao diện túi đồ (T), menu (Tab), ô kéo thả.
+- `scripts/combat/`: máu và sát thương dùng chung. `Health` (số liệu + signal), `Hurtbox` (vùng nhận đòn), `Hitbox` (vùng gây đòn, bật/tắt), `PlayerCombat` (người chơi đánh), `Respawner` (hồi sinh). Layer: người chơi nhận đòn = 2, boss nhận đòn = 4, mặt đất cho vật rơi = 16.
+- `scripts/enemy/boss.gd`, `scenes/enemy/boss.tscn`: boss (đuổi, đánh, giai đoạn 2 dưới 50% máu: rớt giáp vai `boss_pad.tscn`, nhanh và mạnh hơn). Không tiến vào người chơi để tránh "ôm boss".
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
+- `assets/characters/boss.glb`, `tools/build_boss.py`: model boss, dùng lại xương và animation của mannequin (`python tools/build_boss.py assets/characters/boss.glb`).
+- `tests/health_test.gd`: test logic máu không cần giao diện (`godot --headless -s tests/health_test.gd`, thoát mã 0 là đạt).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).
 
 ## Gắn đồ lên nhân vật
