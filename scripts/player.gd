@@ -10,6 +10,9 @@ signal getting_up(face_down: bool)
 signal recovered
 ## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
 signal ragdoll_started(velocity: Vector3)
+signal rolled
+## Bật/tắt khung né của lăn (nối tới Health.set_invulnerable).
+signal invulnerable_changed(is_invulnerable: bool)
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
@@ -17,6 +20,14 @@ signal ragdoll_started(velocity: Vector3)
 ## Tốc độ khi giữ chuột phải (ngắm): nhân vật luôn quay mặt theo hướng camera.
 @export var aim_speed: float = 3.0
 @export var jump_velocity: float = 4.5
+## Thể lực: nước rút tốn mỗi giây, lăn tốn mỗi lần.
+@export var sprint_stamina_per_second: float = 10.0
+@export var roll_stamina_cost: float = 25.0
+## Lăn né: thời gian, tốc độ (giảm dần), và đoạn thời gian (tỉ lệ 0-1) có khung bất tử.
+@export var roll_duration: float = 0.55
+@export var roll_speed: float = 7.0
+@export_range(0.0, 1.0) var roll_invulnerable_start: float = 0.05
+@export_range(0.0, 1.0) var roll_invulnerable_end: float = 0.6
 @export var acceleration: float = 14.0
 @export var air_acceleration: float = 5.0
 @export var turn_speed: float = 12.0
@@ -35,12 +46,13 @@ signal ragdoll_started(velocity: Vector3)
 @export var ragdoll_max_time: float = 6.0
 @export var ragdoll_settle_speed: float = 0.25
 
-enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL }
+enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL, ROLL }
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
 @onready var _collision: CollisionShape3D = $Collision
 @onready var _ragdoll := get_node_or_null("Ragdoll") as RagdollController
+@onready var _stamina := get_node_or_null("Stamina") as Stamina
 
 var _camera_yaw: float = 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -49,6 +61,11 @@ var _state_timer: float = 0.0
 var _auto_recover: bool = true
 var _crouching: bool = false
 var _aiming: bool = false
+var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
+var _roll_direction: Vector3 = Vector3.ZERO
+var _roll_flip: float = 1.0  # +1 lộn tới trước, -1 lộn ra sau (bước lùi)
+var _roll_invulnerable: bool = false
+var _body_rest_position: Vector3 = Vector3.ZERO
 var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
 ## Tắt khi bảng túi đồ đang mở (UI báo qua signal): nhân vật đứng yên, không nhận phím điều khiển.
@@ -64,6 +81,7 @@ func _ready() -> void:
 	var variant := get_node_or_null("Variant")
 	if variant:
 		variant.connect(&"build_changed", _on_build_changed)
+	_body_rest_position = _body.position
 	_apply_crouch_shape()
 
 
@@ -93,6 +111,8 @@ func _physics_process(delta: float) -> void:
 			_process_normal(delta)
 		State.DOWN, State.GETTING_UP:
 			_process_down(delta)
+		State.ROLL:
+			_process_roll(delta)
 	move_and_slide()
 
 
@@ -158,6 +178,9 @@ func _process_normal(delta: float) -> void:
 		knock_down(false)
 		return
 
+	if _action_just_pressed("roll") and is_on_floor() and _try_roll():
+		return
+
 	_set_crouching(_action_pressed("crouch") and is_on_floor())
 	_set_aiming(_action_pressed("aim") and not _crouching)
 
@@ -173,16 +196,18 @@ func _process_normal(delta: float) -> void:
 		speed = crouch_speed
 	elif _aiming:
 		speed = aim_speed
-	elif _action_pressed("sprint"):
+	elif _action_pressed("sprint") and (_stamina == null or _stamina.current > 0.0):
 		speed = sprint_speed
+		if _stamina and direction.length_squared() > 0.0001:
+			_stamina.drain(sprint_stamina_per_second * delta)
 	var target := direction * speed
 
 	var accel := acceleration if is_on_floor() else air_acceleration
 	velocity.x = move_toward(velocity.x, target.x, accel * delta)
 	velocity.z = move_toward(velocity.z, target.z, accel * delta)
 
-	if _aiming:
-		# Ngắm: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
+	if _aiming or _locked:
+		# Ngắm / khóa mục tiêu: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)
@@ -237,6 +262,66 @@ func _apply_crouch_shape() -> void:
 	# Call down: đổi độ cao điểm bám của camera.
 	var camera_height := crouch_camera_height if _crouching else standing_camera_height
 	_camera_rig.set_follow_height(camera_height * _build_scale.y)
+
+
+## Nối với signal `target_changed` của LockOn.
+func set_lock_target(target: Node3D) -> void:
+	_locked = target != null
+
+
+## Lăn né: theo hướng đang bấm, không bấm thì bước lùi ra sau. Tốn thể lực.
+func _try_roll() -> bool:
+	var input := Vector2.ZERO
+	if _input_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var backward := input.length_squared() < 0.01
+	var direction := _body.global_basis.z if backward \
+		else Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		return false
+	if _stamina and not _stamina.try_use(roll_stamina_cost):
+		return false
+	_set_crouching(false)
+	_set_aiming(false)
+	_roll_direction = direction.normalized()
+	_roll_flip = -1.0 if backward else 1.0
+	if not backward:
+		_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
+	_state = State.ROLL
+	_state_timer = roll_duration
+	rolled.emit()
+	return true
+
+
+func _process_roll(delta: float) -> void:
+	_state_timer = maxf(_state_timer - delta, 0.0)
+	var t := 1.0 - _state_timer / roll_duration
+	var speed := roll_speed * lerpf(1.15, 0.6, t)
+	velocity.x = _roll_direction.x * speed
+	velocity.z = _roll_direction.z * speed
+	# Lộn một vòng quanh tâm người (chưa có clip lăn riêng): xoay Body quanh trục ngang
+	# và dời Body để tâm người đứng yên.
+	var angle := TAU * t
+	_body.rotation.x = -_roll_flip * angle
+	var centre := 0.9
+	_body.position = _body_rest_position + Basis(Vector3.UP, _body.rotation.y) * \
+		Vector3(0.0, centre * (1.0 - cos(angle)), _roll_flip * centre * sin(angle))
+	var invulnerable := t >= roll_invulnerable_start and t <= roll_invulnerable_end
+	if invulnerable != _roll_invulnerable:
+		_roll_invulnerable = invulnerable
+		invulnerable_changed.emit(invulnerable)
+	if _state_timer <= 0.0:
+		_end_roll()
+
+
+func _end_roll() -> void:
+	_body.rotation.x = 0.0
+	_body.position = _body_rest_position
+	if _roll_invulnerable:
+		_roll_invulnerable = false
+		invulnerable_changed.emit(false)
+	_state = State.NORMAL
 
 
 ## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (chỉ khi đang đứng bình thường).

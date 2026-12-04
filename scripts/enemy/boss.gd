@@ -67,6 +67,7 @@ var _pads: Array[BossPad] = []
 
 func _ready() -> void:
 	add_to_group(&"enemy")
+	add_to_group(&"lock_target")
 	if model:
 		_base_scale = model.scale
 		_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -166,6 +167,11 @@ func _tick_attack(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 				_state = State.CHASE
 
 
+## Điểm camera nhắm khi người chơi khóa mục tiêu (ngang ngực boss).
+func get_lock_point() -> Vector3:
+	return global_position + Vector3.UP * 1.9
+
+
 func _find_target() -> Node3D:
 	return get_tree().get_first_node_in_group(&"player") as Node3D
 
@@ -257,6 +263,7 @@ func _on_damaged(_amount: float, _source: Node) -> void:
 
 func _on_died() -> void:
 	_state = State.DEAD
+	remove_from_group(&"lock_target")
 	hitbox.deactivate()
 	if hurtbox:
 		hurtbox.set_deferred("monitorable", false)

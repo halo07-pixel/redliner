@@ -3,6 +3,8 @@ extends Control
 ## Thanh máu: tên + số máu + thanh. Chỉ lắng nghe signal `changed` của Health.
 
 @export var health: Health
+## Dùng cho thanh thể lực: nếu không gán `health` thì đọc từ đây.
+@export var stamina: Stamina
 @export var title: String = ""
 @export var fill_color: Color = Color(0.78, 0.16, 0.16)
 
@@ -33,6 +35,9 @@ func _ready() -> void:
 	if health:
 		health.changed.connect(_on_changed)
 		_on_changed(health.current, health.max_health)
+	elif stamina:
+		stamina.changed.connect(_on_changed)
+		_on_changed(stamina.current, stamina.max_stamina)
 
 
 func _on_changed(current: float, maximum: float) -> void:

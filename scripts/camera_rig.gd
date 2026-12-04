@@ -1,3 +1,4 @@
+class_name CameraRig
 extends Node3D
 ## Camera góc nhìn thứ 3: xoay bằng chuột, zoom bằng con lăn.
 
@@ -12,12 +13,16 @@ signal yaw_changed(yaw: float)
 @export var min_distance: float = 2.0
 @export var max_distance: float = 10.0
 @export var zoom_step: float = 0.5
+## Khi khóa mục tiêu: độ nghiêng cố định và tốc độ xoay theo mục tiêu.
+@export var lock_pitch: float = -0.28
+@export var lock_turn_speed: float = 8.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 
 var _yaw: float = 0.0
 var _pitch: float = -0.3
 var _target_height: float = 1.5
+var _lock_target: Node3D
 
 
 func _ready() -> void:
@@ -35,6 +40,22 @@ func set_sensitivity(value: float) -> void:
 	mouse_sensitivity = value
 
 
+## Điểm ngắm của một mục tiêu: node có `get_lock_point()` thì dùng, không thì cao 1,5 m trên gốc.
+static func lock_point_of(node: Node3D) -> Vector3:
+	if node.has_method(&"get_lock_point"):
+		return node.call(&"get_lock_point")
+	return node.global_position + Vector3.UP * 1.5
+
+
+## null = nhả khóa, camera lại xoay theo chuột.
+func set_lock_target(target: Node3D) -> void:
+	_lock_target = target
+
+
+func _is_locked() -> bool:
+	return _lock_target != null and is_instance_valid(_lock_target)
+
+
 func set_follow_height(height: float) -> void:
 	_target_height = height
 
@@ -44,15 +65,24 @@ func _process(delta: float) -> void:
 	var target := get_parent() as Node3D
 	if target:
 		global_position = target.global_position + Vector3(0.0, follow_height, 0.0)
+	if _is_locked():
+		var to := lock_point_of(_lock_target) - global_position
+		var weight := 1.0 - exp(-lock_turn_speed * delta)
+		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), weight)
+		_pitch = lerpf(_pitch, lock_pitch, weight)
+		rotation.y = _yaw
+		_arm.rotation.x = _pitch
+		yaw_changed.emit(_yaw)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_yaw -= event.relative.x * mouse_sensitivity
-		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, min_pitch, max_pitch)
-		rotation.y = _yaw
-		_arm.rotation.x = _pitch
-		yaw_changed.emit(_yaw)
+		if not _is_locked():  # đang khóa mục tiêu thì bỏ qua chuột
+			_yaw -= event.relative.x * mouse_sensitivity
+			_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, min_pitch, max_pitch)
+			rotation.y = _yaw
+			_arm.rotation.x = _pitch
+			yaw_changed.emit(_yaw)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

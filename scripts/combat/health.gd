@@ -11,6 +11,8 @@ signal died
 
 var current: float = 0.0
 var is_dead: bool = false
+## Đang bất tử (khung né của lăn): đòn trúng không trừ máu. Bên ngoài bật qua `set_invulnerable`.
+var invulnerable: bool = false
 
 
 func _ready() -> void:
@@ -20,7 +22,7 @@ func _ready() -> void:
 
 ## Trả về lượng máu thật sự bị trừ (0 nếu đã chết hoặc amount <= 0).
 func take_damage(amount: float, source: Node = null) -> float:
-	if is_dead or amount <= 0.0:
+	if is_dead or invulnerable or amount <= 0.0:
 		return 0.0
 	var dealt := minf(amount, current)
 	current -= dealt
@@ -30,6 +32,10 @@ func take_damage(amount: float, source: Node = null) -> float:
 		is_dead = true
 		died.emit()
 	return dealt
+
+
+func set_invulnerable(value: bool) -> void:
+	invulnerable = value
 
 
 func heal(amount: float) -> void:
