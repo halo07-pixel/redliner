@@ -288,7 +288,7 @@ func _update_hits(a: BossAttack, delta: float) -> void:
 func _update_attack_visuals(a: BossAttack, first_hit: float, last_hit: float) -> void:
 	var progress := clampf(_attack_time / maxf(first_hit, 0.01), 0.0, 1.0)
 	var before_hit := _next_hit == 0
-	if before_hit and a.telegraph != BossAttack.Telegraph.NONE:
+	if before_hit and a.telegraph != BossAttack.TelegraphShape.NONE:
 		_draw_telegraph(a, progress)
 	else:
 		_telegraph.clear()
@@ -304,7 +304,7 @@ func _update_attack_visuals(a: BossAttack, first_hit: float, last_hit: float) ->
 
 
 func _draw_telegraph(a: BossAttack, progress: float) -> void:
-	if a.telegraph == BossAttack.Telegraph.CIRCLE:
+	if a.telegraph == BossAttack.TelegraphShape.CIRCLE:
 		var center := _jump_point if a.is_jump() else body.to_global(a.telegraph_offset)
 		_telegraph.show_circle(Vector3(center.x, global_position.y, center.z), a.telegraph_radius, progress)
 	else:

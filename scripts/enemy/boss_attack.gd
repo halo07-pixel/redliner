@@ -3,7 +3,7 @@ extends Resource
 ## Một chiêu của boss, viết theo dữ liệu (data/boss/*.tres). Mốc thời gian tính từ lúc bắt đầu chiêu;
 ## clip animation trong boss.glb phải khớp (frame = 1 + 30 * giây).
 
-enum Telegraph { NONE, CIRCLE, LINE }
+enum TelegraphShape { NONE, CIRCLE, LINE }
 
 @export var id: StringName = &""
 ## Tên clip trong AnimationPlayer của model boss.
@@ -38,7 +38,7 @@ enum Telegraph { NONE, CIRCLE, LINE }
 @export var hit_box_size: Vector3 = Vector3.ZERO
 
 @export_group("Cảnh báo dưới sàn")
-@export var telegraph: Telegraph = Telegraph.CIRCLE
+@export var telegraph: TelegraphShape = TelegraphShape.CIRCLE
 ## CIRCLE: tâm; LINE: điểm xuất phát (hệ trục Body). Chiêu nhảy: vòng nằm ở chỗ sẽ đáp.
 @export var telegraph_offset: Vector3 = Vector3(0.0, 0.0, -1.5)
 @export var telegraph_radius: float = 1.5
