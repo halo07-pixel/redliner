@@ -1,30 +1,32 @@
 class_name Boss
 extends CharacterBody3D
-## Boss: đứng yên -> thấy người chơi thì đuổi -> tới tầm thì đánh (gồng - vung - hồi). Dưới ngưỡng máu
-## `enrage_fraction` thì vào giai đoạn 2: rớt giáp vai, đi nhanh hơn, đòn mạnh và hồi nhanh hơn.
-## Vật lý ở _physics_process; thanh máu/UI nghe signal, boss không biết UI.
+## Boss kiểu "đọc chiêu rồi né": đứng yên -> thấy người chơi thì đuổi -> chọn một chiêu (BossAttack) theo
+## khoảng cách -> gồng (có vùng cảnh báo dưới sàn + người đỏ dần) -> ra đòn -> hồi chiêu (dễ bị đánh).
+## Dưới `enrage_fraction` máu: gầm (bất tử ngắn), rớt giáp vai, mở thêm chiêu, nhanh và mạnh hơn.
+## Vật lý ở _physics_process; UI nghe signal, boss không biết UI.
 ##
-## Chống "ôm boss": boss dừng cách người chơi `stop_distance`, KHÔNG đi tiếp vào người; nếu người chơi
-## áp sát hơn `personal_space` thì boss lùi lại; trong lúc đánh cũng lùi nếu bị áp sát; đòn trúng thì
-## đẩy người chơi ra xa. Khoảng cách tính theo mặt phẳng ngang, tâm tới tâm.
+## Chống "ôm boss": boss dừng cách người chơi `stop_distance` và không đi tiếp vào người; áp sát
+## dưới `personal_space` thì boss lùi lại (cả lúc đang đánh); đòn trúng thì đẩy người chơi ra xa.
 
 signal engaged
 signal disengaged
 signal phase_changed(phase: int)
 signal defeated
 
-enum State { IDLE, CHASE, ATTACK, DEAD }
-enum Step { WINDUP, STRIKE, RECOVER }
+enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 
 @export var display_name: String = "Boss"
 @export var health: Health
 @export var hurtbox: Hurtbox
 @export var hitbox: Hitbox
-## Node xoay mặt và nghiêng người khi đánh (chứa Model và Hitbox).
+@export var hitbox_shape: CollisionShape3D
+## Node xoay mặt (chứa Model và Hitbox).
 @export var body: Node3D
 @export var model: Node3D
 @export var pad_scene: PackedScene
 @export var pad_bones: Array[StringName] = [&"UpperArm_L", &"UpperArm_R"]
+## Các chiêu (BossAttack).
+@export var attacks: Array = []
 
 @export_group("Di chuyển")
 @export var chase_speed: float = 3.2
@@ -35,51 +37,82 @@ enum Step { WINDUP, STRIKE, RECOVER }
 @export var lose_radius: float = 24.0
 
 @export_group("Khoảng cách")
-@export var attack_range: float = 2.4
 @export var stop_distance: float = 1.9
 @export var personal_space: float = 1.5
 
-@export_group("Đòn đánh")
-@export var damage: float = 20.0
-@export var knockback: float = 7.0
-@export var windup: float = 0.55
-@export var strike: float = 0.2
-@export var recover: float = 0.8
+@export_group("Nhịp đánh")
+## Nghỉ giữa hai chiêu (giây, ngẫu nhiên trong khoảng này).
+@export var think_time_min: float = 0.5
+@export var think_time_max: float = 1.1
+## Khi hồi chiêu, boss nhận sát thương nhân hệ số này.
+@export var punish_multiplier: float = 1.5
 
 @export_group("Giai đoạn 2")
 @export_range(0.0, 1.0) var enrage_fraction: float = 0.5
 @export var enraged_speed_multiplier: float = 1.4
-@export var enraged_damage: float = 30.0
-@export var enraged_windup: float = 0.3
-@export var enraged_recover: float = 0.35
+## Chiêu và animation chạy nhanh hơn từng này lần.
+@export var enraged_time_scale: float = 1.25
+@export var enraged_damage_scale: float = 1.5
+@export var roar_duration: float = 2.0
 
 const LOOPING_CLIPS: Array[StringName] = [&"idle", &"walk", &"run"]
 
 var _state: State = State.IDLE
-var _step: Step = Step.WINDUP
-var _step_time: float = 0.0
-var _enraged: bool = false
+var _phase: int = 1
+var _pending_enrage: bool = false
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
 var _base_scale: Vector3 = Vector3.ONE
 var _pads: Array[BossPad] = []
+var _telegraph: Telegraph
+var _overlay: StandardMaterial3D
+var _meshes: Array[MeshInstance3D] = []
+var _sphere_shape: SphereShape3D
+var _box_shape: BoxShape3D
+var _rng := RandomNumberGenerator.new()
+
+var _think_left: float = 0.8
+var _roar_left: float = 0.0
+var _last_attack: BossAttack
+var _repeat_count: int = 0
+
+# Trạng thái của chiêu đang đánh.
+var _attack: BossAttack
+var _time_scale: float = 1.0
+var _attack_time: float = 0.0
+var _hit_base: float = 0.0
+var _hits_enabled: bool = true
+var _next_hit: int = 0
+var _hit_left: float = 0.0
+var _launched: bool = false
+var _jump_point: Vector3 = Vector3.ZERO
+var _jump_velocity_xz: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
+	_rng.randomize()
 	add_to_group(&"enemy")
 	add_to_group(&"lock_target")
 	if model:
 		_base_scale = model.scale
 		_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		for node in model.find_children("*", "MeshInstance3D", true, false):
+			_meshes.append(node as MeshInstance3D)
 	if _anim:
 		for clip in _anim.get_animation_list():
 			_anim.get_animation(clip).loop_mode = \
 				Animation.LOOP_LINEAR if clip in LOOPING_CLIPS else Animation.LOOP_NONE
+	_overlay = StandardMaterial3D.new()
+	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.0)
+	_telegraph = Telegraph.new()
+	add_child(_telegraph)
+	_sphere_shape = SphereShape3D.new()
+	_box_shape = BoxShape3D.new()
 	health.changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
 	health.died.connect(_on_died)
-	hitbox.damage = damage
-	hitbox.knockback = knockback
 	hitbox.source = self
 	_attach_pads()
 	_play(&"idle")
@@ -108,15 +141,18 @@ func _physics_process(delta: float) -> void:
 			_tick_chase(delta, target, flat, dist)
 		State.ATTACK:
 			_tick_attack(delta, target, flat, dist)
-	_update_lean(delta)
+		State.ROAR:
+			_tick_roar(delta)
 	move_and_slide()
 
 
+# ------------------------------------------------------------ trạng thái
 func _tick_idle(delta: float, target: Node3D, dist: float) -> void:
 	_apply_move(Vector3.ZERO, delta)
 	_play(&"idle")
 	if target and dist <= detect_radius:
 		_state = State.CHASE
+		_think_left = _rng.randf_range(think_time_min, think_time_max)
 		engaged.emit()
 
 
@@ -125,7 +161,12 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		_state = State.IDLE
 		disengaged.emit()
 		return
+	_set_vulnerable(false)
+	_set_glow(0.0)
 	_face(flat, delta)
+	if _pending_enrage:
+		_start_roar()
+		return
 	var move := Vector3.ZERO
 	if dist > stop_distance:
 		move = flat.normalized() * _speed()
@@ -133,41 +174,203 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		move = -flat.normalized() * retreat_speed
 	_apply_move(move, delta)
 	if move.length_squared() > 0.01:
-		_play(&"run" if _enraged else &"walk", 1.0 if _enraged else 1.1)
+		_play(&"run" if _phase > 1 else &"walk", 1.0 if _phase > 1 else 1.1)
 	else:
 		_play(&"idle")
-	if dist <= attack_range and _is_facing(flat):
-		_state = State.ATTACK
-		_step = Step.WINDUP
-		_step_time = enraged_windup if _enraged else windup
-		_play(&"idle")
+	_think_left -= delta
+	if _think_left <= 0.0 and _is_facing(flat, 0.45):
+		var attack := BossAttack.choose(attacks, dist, _phase, _last_attack, _repeat_count, _rng.randf())
+		if attack:
+			_start_attack(attack, target, flat)
+
+
+func _tick_roar(delta: float) -> void:
+	_apply_move(Vector3.ZERO, delta)
+	_roar_left -= delta
+	_set_glow(0.6 + 0.4 * sin(_roar_left * 14.0))
+	if _roar_left <= 0.0:
+		health.set_invulnerable(false)
+		_set_glow(0.0)
+		_state = State.CHASE
+		_think_left = 0.4
+
+
+func _start_roar() -> void:
+	_pending_enrage = false
+	_phase = 2
+	_state = State.ROAR
+	_roar_left = roar_duration
+	health.set_invulnerable(true)  # đang gầm thì không bị đánh
+	_telegraph.clear()
+	_play_clip(&"roar", 1.0)
+	_drop_pads()
+	phase_changed.emit(2)
+
+
+# ------------------------------------------------------------ chiêu đánh
+func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
+	_repeat_count = _repeat_count + 1 if attack == _last_attack else 1
+	_last_attack = attack
+	_attack = attack
+	_state = State.ATTACK
+	_time_scale = enraged_time_scale if _phase > 1 else 1.0
+	_attack_time = 0.0
+	_hit_base = 0.0
+	_hits_enabled = not attack.is_jump()
+	_next_hit = 0
+	_hit_left = 0.0
+	_launched = false
+	_configure_hitbox(attack)
+	_jump_point = _jump_target(attack, flat)
+	_play_clip(attack.clip, _time_scale)
 
 
 func _tick_attack(delta: float, target: Node3D, flat: Vector3, dist: float) -> void:
-	_step_time -= delta
+	var a := _attack
+	_attack_time += delta * _time_scale
+	var first_hit := _expected_first_hit(a)
+	var last_hit := _hit_base + a.hit_times[a.hit_times.size() - 1] + a.active
+
+	if target and _attack_time < a.turn_until and not _launched:
+		_face(flat, delta)
+		if a.is_jump():
+			_jump_point = _jump_target(a, flat)
+
+	_update_movement(a, delta, target, flat, dist, last_hit)
+	_update_hits(a, delta)
+	_update_attack_visuals(a, first_hit, last_hit)
+
+	if _attack_time >= last_hit + a.recover and _hit_left <= 0.0 and _hits_enabled:
+		_finish_attack()
+
+
+func _update_movement(a: BossAttack, delta: float, target: Node3D, flat: Vector3, dist: float,
+		last_hit: float) -> void:
+	if a.is_jump():
+		if not _launched and _attack_time >= a.launch_time:
+			_launch(a, flat)
+		elif _launched:
+			velocity.x = _jump_velocity_xz.x
+			velocity.z = _jump_velocity_xz.z
+			if is_on_floor() and _attack_time > a.launch_time + 0.2:
+				_land()
+		else:
+			_apply_move(Vector3.ZERO, delta)
+		return
+	if a.dash_speed > 0.0 and _attack_time >= a.hit_times[0] and _attack_time <= last_hit:
+		var forward := -body.global_basis.z
+		forward.y = 0.0
+		forward = forward.normalized()
+		velocity.x = forward.x * a.dash_speed
+		velocity.z = forward.z * a.dash_speed
+		return
 	var move := Vector3.ZERO
 	if target and dist < personal_space:  # bị áp sát thì lùi, không đứng yên cho người chơi ôm
 		move = -flat.normalized() * retreat_speed
 	_apply_move(move, delta)
-	match _step:
-		Step.WINDUP:
-			if target:
-				_face(flat, delta)
-			if _step_time <= 0.0:
-				_step = Step.STRIKE
-				_step_time = strike
-				hitbox.activate()
-		Step.STRIKE:
-			if _step_time <= 0.0:
-				hitbox.deactivate()
-				_step = Step.RECOVER
-				_step_time = enraged_recover if _enraged else recover
-		Step.RECOVER:
-			if _step_time <= 0.0:
-				_state = State.CHASE
 
 
-## Điểm camera nhắm khi người chơi khóa mục tiêu (ngang ngực boss).
+func _update_hits(a: BossAttack, delta: float) -> void:
+	if _hits_enabled:
+		var rel := _attack_time - _hit_base
+		if _next_hit < a.hit_times.size() and rel >= a.hit_times[_next_hit]:
+			hitbox.damage = a.damage_for_hit(_next_hit) * (enraged_damage_scale if _phase > 1 else 1.0)
+			hitbox.activate()
+			_hit_left = a.active
+			_next_hit += 1
+	if _hit_left > 0.0:
+		_hit_left -= delta * _time_scale
+		if _hit_left <= 0.0:
+			hitbox.deactivate()
+
+
+## Cảnh báo dưới sàn, người đỏ dần lúc gồng, và cửa sổ trừng phạt lúc hồi chiêu.
+func _update_attack_visuals(a: BossAttack, first_hit: float, last_hit: float) -> void:
+	var progress := clampf(_attack_time / maxf(first_hit, 0.01), 0.0, 1.0)
+	var before_hit := _next_hit == 0
+	if before_hit and a.telegraph != BossAttack.Telegraph.NONE:
+		_draw_telegraph(a, progress)
+	else:
+		_telegraph.clear()
+	if before_hit:
+		_set_glow(progress)
+		_set_vulnerable(false)
+	elif _attack_time <= last_hit:
+		_set_glow(1.0)
+		_set_vulnerable(false)
+	else:
+		_set_glow(0.0)
+		_set_vulnerable(true)
+
+
+func _draw_telegraph(a: BossAttack, progress: float) -> void:
+	if a.telegraph == BossAttack.Telegraph.CIRCLE:
+		var center := _jump_point if a.is_jump() else body.to_global(a.telegraph_offset)
+		_telegraph.show_circle(Vector3(center.x, global_position.y, center.z), a.telegraph_radius, progress)
+	else:
+		var origin := body.to_global(a.telegraph_offset)
+		_telegraph.show_line(Vector3(origin.x, global_position.y, origin.z), body.global_rotation.y,
+			a.telegraph_length, a.telegraph_width, progress)
+
+
+func _configure_hitbox(a: BossAttack) -> void:
+	hitbox.position = a.hit_offset
+	hitbox.knockback = a.knockback
+	if a.hit_box_size != Vector3.ZERO:
+		_box_shape.size = a.hit_box_size
+		hitbox_shape.shape = _box_shape
+	else:
+		_sphere_shape.radius = a.hit_radius
+		hitbox_shape.shape = _sphere_shape
+
+
+func _finish_attack() -> void:
+	hitbox.deactivate()
+	_telegraph.clear()
+	_set_glow(0.0)
+	_set_vulnerable(false)
+	_state = State.CHASE
+	_think_left = _rng.randf_range(think_time_min, think_time_max) / _time_scale
+	_play(&"idle")
+
+
+# ------------------------------------------------------------ chiêu nhảy
+func _expected_first_hit(a: BossAttack) -> float:
+	if a.is_jump():
+		return a.launch_time + 2.0 * a.launch_velocity / _gravity
+	return a.hit_times[0]
+
+
+func _jump_target(a: BossAttack, flat: Vector3) -> Vector3:
+	if not a.is_jump():
+		return global_position
+	var distance := clampf(flat.length() - stop_distance, 0.0, a.max_jump_distance)
+	var direction := flat.normalized() if flat.length_squared() > 0.0001 else Vector3.ZERO
+	return global_position + direction * distance
+
+
+func _launch(a: BossAttack, flat: Vector3) -> void:
+	_launched = true
+	var air_time := 2.0 * a.launch_velocity / _gravity
+	var offset := _jump_point - global_position
+	offset.y = 0.0
+	_jump_velocity_xz = offset / air_time
+	velocity.y = a.launch_velocity
+
+
+func _land() -> void:
+	_velocity_stop()
+	_hit_base = _attack_time
+	_hits_enabled = true
+
+
+func _velocity_stop() -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_jump_velocity_xz = Vector3.ZERO
+
+
+# ------------------------------------------------------------ tiện ích
 func get_lock_point() -> Vector3:
 	return global_position + Vector3.UP * 1.9
 
@@ -177,7 +380,7 @@ func _find_target() -> Node3D:
 
 
 func _speed() -> float:
-	return chase_speed * (enraged_speed_multiplier if _enraged else 1.0)
+	return chase_speed * (enraged_speed_multiplier if _phase > 1 else 1.0)
 
 
 func _apply_move(move: Vector3, delta: float) -> void:
@@ -192,20 +395,9 @@ func _face(flat: Vector3, delta: float) -> void:
 	body.rotation.y = lerp_angle(body.rotation.y, angle, 1.0 - exp(-turn_speed * delta))
 
 
-func _is_facing(flat: Vector3) -> bool:
+func _is_facing(flat: Vector3, tolerance: float) -> bool:
 	var angle := atan2(-flat.x, -flat.z)
-	return absf(angle_difference(body.rotation.y, angle)) < 0.5
-
-
-## Nghiêng người ra sau lúc gồng, chồm tới lúc vung: để người chơi đọc được đòn.
-func _update_lean(delta: float) -> void:
-	var target_lean := 0.0
-	if _state == State.ATTACK:
-		if _step == Step.WINDUP:
-			target_lean = -0.35
-		elif _step == Step.STRIKE:
-			target_lean = 0.5
-	body.rotation.x = lerpf(body.rotation.x, target_lean, 1.0 - exp(-14.0 * delta))
+	return absf(angle_difference(body.rotation.y, angle)) < tolerance
 
 
 func _play(clip: StringName, speed: float = 1.0) -> void:
@@ -214,6 +406,26 @@ func _play(clip: StringName, speed: float = 1.0) -> void:
 	_anim.speed_scale = speed
 	if _anim.current_animation != clip:
 		_anim.play(clip, 0.25)
+
+
+## Phát một clip đòn từ đầu (không hòa với clip đang chạy để mốc thời gian khớp).
+func _play_clip(clip: StringName, speed: float) -> void:
+	if _anim == null or not _anim.has_animation(clip):
+		return
+	_anim.speed_scale = speed
+	_anim.play(clip, 0.12)
+	_anim.seek(0.0, true)
+
+
+func _set_glow(amount: float) -> void:
+	_overlay.albedo_color.a = 0.4 * clampf(amount, 0.0, 1.0)
+	var overlay: Material = _overlay if amount > 0.02 else null
+	for mesh in _meshes:
+		mesh.material_overlay = overlay
+
+
+func _set_vulnerable(value: bool) -> void:
+	health.damage_multiplier = punish_multiplier if value else 1.0
 
 
 func _attach_pads() -> void:
@@ -235,23 +447,20 @@ func _attach_pads() -> void:
 		_pads.append(pad)
 
 
-func _on_health_changed(current: float, maximum: float) -> void:
-	if _enraged or health.is_dead or maximum <= 0.0:
-		return
-	if current / maximum < enrage_fraction:
-		_enrage()
-
-
-func _enrage() -> void:
-	_enraged = true
-	hitbox.damage = enraged_damage
+func _drop_pads() -> void:
 	for pad in _pads:
 		if is_instance_valid(pad):
 			var outward := pad.global_position - global_position
 			outward.y = 0.0
 			pad.drop(outward.normalized() * 2.5 + Vector3.UP * 3.0)
 	_pads.clear()
-	phase_changed.emit(2)
+
+
+func _on_health_changed(current: float, maximum: float) -> void:
+	if _phase > 1 or _pending_enrage or health.is_dead or maximum <= 0.0:
+		return
+	if current / maximum < enrage_fraction:
+		_pending_enrage = true  # gầm ngay khi xong chiêu đang đánh
 
 
 func _on_damaged(_amount: float, _source: Node) -> void:
@@ -265,6 +474,8 @@ func _on_died() -> void:
 	_state = State.DEAD
 	remove_from_group(&"lock_target")
 	hitbox.deactivate()
+	_telegraph.clear()
+	_set_glow(0.0)
 	if hurtbox:
 		hurtbox.set_deferred("monitorable", false)
 	_play(&"fall")

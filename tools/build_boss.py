@@ -5,7 +5,7 @@ Chạy:
 Boss dùng lại 54 xương và các clip có sẵn nên đi/đứng/ngã bằng đúng bộ clip của người chơi.
 Khác mannequin: màu tối + đỏ sẫm, hai sừng, ngực dày, nắm đấm to, mắt phát sáng.
 Kích thước to hơn (x1.6) đặt bằng scale của node Model trong boss.tscn, không đổi trong glb.
-Giáp vai KHÔNG nằm trong glb: là scene riêng (scenes/enemy/boss_pad.tscn) gắn lên xương
+Thêm các clip đòn đánh riêng cho boss (xem boss_actions). Giáp vai KHÔNG nằm trong glb: là scene riêng (scenes/enemy/boss_pad.tscn) gắn lên xương
 UpperArm bằng BoneAttachment3D để tách ra rơi được ở giai đoạn 2.
 """
 import os
@@ -22,6 +22,7 @@ EYE_MATERIAL = 2
 
 _original_geometry = bp.build_geometry
 _original_character = bp.build_character
+_original_animations = bp.build_animations
 
 
 def build_boss_geometry():
@@ -49,7 +50,7 @@ def build_boss_geometry():
     # Mắt phát sáng: hai mặt cầu nhỏ phía trước đầu, vật liệu riêng (index 2).
     before = set(bm.faces)
     for k in (1, -1):
-        mb.sphere("Head", (k * 0.042, 0.108, 1.72), 0.02, segments=8, rings=6, joint=False)
+        mb.sphere("Head", (k * 0.045, 0.106, 1.73), 0.03, segments=8, rings=6, joint=False)
     for f in bm.faces:
         if f not in before:
             f.material_index = EYE_MATERIAL
@@ -71,10 +72,90 @@ def build_boss_character(collection):
     return obj, arm_obj, tri_count
 
 
+FIST = {"fist_L": 1.0, "fist_R": 1.0}
+
+
+def boss_actions(arm_obj):
+    """Clip đòn đánh. Thời gian khớp BossAttack trong data/boss/*.tres (frame = 1 + 30 * giây).
+    Quy ước: UpperArm x dương = vung ra trước (1.57 ngang, ~2.9 giơ cao qua đầu); xương _L là
+    tay phải giải phẫu; Chest y = xoay thân quanh trục dọc; Root x âm = đổ người về phía trước."""
+    stand = bp.idle_pose(0.0)
+    crouch = bp.crouch_idle(0.0)
+    arms = bp.arms_up
+
+    def P(base, over):
+        return {**base, **FIST, **over}
+
+    # --- Đập hai tay: giơ cao, ngả người ra sau, rồi đập mạnh xuống.
+    raise_half = P(stand, {**arms(1.5, 0.35, 0.5), "Chest": (0.12, 0, 0)})
+    raised = P(stand, {**arms(2.9, 0.3, 0.35), "Chest": (0.35, 0, 0), "Spine": (0.15, 0, 0),
+                       "Head": (0.2, 0, 0)})
+    slam = P(crouch, {**arms(0.7, 0.15, 0.1), "Chest": (-0.5, 0, 0), "Spine": (-0.45, 0, 0),
+                      "Head": (0.3, 0, 0)})
+    slam_a = bp.key_poses(arm_obj, "slam", [
+        (1, stand), (9, raise_half), (27, raised), (31, slam), (44, slam), (62, stand)])
+
+    # --- Quét ngang: dang hai tay, vặn thân ra sau rồi quét ngang qua trước mặt.
+    wide = {**arms(0.0, 1.45, 0.1)}
+    sweep_wind = P(stand, {**wide, "Chest": (0.0, 1.0, 0.0), "Spine": (0.0, 0.25, 0.0),
+                           "Hips": (0.0, 0.15, 0.0), "loc:Hips": (0, -0.08, 0)})
+    sweep_pull = P(stand, {**wide, "Chest": (0.0, 1.15, 0.0), "Spine": (0.0, 0.3, 0.0),
+                           "Hips": (0.0, 0.2, 0.0), "loc:Hips": (0, -0.1, 0)})
+    sweep_end = P(stand, {**wide, "Chest": (0.0, -1.0, 0.0), "Spine": (0.0, -0.25, 0.0),
+                          "Hips": (0.0, -0.15, 0.0), "loc:Hips": (0, -0.08, 0)})
+    sweep_a = bp.key_poses(arm_obj, "sweep", [
+        (1, stand), (12, sweep_wind), (22, sweep_pull), (27, sweep_end), (50, sweep_end), (68, stand)])
+
+    # --- Lao tới: cúi thấp kéo tay ra sau, rồi lao thẳng người về phía trước.
+    crouch_low = P(crouch, {**arms(-0.8, 0.25, 0.4), "Chest": (-0.5, 0, 0)})
+    dash = P(stand, {
+        "Root": (-0.55, 0, 0), **arms(1.45, 0.15, 0.05),
+        **bp.sym(left={"UpperLeg": (0.8, 0, 0), "LowerLeg": (-0.3, 0, 0)},
+                 right={"UpperLeg": (-0.45, 0, 0), "LowerLeg": (-0.4, 0, 0)}),
+        "Head": (0.5, 0, 0),
+    })
+    lunge_a = bp.key_poses(arm_obj, "lunge", [
+        (1, stand), (10, crouch_low), (24, crouch_low), (27, dash), (42, dash), (52, crouch), (72, stand)])
+
+    # --- Combo ba đòn: hai cú đấm nhanh rồi một đòn đập nặng đến chậm.
+    guard = P(stand, {**arms(0.95, 0.35, 1.9), "Chest": (-0.12, 0, 0), "loc:Hips": (0, -0.05, 0)})
+    cock_r = P(guard, {"UpperArm_L": (0.2, 0, -0.35), "LowerArm_L": (1.9, 0, 0), "Chest": (-0.1, 0.4, 0)})
+    punch_r = P(guard, {"UpperArm_L": (1.5, 0, -0.12), "LowerArm_L": (0.05, 0, 0), "Chest": (-0.2, -0.45, 0)})
+    cock_l = P(guard, {"UpperArm_R": (0.2, 0, 0.35), "LowerArm_R": (1.9, 0, 0), "Chest": (-0.1, -0.4, 0)})
+    punch_l = P(guard, {"UpperArm_R": (1.5, 0, 0.12), "LowerArm_R": (0.05, 0, 0), "Chest": (-0.2, 0.45, 0)})
+    combo_a = bp.key_poses(arm_obj, "combo", [
+        (1, stand), (6, guard), (11, cock_r), (14, punch_r), (19, guard), (24, cock_l), (27, punch_l),
+        (33, guard), (40, raised), (53, raised), (55, slam), (74, slam), (92, stand)])
+
+    # --- Nhảy đập: ngồi thấp, bật lên giơ cao hai tay, đáp xuống đập đất (đáp ~ frame 43).
+    squat = P(crouch, {**arms(-0.9, 0.3, 0.3), "Chest": (-0.35, 0, 0)})
+    air = P(stand, {**arms(2.9, 0.3, 0.3), "Chest": (0.3, 0, 0),
+                    **bp.sym(both={"UpperLeg": (0.6, 0, 0), "LowerLeg": (-1.0, 0, 0)})})
+    land = P(crouch, {**arms(0.5, 0.15, 0.1), "Chest": (-0.6, 0, 0), "Spine": (-0.4, 0, 0)})
+    jump_a = bp.key_poses(arm_obj, "jump_slam", [
+        (1, stand), (10, squat), (16, air), (40, air), (43, land), (62, land), (84, stand)])
+
+    # --- Gầm: dang tay, ngửa đầu, rung nhẹ (chuyển giai đoạn).
+    roar = P(stand, {**arms(0.5, 1.15, 0.5), "Chest": (0.5, 0, 0), "Spine": (0.2, 0, 0), "Head": (0.6, 0, 0)})
+    roar_shake = P(roar, {"Chest": (0.58, 0, 0), "Head": (0.7, 0, 0), **arms(0.65, 1.2, 0.4)})
+    roar_a = bp.key_poses(arm_obj, "roar", [
+        (1, stand), (14, roar), (20, roar_shake), (26, roar), (32, roar_shake), (38, roar),
+        (44, roar_shake), (50, roar), (62, stand)])
+    return [slam_a, sweep_a, lunge_a, combo_a, jump_a, roar_a]
+
+
+def build_boss_animations(arm_obj):
+    actions = _original_animations(arm_obj)
+    actions += boss_actions(arm_obj)
+    arm_obj.animation_data.action = actions[0]
+    return actions
+
+
 bp.COLOR_BODY = COLOR_BODY
 bp.COLOR_JOINT = COLOR_JOINT
 bp.build_geometry = build_boss_geometry
 bp.build_character = build_boss_character
+bp.build_animations = build_boss_animations
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]

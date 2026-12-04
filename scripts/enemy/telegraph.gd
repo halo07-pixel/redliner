@@ -1,0 +1,77 @@
+class_name Telegraph
+extends Node3D
+## Vùng cảnh báo vẽ dưới sàn: viền ngoài mờ là vùng sẽ bị đánh, phần đỏ bên trong lớn dần và chạm
+## viền đúng lúc đòn trúng. Có hai dạng: vòng tròn và dải chữ nhật (lao tới, quét ngang).
+
+const FLOOR_LIFT := 0.04
+
+var _circle_outer: MeshInstance3D
+var _circle_fill: MeshInstance3D
+var _line_outer: MeshInstance3D
+var _line_fill: MeshInstance3D
+
+
+func _ready() -> void:
+	top_level = true
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 0.02
+	cylinder.radial_segments = 48
+	var box := BoxMesh.new()
+	box.size = Vector3(1.0, 0.02, 1.0)
+	_circle_outer = _make_mesh(cylinder, Color(1.0, 0.15, 0.1, 0.22))
+	_circle_fill = _make_mesh(cylinder, Color(1.0, 0.1, 0.05, 0.5))
+	_line_outer = _make_mesh(box, Color(1.0, 0.15, 0.1, 0.22))
+	_line_fill = _make_mesh(box, Color(1.0, 0.1, 0.05, 0.5))
+	clear()
+
+
+func show_circle(center: Vector3, radius: float, progress: float) -> void:
+	_hide_all()
+	global_position = Vector3(center.x, center.y + FLOOR_LIFT, center.z)
+	global_rotation = Vector3.ZERO
+	_circle_outer.visible = true
+	_circle_fill.visible = true
+	_circle_outer.scale = Vector3(radius, 1.0, radius)
+	var inner := maxf(radius * clampf(progress, 0.0, 1.0), 0.001)
+	_circle_fill.scale = Vector3(inner, 1.0, inner)
+	_circle_fill.position.y = 0.01
+
+
+## origin: điểm bắt đầu; yaw: hướng (mặt trước = -Z); dải đi từ origin ra phía trước.
+func show_line(origin: Vector3, yaw: float, length: float, width: float, progress: float) -> void:
+	_hide_all()
+	global_position = Vector3(origin.x, origin.y + FLOOR_LIFT, origin.z)
+	global_rotation = Vector3(0.0, yaw, 0.0)
+	_line_outer.visible = true
+	_line_fill.visible = true
+	_line_outer.scale = Vector3(width, 1.0, length)
+	_line_outer.position = Vector3(0.0, 0.0, -length * 0.5)
+	var filled := maxf(length * clampf(progress, 0.0, 1.0), 0.001)
+	_line_fill.scale = Vector3(width * 0.96, 1.0, filled)
+	_line_fill.position = Vector3(0.0, 0.01, -filled * 0.5)
+
+
+func clear() -> void:
+	_hide_all()
+
+
+func _hide_all() -> void:
+	for mesh in [_circle_outer, _circle_fill, _line_outer, _line_fill]:
+		if mesh:
+			mesh.visible = false
+
+
+func _make_mesh(mesh: Mesh, color: Color) -> MeshInstance3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = color
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	return instance
