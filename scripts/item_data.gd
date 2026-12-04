@@ -5,6 +5,8 @@ extends Resource
 @export var id: StringName = &""
 @export var display_name: String = ""
 @export_multiline var description: String = ""
+## Sát thương mỗi đòn khi cầm món này đánh (chuột trái). 0 = không đánh được.
+@export var damage: float = 0.0
 ## Chỗ để gắn icon sau này; chưa có thì ô đồ hiện chữ.
 @export var icon: Texture2D
 @export var scene: PackedScene

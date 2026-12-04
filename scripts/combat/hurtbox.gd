@@ -1,0 +1,19 @@
+class_name Hurtbox
+extends Area3D
+## Vùng nhận đòn, trỏ tới một Health. Đặt collision_layer riêng cho từng phe (người chơi = 2, boss = 4);
+## Hitbox chỉ quét layer của phe đối diện nên không tự đánh phe mình.
+
+## impulse: vận tốc đẩy lùi (mặt phẳng ngang) do Hitbox tính; bên nhận tự quyết có dùng hay không.
+signal hit_received(damage: float, impulse: Vector3, source: Node)
+
+@export var health: Health
+
+
+func _ready() -> void:
+	monitoring = false  # chỉ để Hitbox thấy mình, tự nó không quét ai
+
+
+func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
+	if health:
+		health.take_damage(damage, source)
+	hit_received.emit(damage, impulse, source)

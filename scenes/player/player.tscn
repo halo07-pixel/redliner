@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -14,12 +14,35 @@
 [ext_resource type="Resource" path="res://data/items/flashlight.tres" id="16_flash"]
 [ext_resource type="Resource" path="res://data/items/backpack.tres" id="17_pack"]
 [ext_resource type="Resource" path="res://data/items/hat.tres" id="18_hat"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="19_health"]
+[ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="20_hurtbox"]
+[ext_resource type="Script" path="res://scripts/combat/hitbox.gd" id="21_hitbox"]
+[ext_resource type="Script" path="res://scripts/combat/player_combat.gd" id="22_combat"]
+[ext_resource type="Script" path="res://scripts/combat/respawner.gd" id="23_respawn"]
+[ext_resource type="Script" path="res://scripts/ui/health_bar.gd" id="24_hbar"]
+[ext_resource type="Script" path="res://scripts/ui/damage_flash.gd" id="25_flash"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
 height = 1.8
 
-[node name="Player" type="CharacterBody3D"]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
+radius = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_swing"]
+transparency = 1
+albedo_color = Color(1, 0.9, 0.4, 0.25)
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="BoxMesh_swing"]
+material = SubResource("StandardMaterial3D_swing")
+size = Vector3(1.2, 0.1, 1.2)
+
+[node name="Player" type="CharacterBody3D" groups=["player"]]
 script = ExtResource("1_player")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
@@ -81,6 +104,79 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("14_menu")
 
+[node name="Health" type="Node" parent="."]
+script = ExtResource("19_health")
+max_health = 100.0
+
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("20_hurtbox")
+health = NodePath("../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_hurt")
+
+[node name="Hitbox" type="Area3D" parent="Body" node_paths=PackedStringArray("source")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -1.1)
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+script = ExtResource("21_hitbox")
+damage = 10.0
+knockback = 5.0
+source = NodePath("../..")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/Hitbox"]
+shape = SubResource("SphereShape3D_hit")
+
+[node name="Swing" type="MeshInstance3D" parent="Body/Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+visible = false
+mesh = SubResource("BoxMesh_swing")
+
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "inventory", "health", "body", "camera_rig", "swing")]
+script = ExtResource("22_combat")
+hitbox = NodePath("../Body/Hitbox")
+inventory = NodePath("../Inventory")
+health = NodePath("../Health")
+body = NodePath("../Body")
+camera_rig = NodePath("../CameraRig")
+swing = NodePath("../Body/Hitbox/Swing")
+
+[node name="Respawner" type="Node" parent="." node_paths=PackedStringArray("character", "health")]
+script = ExtResource("23_respawn")
+character = NodePath("..")
+health = NodePath("../Health")
+
+[node name="HealthBar" type="Control" parent="UI" node_paths=PackedStringArray("health")]
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -70.0
+offset_right = 284.0
+offset_bottom = -24.0
+grow_vertical = 0
+script = ExtResource("24_hbar")
+health = NodePath("../../Health")
+title = "Máu"
+
+[node name="DamageFlash" type="ColorRect" parent="UI" node_paths=PackedStringArray("health")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.8, 0.05, 0.05, 0)
+script = ExtResource("25_flash")
+health = NodePath("../../Health")
+
+[connection signal="hit_received" from="Hurtbox" to="." method="apply_hit"]
 [connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
+[connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]

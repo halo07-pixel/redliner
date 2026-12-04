@@ -239,6 +239,14 @@ func _apply_crouch_shape() -> void:
 	_camera_rig.set_follow_height(camera_height * _build_scale.y)
 
 
+## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (chỉ khi đang đứng bình thường).
+func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
+	if _state != State.NORMAL:
+		return
+	velocity.x += impulse.x
+	velocity.z += impulse.z
+
+
 func _on_camera_yaw_changed(yaw: float) -> void:
 	_camera_yaw = yaw
 

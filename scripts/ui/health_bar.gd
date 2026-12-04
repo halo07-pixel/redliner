@@ -1,0 +1,41 @@
+class_name HealthBar
+extends Control
+## Thanh máu: tên + số máu + thanh. Chỉ lắng nghe signal `changed` của Health.
+
+@export var health: Health
+@export var title: String = ""
+@export var fill_color: Color = Color(0.78, 0.16, 0.16)
+
+var _label: Label
+var _bar: ProgressBar
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	_label = Label.new()
+	box.add_child(_label)
+	_bar = ProgressBar.new()
+	_bar.show_percentage = false
+	_bar.custom_minimum_size = Vector2(0, 16)
+	_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0, 0, 0, 0.55)
+	_bar.add_theme_stylebox_override("fill", fill)
+	_bar.add_theme_stylebox_override("background", background)
+	box.add_child(_bar)
+	if health:
+		health.changed.connect(_on_changed)
+		_on_changed(health.current, health.max_health)
+
+
+func _on_changed(current: float, maximum: float) -> void:
+	_bar.max_value = maximum
+	_bar.value = current
+	_label.text = "%s  %d / %d" % [title, ceili(current), ceili(maximum)]

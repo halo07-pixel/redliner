@@ -2,6 +2,8 @@
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemy/boss.tscn" id="3_boss"]
+[ext_resource type="Script" path="res://scripts/ui/boss_bar.gd" id="4_bossbar"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
 shader = ExtResource("1_shader")
@@ -45,6 +47,7 @@ shadow_blur = 1.5
 directional_shadow_max_distance = 40.0
 
 [node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 17
 
 [node name="Mesh" type="MeshInstance3D" parent="Ground"]
 mesh = SubResource("PlaneMesh_ground")
@@ -55,3 +58,21 @@ shape = SubResource("WorldBoundaryShape3D_ground")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Boss" parent="." instance=ExtResource("3_boss")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -12)
+
+[node name="BossHud" type="CanvasLayer" parent="."]
+
+[node name="BossBar" type="Control" parent="BossHud" node_paths=PackedStringArray("boss")]
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 24.0
+offset_right = 300.0
+offset_bottom = 70.0
+grow_horizontal = 2
+script = ExtResource("4_bossbar")
+boss = NodePath("../../Boss")
