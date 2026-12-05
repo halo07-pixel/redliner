@@ -1,7 +1,7 @@
 class_name PlayerCombat
 extends Node
 ## Người chơi đánh (chuột trái): cần đang cầm món có `damage` > 0 ở ô cầm nhanh.
-## Chỉ bật Hitbox trong `active_time` rồi chờ hết `cooldown`; chưa có animation vung gậy nên có một
+## Chỉ bật Hitbox trong `active_time` rồi chờ hết `cooldown`; animation vung gậy do Animator phát khi nhận signal `attacked`, kèm một
 ## vệt cung sáng (swing, shader swing_arc) báo vùng đánh.
 
 signal attacked

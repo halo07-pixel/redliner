@@ -763,6 +763,40 @@ def spell_actions(arm_obj):
     return [cast, hold_a, release]
 
 
+def attack_actions(arm_obj):
+    """Hai đòn vung gậy luân phiên (tay phải giải phẫu = xương _L cầm gậy), chỉ thân trên.
+    Khớp PlayerCombat: Hitbox bật ~0.25 s, hồi chiêu 0.5 s (30 khung/giây): dồn lực -> chém (khung 8)
+    -> theo đà -> thu về. Đòn B chém ngược chiều đòn A."""
+    stand = idle_pose(0.0)
+
+    def P(over):
+        return {**stand, "grip_L": 1.0, **over}
+
+    def slash(side):
+        # side=+1: chém từ phải-trên xuống trái-dưới; -1: ngược lại (xoay thân ngược chiều)
+        wind = P({
+            "UpperArm_L": (1.9, 0, -0.35 - 0.35 * side), "LowerArm_L": (1.2, 0, 0),
+            "UpperArm_R": (0.5, 0, 0.45), "LowerArm_R": (0.6, 0, 0),
+            "Chest": (0.05, 0.38 * side, 0.0), "Spine": (0.02, 0.18 * side, 0.0),
+            "Head": (0.0, -0.10 * side, 0.0), "loc:Hips": (0, -0.05, 0),
+        })
+        hit = P({
+            "UpperArm_L": (1.35, 0, -0.2 + 0.25 * side), "LowerArm_L": (0.12, 0, 0),
+            "UpperArm_R": (0.35, 0, 0.7), "LowerArm_R": (0.4, 0, 0),
+            "Chest": (-0.10, -0.50 * side, 0.0), "Spine": (-0.04, -0.24 * side, 0.0),
+            "Head": (0.04, 0.12 * side, 0.0), "loc:Hips": (0, -0.08, 0.03),
+        })
+        follow = P({
+            "UpperArm_L": (1.0, 0, -0.1 + 0.35 * side), "LowerArm_L": (0.30, 0, 0),
+            "UpperArm_R": (0.3, 0, 0.6), "LowerArm_R": (0.4, 0, 0),
+            "Chest": (-0.06, -0.60 * side, 0.0), "Spine": (-0.02, -0.28 * side, 0.0),
+            "Head": (0.02, 0.15 * side, 0.0), "loc:Hips": (0, -0.06, 0.02),
+        })
+        return [(1, P({})), (5, wind), (8, hit), (12, follow), (19, P({}))]
+
+    return [key_poses(arm_obj, "attack_a", slash(1)), key_poses(arm_obj, "attack_b", slash(-1))]
+
+
 def build_animations(arm_obj):
     actions = [
         key_cycle(arm_obj, "idle", 90, idle_pose),
@@ -783,6 +817,7 @@ def build_animations(arm_obj):
     actions += jump_actions(arm_obj)
     actions += fall_actions(arm_obj)
     actions += spell_actions(arm_obj)
+    actions += attack_actions(arm_obj)
     arm_obj.animation_data.action = actions[0]
     return actions
 
