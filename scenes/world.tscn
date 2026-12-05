@@ -1,10 +1,11 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/enemy/boss.tscn" id="3_boss"]
 [ext_resource type="Script" path="res://scripts/ui/boss_bar.gd" id="4_bossbar"]
 [ext_resource type="Script" path="res://scripts/fx/lighting_rig.gd" id="5_lighting"]
+[ext_resource type="Script" path="res://scripts/fx/cinematic_camera.gd" id="6_cinecam"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -85,6 +86,14 @@ directional_shadow_max_distance = 60.0
 [node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "boss", "lock_on")]
 script = ExtResource("5_lighting")
 world_environment = NodePath("../WorldEnvironment")
+boss = NodePath("../Boss")
+lock_on = NodePath("../Player/LockOn")
+
+[node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on")]
+script = ExtResource("6_cinecam")
+camera_rig = NodePath("../Player/CameraRig")
+player = NodePath("../Player")
+player_health = NodePath("../Player/Health")
 boss = NodePath("../Boss")
 lock_on = NodePath("../Player/LockOn")
 

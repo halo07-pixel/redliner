@@ -31,6 +31,14 @@ var _base_fov: float = 75.0
 var _fov_tween: Tween
 ## FOV cộng thêm (độ) cho hiệu ứng tốc độ; đổi qua `boost_fov`, cộng chung với giật FOV của shake.
 var fov_boost: float = 0.0
+## Zoom điện ảnh (độ, âm = zoom vào), tách khỏi fov_boost để hai hiệu ứng không ghi đè nhau.
+var fov_zoom: float = 0.0
+## Nghiêng camera quanh trục nhìn (độ) và đẩy sang vai (mét); đổi qua `tilt_to` / `shoulder_to`.
+var tilt_deg: float = 0.0
+var shoulder: float = 0.0
+var _zoom_tween: Tween
+var _tilt_tween: Tween
+var _shoulder_tween: Tween
 
 
 func _ready() -> void:
@@ -60,18 +68,44 @@ func boost_fov(amount: float, time: float) -> void:
 	_fov_tween.tween_property(self, "fov_boost", amount, time)
 
 
+## Zoom điện ảnh thêm `amount` độ (âm = zoom vào) trong `time` giây; 0 = trả về bình thường.
+func zoom_fov(amount: float, time: float) -> void:
+	if _zoom_tween:
+		_zoom_tween.kill()
+	_zoom_tween = create_tween()
+	_zoom_tween.tween_property(self, "fov_zoom", amount, time)
+
+
+## Nghiêng camera `degrees` độ trong `time` giây; 0 = thẳng lại.
+func tilt_to(degrees: float, time: float) -> void:
+	if _tilt_tween:
+		_tilt_tween.kill()
+	_tilt_tween = create_tween()
+	_tilt_tween.tween_property(self, "tilt_deg", degrees, time).set_trans(Tween.TRANS_SINE)
+
+
+## Đẩy camera sang vai `meters` mét (dương = sang phải) trong `time` giây; 0 = giữa.
+func shoulder_to(meters: float, time: float) -> void:
+	if _shoulder_tween:
+		_shoulder_tween.kill()
+	_shoulder_tween = create_tween()
+	_shoulder_tween.tween_property(self, "shoulder", meters, time).set_trans(Tween.TRANS_SINE)
+
+
 func _update_shake(delta: float) -> void:
 	if _shake_time <= 0.0:
-		_camera.h_offset = 0.0
+		_camera.h_offset = shoulder
 		_camera.v_offset = 0.0
-		_camera.fov = _base_fov + fov_boost
+		_camera.fov = _base_fov + fov_boost + fov_zoom
+		_camera.rotation.z = deg_to_rad(tilt_deg)
 		return
 	_shake_time = maxf(_shake_time - delta, 0.0)
 	var k := _shake_time / _shake_duration
 	var amount := _shake_strength * k * k
-	_camera.h_offset = randf_range(-1.0, 1.0) * amount
+	_camera.h_offset = shoulder + randf_range(-1.0, 1.0) * amount
+	_camera.rotation.z = deg_to_rad(tilt_deg)
 	_camera.v_offset = randf_range(-1.0, 1.0) * amount
-	_camera.fov = _base_fov + fov_boost + _shake_strength * 80.0 * k
+	_camera.fov = _base_fov + fov_boost + fov_zoom + _shake_strength * 80.0 * k
 	if _shake_time <= 0.0:
 		_shake_strength = 0.0
 
