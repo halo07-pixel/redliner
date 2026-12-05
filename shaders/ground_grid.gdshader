@@ -8,6 +8,9 @@ uniform vec3 line_color : source_color = vec3(0.60, 0.67, 0.70);
 uniform float cell_size = 2.0;
 uniform float checker_strength : hint_range(0.0, 0.2) = 0.03;
 uniform float line_strength : hint_range(0.0, 1.0) = 0.6;
+uniform sampler2D normal_map : hint_normal, repeat_enable;
+uniform float normal_scale : hint_range(0.0, 2.0) = 0.5;
+uniform float normal_tiling = 0.15;
 
 varying vec3 world_pos;
 
@@ -27,6 +30,8 @@ void fragment() {
 
 	vec3 color = base_color * (1.0 - checker);
 	ALBEDO = mix(color, line_color, line);
+	NORMAL_MAP = texture(normal_map, world_pos.xz * normal_tiling).rgb;
+	NORMAL_MAP_DEPTH = normal_scale * fade;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
