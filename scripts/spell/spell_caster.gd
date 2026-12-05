@@ -16,6 +16,8 @@ signal interrupted
 ## active = đang thi triển/nạp (nhân vật đi chậm, quay mặt theo camera); speed = tốc độ đi tối đa.
 signal casting_changed(active: bool, speed: float)
 signal shake_requested(strength: float, duration: float)
+## Bấm Z nhưng không dùng được: lý do bằng tiếng Việt (giao diện hiện lên màn hình).
+signal denied(reason: String)
 
 @export var inventory: Inventory
 @export var stamina: Stamina
@@ -104,8 +106,11 @@ func on_recovered() -> void:
 # ------------------------------------------------------------ input
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(action):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			begin(_held_skill())
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm Z lại.")
+			return
+		var started := begin(_held_skill())
+		print("[Phép] Z: %s (pha %d)" % ["bắt đầu" if started else "không bắt đầu được", phase])
 	elif event.is_action_released(action):
 		set_held(false)
 
@@ -116,14 +121,22 @@ func _held_skill() -> SpellSkill:
 
 
 ## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết thể lực, không cầm gậy, ...).
+## Các lý do người chơi có thể sửa được thì báo qua `denied`; còn lại (đang hồi chiêu, đang bị chặn) im lặng.
 func begin(skill: SpellSkill) -> bool:
-	if skill == null or phase != Phase.IDLE:
+	if phase != Phase.IDLE:
 		return false
-	if blocked or _down or _crouching or _cooldown_left > 0.0 or _lock_left > 0.0:
+	if skill == null:
+		_deny("Cần cầm gậy trên tay (phím 1) để dùng phép.")
+		return false
+	if blocked or _down or _cooldown_left > 0.0 or _lock_left > 0.0:
+		return false
+	if _crouching:
+		_deny("Đứng dậy mới dùng được phép.")
 		return false
 	if health and health.is_dead:
 		return false
 	if stamina and not stamina.try_use(skill.stamina_cost):
+		_deny("Hết thể lực.")
 		return false
 	active_skill = skill
 	_held = true
@@ -132,6 +145,11 @@ func begin(skill: SpellSkill) -> bool:
 	_fired = false
 	_enter(Phase.CAST)
 	return true
+
+
+func _deny(reason: String) -> void:
+	push_warning("Phép: " + reason)
+	denied.emit(reason)
 
 
 ## Giữ / nhả phím.

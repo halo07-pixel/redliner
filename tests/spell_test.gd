@@ -6,6 +6,7 @@ extends SceneTree
 var _failures: int = 0
 var _released_level: int = 0
 var _interrupted: int = 0
+var _denied: int = 0
 var _phases: Array[int] = []
 
 
@@ -58,6 +59,7 @@ func _make_caster() -> SpellCaster:
 	root.add_child(health)
 	root.add_child(caster)
 	caster.released.connect(func(level: int, _yaw: float) -> void: _released_level = level)
+	caster.denied.connect(func(_reason: String) -> void: _denied += 1)
 	caster.interrupted.connect(func() -> void: _interrupted += 1)
 	caster.phase_changed.connect(func(phase: int, _level: int) -> void: _phases.append(phase))
 	return caster
@@ -125,8 +127,11 @@ func _test_caster() -> void:
 	caster.set_blocked(false)
 	caster.set_crouching(true)
 	_check(not caster.begin(skill), "dang ngoi thi khong dung")
+	_check(_denied == 1, "bi chan do tui do thi im lang, ngoi thi moi bao ly do")
 	caster.set_crouching(false)
+	_denied = 0
 	_check(not caster.begin(null), "khong co ky nang")
+	_check(_denied == 1, "khong cam gay: bao ly do qua signal denied")
 	caster.stamina.drain(100.0)
 	_check(not caster.begin(skill), "het the luc")
 	caster.on_knocked_down()
