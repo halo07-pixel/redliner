@@ -22,6 +22,16 @@ const DUST_COLOR := Color(0.7, 0.72, 0.78, 0.5)
 const DUST_COUNT := 10
 const DUST_LIFETIME := 0.5
 
+const IMPACT_ENABLED := true
+const IMPACT_COLOR := Color(0.65, 0.67, 0.74, 0.55)
+const IMPACT_SPARK_COLOR := Color(1.0, 0.75, 0.4, 0.9)
+const IMPACT_DUST_COUNT := 24
+const IMPACT_SPARK_COUNT := 10
+const IMPACT_LIFETIME := 0.7
+const IMPACT_SHAKE := Vector2(0.05, 0.3)  # nhân với strength
+const LAND_SHAKE := Vector2(0.01, 0.15)
+const LAND_MIN_SPEED := 4.0
+
 const SHAKE_ENABLED := true
 const SHAKE_ROLL := Vector2(0.012, 0.18)  # (độ lệch m, thời gian s)
 const SHAKE_HIT := Vector2(0.03, 0.25)
@@ -38,6 +48,8 @@ const FOV_OUT_TIME := 0.35
 
 var _streaks: GPUParticles3D
 var _dust: GPUParticles3D
+var _impact_dust: GPUParticles3D
+var _impact_sparks: GPUParticles3D
 var _ghost_mesh: CapsuleMesh
 var _ghost_material: StandardMaterial3D
 var _sprinting: bool = false
@@ -50,10 +62,13 @@ func _ready() -> void:
 	_build_streaks()
 	_build_dust()
 	_build_ghost()
+	_build_impact()
 	if player.has_signal(&"rolled"):
 		player.connect(&"rolled", _on_rolled)
 	if player.has_signal(&"sprint_changed"):
 		player.connect(&"sprint_changed", _on_sprint_changed)
+	if player.has_signal(&"landed"):
+		player.connect(&"landed", _on_landed)
 	if health:
 		health.damaged.connect(_on_damaged)
 	else:
@@ -131,6 +146,57 @@ func _build_dust() -> void:
 	add_child(_dust)
 
 
+func _build_impact() -> void:
+	if not IMPACT_ENABLED:
+		return
+	var dust_pm := ParticleProcessMaterial.new()
+	dust_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	dust_pm.emission_ring_axis = Vector3.UP
+	dust_pm.emission_ring_radius = 0.8
+	dust_pm.emission_ring_inner_radius = 0.2
+	dust_pm.emission_ring_height = 0.1
+	dust_pm.direction = Vector3.UP
+	dust_pm.spread = 80.0
+	dust_pm.initial_velocity_min = 1.5
+	dust_pm.initial_velocity_max = 4.0
+	dust_pm.gravity = Vector3(0.0, -1.5, 0.0)
+	dust_pm.damping_min = 1.0
+	dust_pm.damping_max = 2.0
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.14
+	dust_mesh.height = 0.28
+	dust_mesh.radial_segments = 6
+	dust_mesh.rings = 3
+	dust_mesh.material = _unshaded_material(IMPACT_COLOR)
+	_impact_dust = _make_burst(dust_pm, dust_mesh, IMPACT_DUST_COUNT, IMPACT_LIFETIME)
+	var spark_pm := ParticleProcessMaterial.new()
+	spark_pm.direction = Vector3.UP
+	spark_pm.spread = 60.0
+	spark_pm.initial_velocity_min = 3.0
+	spark_pm.initial_velocity_max = 7.0
+	spark_pm.gravity = Vector3(0.0, -12.0, 0.0)
+	spark_pm.particle_flag_align_y = true
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.02, 0.18, 0.02)
+	spark_mesh.material = _unshaded_material(IMPACT_SPARK_COLOR)
+	_impact_sparks = _make_burst(spark_pm, spark_mesh, IMPACT_SPARK_COUNT, IMPACT_LIFETIME * 0.7)
+
+
+func _make_burst(pm: ParticleProcessMaterial, mesh: Mesh, amount: int, lifetime: float) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.top_level = true
+	p.local_coords = false
+	p.one_shot = true
+	p.emitting = false
+	p.amount = amount
+	p.lifetime = lifetime
+	p.explosiveness = 1.0
+	p.process_material = pm
+	p.draw_pass_1 = mesh
+	add_child(p)
+	return p
+
+
 func _build_ghost() -> void:
 	if not AFTERIMAGE_ENABLED:
 		return
@@ -157,6 +223,24 @@ func _on_rolled() -> void:
 	if FOV_ENABLED and camera_rig:
 		camera_rig.boost_fov(FOV_ROLL, FOV_IN_TIME)
 		get_tree().create_timer(0.55).timeout.connect(_restore_fov)
+
+
+func _on_landed(fall_speed: float) -> void:
+	_play_dust(player.global_position)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(LAND_SHAKE.x * clampf(fall_speed / LAND_MIN_SPEED, 1.0, 3.0), LAND_SHAKE.y)
+
+
+## Nối với signal `ground_impact` của Boss (khai báo connection trong world.tscn).
+func on_ground_impact(at: Vector3, strength: float) -> void:
+	for burst in [_impact_dust, _impact_sparks]:
+		if burst == null:
+			continue
+		burst.global_position = at + Vector3.UP * 0.1
+		burst.restart()
+		burst.emitting = true
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(IMPACT_SHAKE.x * strength, IMPACT_SHAKE.y)
 
 
 func _on_sprint_changed(is_sprinting: bool) -> void:

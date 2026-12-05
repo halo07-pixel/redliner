@@ -13,6 +13,8 @@ signal ragdoll_started(velocity: Vector3)
 signal rolled
 ## Đang chạy nước rút thật sự (đang đi và giữ phím sprint). Chỉ phát khi trạng thái đổi.
 signal sprint_changed(is_sprinting: bool)
+## Vừa chạm đất sau khi rơi nhanh hơn `landing_min_speed` (m/s).
+signal landed(fall_speed: float)
 ## Bật/tắt khung né của lăn (nối tới Health.set_invulnerable).
 signal invulnerable_changed(is_invulnerable: bool)
 
@@ -33,6 +35,8 @@ signal invulnerable_changed(is_invulnerable: bool)
 @export var acceleration: float = 14.0
 @export var air_acceleration: float = 5.0
 @export var turn_speed: float = 12.0
+## Tốc độ rơi tối thiểu để tính là "tiếp đất" (bước xuống bậc thấp không tính).
+@export var landing_min_speed: float = 4.0
 @export var aim_turn_speed: float = 14.0
 @export var stand_height: float = 1.8
 @export var crouch_height: float = 1.2
@@ -63,6 +67,7 @@ var _state_timer: float = 0.0
 var _auto_recover: bool = true
 var _crouching: bool = false
 var _sprinting: bool = false
+var _was_on_floor: bool = true
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _roll_direction: Vector3 = Vector3.ZERO
@@ -128,7 +133,9 @@ func _physics_process(delta: float) -> void:
 			_process_down(delta)
 		State.ROLL:
 			_process_roll(delta)
+	var fall_speed := -velocity.y
 	move_and_slide()
+	_track_landing(fall_speed)
 
 
 ## Ngã sấp. auto_recover = true (bị đánh ngã): tự đứng dậy sau down_duration.
@@ -264,6 +271,13 @@ func _set_crouching(value: bool) -> void:
 	_crouching = value
 	_apply_crouch_shape()
 	crouch_changed.emit(_crouching)
+
+
+func _track_landing(fall_speed: float) -> void:
+	var on_floor := is_on_floor()
+	if on_floor and not _was_on_floor and fall_speed >= landing_min_speed:
+		landed.emit(fall_speed)
+	_was_on_floor = on_floor
 
 
 func _set_sprinting(value: bool) -> void:
