@@ -9,7 +9,7 @@ extends Node
 # ---------------------------------------------------------------- hằng số chỉnh nhanh
 const BOSS_LIGHT_ENABLED := true
 const BOSS_LIGHT_COLOR := Color(1.0, 0.25, 0.12)
-const BOSS_LIGHT_MAX_ENERGY := 6.0
+const BOSS_LIGHT_MAX_ENERGY := 9.0
 const BOSS_LIGHT_RANGE := 9.0
 const BOSS_LIGHT_HEIGHT := 1.6
 
@@ -18,6 +18,20 @@ const DOF_FAR_DISTANCE := 14.0
 const DOF_FAR_TRANSITION := 18.0
 const DOF_AMOUNT := 0.04
 const DOF_FADE_TIME := 0.35
+
+const VIGNETTE_ENABLED := true
+const VIGNETTE_STRENGTH := 0.55
+const VIGNETTE_INNER := 0.3  # bán kính (tính từ tâm màn hình) bắt đầu tối dần
+const VIGNETTE_OUTER := 0.8  # bán kính tối nhất
+const VIGNETTE_SHADER := """shader_type canvas_item;
+uniform float strength = 0.5;
+uniform float inner = 0.3;
+uniform float outer = 0.8;
+void fragment() {
+	float d = length(UV - vec2(0.5));
+	COLOR = vec4(0.0, 0.0, 0.0, smoothstep(inner, outer, d) * strength);
+}
+"""
 
 const GRADE_ENABLED := true
 const GRADE_BRIGHTNESS := 0.96
@@ -35,6 +49,7 @@ var _tween: Tween
 
 func _ready() -> void:
 	_setup_grade()
+	_setup_vignette()
 	_setup_dof()
 	_setup_boss_light()
 
@@ -47,6 +62,26 @@ func _setup_grade() -> void:
 	env.adjustment_brightness = GRADE_BRIGHTNESS
 	env.adjustment_contrast = GRADE_CONTRAST
 	env.adjustment_saturation = GRADE_SATURATION
+
+
+func _setup_vignette() -> void:
+	if not VIGNETTE_ENABLED:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 0  # dưới HUD (layer 1), trên cảnh 3D
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = VIGNETTE_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("strength", VIGNETTE_STRENGTH)
+	mat.set_shader_parameter("inner", VIGNETTE_INNER)
+	mat.set_shader_parameter("outer", VIGNETTE_OUTER)
+	rect.material = mat
+	layer.add_child(rect)
+	add_child(layer)
 
 
 func _setup_dof() -> void:
