@@ -478,9 +478,15 @@ def leg_state(cfg, p):
 
 def upper_body(out, cfg, t, pel):
     out["Hips"] = (0.0, pel, cfg["pel_tilt"] * sin(t))
-    out["Spine"] = (-cfg["lean"] * 0.6 + 0.012 * cos(2 * t), -0.55 * pel, 0.0)
-    out["Chest"] = (-cfg["lean"] * 0.4, -0.70 * pel, 0.0)
-    out["Head"] = (cfg["lean"] * 0.9, 0.25 * pel, 0.0)
+    # Ngực xoay ngược hông và trễ nhẹ (lệch pha vai-hông), thân hơi nghiêng bù khi hông nghiêng,
+    # đầu giữ ổn định (triệt tiêu phần lớn xoay của thân) và nảy nhẹ theo nhịp bước.
+    sh = cfg["pel_yaw"] * cos(t - 0.06)
+    out["Spine"] = (-cfg["lean"] * 0.6 + 0.012 * cos(2 * t), -0.45 * pel - 0.20 * sh,
+                    -0.5 * cfg["pel_tilt"] * sin(t))
+    out["Chest"] = (-cfg["lean"] * 0.4 + 0.010 * cos(2 * t - 0.2), -0.35 * pel - 0.55 * sh,
+                    -0.4 * cfg["pel_tilt"] * sin(t))
+    out["Head"] = (cfg["lean"] * 0.9 - 0.012 * cos(2 * t - 0.3), 0.55 * pel + 0.35 * sh,
+                   0.5 * cfg["pel_tilt"] * sin(t))
     out["fist_L"] = out["fist_R"] = cfg["fist"]
 
 
@@ -498,7 +504,9 @@ def gait(t, cfg):
     drop = -min(legs["L"][4], legs["R"][4]) * cfg["ground"]
     bounce = cfg["flight"] * (0.5 + 0.5 * cos(2 * (t - 0.15)))  # chỉ có khi chạy (pha bay)
     pel = cfg["pel_yaw"] * cos(t)
-    out = {"loc:Hips": (cfg["sway"] * sin(t), drop + bounce, cfg.get("pel_back", 0.0))}
+    # nhịp nhún hông hai lần mỗi chu kỳ (hấp thụ lực chạm chân) cộng vào đường chạm đất
+    cushion = 0.006 * cfg["ground"] * (1.0 - cfg["flight"] * 10) * (0.5 - 0.5 * cos(2 * t))
+    out = {"loc:Hips": (cfg["sway"] * sin(t), drop + bounce - cushion, cfg.get("pel_back", 0.0))}
     upper_body(out, cfg, t, pel)
     for side in ("L", "R"):
         th, flex, phi, toe, _ = legs[side]
@@ -563,11 +571,11 @@ def idle_pose(t):
     breathe = sin(t)
     out = {
         "loc:Hips": (0.008 * sin(t + 0.25), -0.004 * (1 - cos(t)) / 2.0, 0.0),
-        "Hips": (0.0, 0.015 * sin(t), 0.012 * sin(t + 0.25)),
-        "Spine": (-0.012 * breathe, -0.01 * sin(t), 0.0),
-        "Chest": (-0.03 * breathe, -0.015 * sin(t), 0.0),
-        "Neck": (0.0, 0.0, 0.0),
-        "Head": (0.025 * sin(t - 0.1) + 0.01, 0.05 * sin(t + 0.3), 0.0),
+        "Hips": (0.0, 0.015 * sin(t), 0.020 * sin(t + 0.25)),
+        "Spine": (-0.012 * breathe, -0.01 * sin(t), -0.012 * sin(t + 0.25)),
+        "Chest": (-0.03 * breathe, -0.015 * sin(t), -0.010 * sin(t + 0.25)),
+        "Neck": (0.012 * sin(t - 0.18), 0.0, 0.0),
+        "Head": (0.025 * sin(t - 0.28) + 0.01, 0.05 * sin(t + 0.3), 0.008 * sin(t + 0.25)),
         "UpperLeg_L": (0.02 * sin(t + 0.25), 0.0, 0.0),
         "UpperLeg_R": (-0.02 * sin(t + 0.25), 0.0, 0.0),
         "LowerLeg_L": (-0.04 - 0.03 * max(0.0, sin(t)), 0.0, 0.0),
