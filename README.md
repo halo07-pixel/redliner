@@ -46,6 +46,7 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
 - `assets/characters/boss.glb`, `tools/build_boss.py`: model boss, dùng lại xương và animation của mannequin (`python tools/build_boss.py assets/characters/boss.glb`).
 - `tests/stamina_test.gd`, `tests/boss_attack_test.gd`: test thể lực, khung bất tử và chọn chiêu boss (`godot --headless -s tests/boss_attack_test.gd`).
+- `scripts/ui/toast.gd`: dòng chữ nhắc ngắn cuối màn hình (vd báo lý do không dùng được phép).
 - `tests/spell_test.gd`: test dữ liệu kỹ năng, đường cong và máy trạng thái phép (`godot --headless -s tests/spell_test.gd`).
 - `tests/health_test.gd`: test logic máu không cần giao diện (`godot --headless -s tests/health_test.gd`, thoát mã 0 là đạt).
 - `tests/inventory_test.gd`: test logic túi đồ không cần giao diện (`godot --headless -s tests/inventory_test.gd`, thoát mã 0 là đạt).

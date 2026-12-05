@@ -1,4 +1,4 @@
-[gd_scene load_steps=38 format=3]
+[gd_scene load_steps=39 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -25,6 +25,7 @@
 [ext_resource type="Script" path="res://scripts/combat/lock_on.gd" id="27_lockon"]
 [ext_resource type="Script" path="res://scripts/spell/spell_caster.gd" id="28_caster"]
 [ext_resource type="Script" path="res://scripts/spell/spell_rig.gd" id="29_rig"]
+[ext_resource type="Script" path="res://scripts/ui/toast.gd" id="30_toast"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -173,6 +174,26 @@ script = ExtResource("24_hbar")
 health = NodePath("../../Health")
 title = "Máu"
 
+[node name="Toast" type="Label" parent="UI"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -150.0
+offset_right = 320.0
+offset_bottom = -110.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("30_toast")
+
 [node name="DamageFlash" type="ColorRect" parent="UI" node_paths=PackedStringArray("health")]
 layout_mode = 3
 anchors_preset = 15
@@ -252,3 +273,4 @@ body = NodePath("../Body")
 [connection signal="ragdoll_started" from="." to="Spell" method="on_ragdoll"]
 [connection signal="recovered" from="." to="Spell" method="on_recovered"]
 [connection signal="opened" from="UI/InventoryUI" to="Spell" method="set_blocked"]
+[connection signal="denied" from="Spell" to="UI/Toast" method="show_message"]
