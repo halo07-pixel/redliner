@@ -6,14 +6,26 @@ extends Node
 
 # ---------------------------------------------------------------- hằng số chỉnh nhanh
 const ROLL_TILT_ENABLED := true
-const ROLL_TILT_DEGREES := 3.0
+const ROLL_TILT_DEGREES := 6.5
 const ROLL_TILT_IN := 0.12
 const ROLL_TILT_OUT := 0.4
 
 const HIT_STOP_ENABLED := true
-const HIT_STOP_MIN_DAMAGE := 15.0
+const HIT_STOP_MIN_DAMAGE := 15.0  # khi người chơi bị đánh
 const HIT_STOP_SCALE := 0.15
 const HIT_STOP_TIME := 0.08  # giây thực
+
+const DEAL_STOP_ENABLED := true  # khi người chơi đánh trúng boss
+const DEAL_STOP_MIN_DAMAGE := 5.0
+const DEAL_STOP_SCALE := 0.1
+const DEAL_STOP_BASE := 0.04  # giây thực, cộng thêm DEAL_STOP_PER_DAMAGE * sát thương
+const DEAL_STOP_PER_DAMAGE := 0.0006
+const DEAL_STOP_MAX := 0.12
+
+const SPELL_RECOIL_ENABLED := true  # camera giật ra (FOV rộng) khi bắn phép
+const SPELL_RECOIL_FOV := 7.0  # nhân với cấp phép (1..3)/3 + 0.4
+const SPELL_RECOIL_IN := 0.05
+const SPELL_RECOIL_OUT := 0.5
 
 const ROAR_ENABLED := true
 const ROAR_ZOOM_FOV := -10.0
@@ -38,6 +50,7 @@ const SHOULDER_TIME := 0.4
 @export var player_health: Health
 @export var boss: Boss
 @export var lock_on: LockOn
+@export var spell_caster: SpellCaster
 
 var _slow_token: int = 0
 
@@ -51,12 +64,14 @@ func _ready() -> void:
 	if player_health and HIT_STOP_ENABLED:
 		player_health.damaged.connect(_on_damage_taken)
 	if boss:
-		if HIT_STOP_ENABLED and boss.health:
-			boss.health.damaged.connect(_on_damage_taken)
+		if DEAL_STOP_ENABLED and boss.health:
+			boss.health.damaged.connect(_on_boss_hurt)
 		if ROAR_ENABLED:
 			boss.phase_changed.connect(_on_boss_phase_changed)
 		if DEATH_ENABLED:
 			boss.defeated.connect(_on_boss_defeated)
+	if spell_caster and SPELL_RECOIL_ENABLED:
+		spell_caster.released.connect(_on_spell_released)
 	if lock_on and SHOULDER_ENABLED:
 		lock_on.target_changed.connect(_on_lock_target_changed)
 
@@ -83,6 +98,18 @@ func _on_rolled() -> void:
 func _on_damage_taken(amount: float, _source: Node) -> void:
 	if amount >= HIT_STOP_MIN_DAMAGE:
 		_slow_motion(HIT_STOP_SCALE, HIT_STOP_TIME)
+
+
+func _on_boss_hurt(amount: float, _source: Node) -> void:
+	if amount >= DEAL_STOP_MIN_DAMAGE:
+		_slow_motion(DEAL_STOP_SCALE, minf(DEAL_STOP_BASE + DEAL_STOP_PER_DAMAGE * amount, DEAL_STOP_MAX))
+
+
+func _on_spell_released(level: int, _yaw: float) -> void:
+	camera_rig.zoom_fov(SPELL_RECOIL_FOV * (0.4 + float(level) / 3.0), SPELL_RECOIL_IN)
+	await get_tree().create_timer(SPELL_RECOIL_IN + 0.05, true, false, true).timeout
+	if is_instance_valid(camera_rig):
+		camera_rig.zoom_fov(0.0, SPELL_RECOIL_OUT)
 
 
 func _on_boss_phase_changed(phase: int) -> void:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=40 format=3]
+[gd_scene load_steps=42 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://scripts/spell/spell_rig.gd" id="29_rig"]
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="30_toast"]
 [ext_resource type="Script" path="res://scripts/fx/motion_fx.gd" id="31_motionfx"]
+[ext_resource type="Shader" path="res://shaders/swing_arc.gdshader" id="32_swingarc"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -42,13 +43,11 @@ size = Vector3(1.4, 2.4, 14)
 [sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
 radius = 0.8
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_swing"]
-transparency = 1
-albedo_color = Color(1, 0.9, 0.4, 0.25)
-shading_mode = 0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_swing"]
+shader = ExtResource("32_swingarc")
 
 [sub_resource type="BoxMesh" id="BoxMesh_swing"]
-material = SubResource("StandardMaterial3D_swing")
+material = SubResource("ShaderMaterial_swing")
 size = Vector3(1.2, 0.1, 1.2)
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
