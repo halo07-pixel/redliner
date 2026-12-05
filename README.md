@@ -16,6 +16,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Q | Lăn né theo hướng đang bấm (không bấm thì bước lùi); có khung bất tử ngắn; tốn thể lực |
 | F hoặc chuột giữa | Khóa / nhả mục tiêu (boss): camera bám theo, nhân vật quay mặt về mục tiêu, đi ngang |
 | Chuột trái | Đánh (cần đang cầm món có sát thương, vd gậy). Máu người chơi 100; hết máu thì ngã rồi hồi sinh tại chỗ xuất phát |
+| Z (giữ rồi nhả) | Kỹ năng phép của gậy (cần đang cầm gậy ở ô cầm nhanh): bấm để thi triển (các vòng phép mọc ra), GIỮ để nạp (3 cấp, các vòng co lại và quay nhanh dần), NHẢ để bắn tia xuyên qua các vòng. Tốn thể lực; bị đánh, lăn hay ngã giữa chừng thì mất phép |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
 | C | Nằm sấp xuống, bấm C lần nữa mới đứng dậy |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
@@ -39,11 +40,13 @@ Ba lô mặc sẵn ở ô trang bị "Lưng" (tháo ra được). Mỗi món kha
 - `scripts/combat/stamina.gd`, `lock_on.gd`: thể lực (đánh/lăn/chạy tốn, tự hồi) và khóa mục tiêu (nhóm `lock_target`).
 - `scripts/combat/`: máu và sát thương dùng chung. `Health` (số liệu + signal), `Hurtbox` (vùng nhận đòn), `Hitbox` (vùng gây đòn, bật/tắt), `PlayerCombat` (người chơi đánh), `Respawner` (hồi sinh). Layer: người chơi nhận đòn = 2, boss nhận đòn = 4, mặt đất cho vật rơi = 16.
 - `scripts/enemy/boss.gd`, `scenes/enemy/boss.tscn`: boss kiểu Souls (đuổi, chọn chiêu, giai đoạn 2 dưới 50% máu: gầm, rớt giáp vai `boss_pad.tscn`, nhanh và mạnh hơn). Mỗi chiêu là một file `data/boss/*.tres` (`scripts/enemy/boss_attack.gd`): đập đất, quét ngang, lao tới; giai đoạn 2 thêm combo 3 đòn và nhảy đập. Có vùng báo hiệu đỏ dưới đất (`telegraph.gd`), thân boss sáng đỏ khi đang tung chiêu, và đánh trúng lúc boss hồi chiêu gây thêm 50% sát thương. Muốn thêm chiêu: tạo clip animation trong `tools/build_boss.py` + một `.tres` mới rồi thêm vào mảng `attacks`. Không tiến vào người chơi để tránh "ôm boss".
+- `scripts/spell/`, `data/skills/`, `shaders/spell_*.gdshader`, `assets/spell/`: kỹ năng phép ba pha (thi triển, chờ, bắn). `SpellSkill` (`data/skills/*.tres`, gắn vào `ItemData.skill`) là dữ liệu: thời gian, cấp nạp, sát thương/tầm/độ rộng theo cấp, màu. `SpellCaster` là máy trạng thái (phím Z, thể lực, hitbox của tia). `SpellRig` là phần hình ảnh: ba lớp vòng phép ở các độ sâu khác nhau cùng vòng dưới chân (cùng nhóm: lúc nạp nghiêng dần lên, lúc bắn dựng đứng thành vòng to nhất cuối đường hầm) và 6 vòng vệ tinh, tia sáng, hạt, ánh sáng; chỉ nghe signal của `SpellCaster`. `SpellCurves` là các hàm easing. Hoa văn vẽ bằng `tools/make_spell_art.py` (`python tools/make_spell_art.py assets/spell`), xem trước bố cục chồng lớp bằng `tools/preview_spell.py`. Tư thế nhân vật là ba clip `spell_cast`, `spell_hold`, `spell_release` trong `tools/build_player.py`, chỉ ghi đè thân trên. Camera rung khi bắn (`CameraRig.shake`), `world.tscn` bật glow để vòng phép phát sáng. Thêm kỹ năng khác = thêm một `.tres` và gán vào món đồ.
 - `scripts/attachment_points.gd`: gắn/gỡ đồ vào các socket của nhân vật.
 - `scripts/character_variant.gd`: màu phe và kiểu thân hình (khung va chạm và camera theo kịp).
 - `assets/characters/player.glb`: model, xương, animation (sinh ra từ script, đừng sửa tay).
 - `assets/characters/boss.glb`, `tools/build_boss.py`: model boss, dùng lại xương và animation của mannequin (`python tools/build_boss.py assets/characters/boss.glb`).
 - `tests/stamina_test.gd`, `tests/boss_attack_test.gd`: test thể lực, khung bất tử và chọn chiêu boss (`godot --headless -s tests/boss_attack_test.gd`).
+- `tests/spell_test.gd`: test dữ liệu kỹ năng, đường cong và máy trạng thái phép (`godot --headless -s tests/spell_test.gd`).
 - `tests/health_test.gd`: test logic máu không cần giao diện (`godot --headless -s tests/health_test.gd`, thoát mã 0 là đạt).
 - `tests/inventory_test.gd`: test logic túi đồ không cần giao diện (`godot --headless -s tests/inventory_test.gd`, thoát mã 0 là đạt).
 - `tools/build_player.py`: dựng lại model bằng Blender 5.3 (`python tools/build_player.py assets/characters/player.glb`).

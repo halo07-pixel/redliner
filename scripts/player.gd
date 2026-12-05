@@ -70,6 +70,11 @@ var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
 ## Tắt khi bảng túi đồ đang mở (UI báo qua signal): nhân vật đứng yên, không nhận phím điều khiển.
 var _input_enabled: bool = true
+## Đang thi triển / nạp phép (SpellCaster báo qua signal): đi chậm, quay mặt theo camera, không nhảy.
+var _casting: bool = false
+var _cast_speed: float = 1.5
+## Đang bắn (cast_speed = 0): đứng yên và giữ hướng mặt để tia bắn đúng hướng đã chốt.
+var _cast_face_lock: bool = false
 
 
 func _ready() -> void:
@@ -88,6 +93,13 @@ func _ready() -> void:
 ## Nối với signal `opened` của InventoryUI.
 func set_inventory_open(is_open: bool) -> void:
 	_input_enabled = not is_open
+
+
+## Nối với signal `casting_changed` của SpellCaster.
+func set_casting(active: bool, speed: float = 1.5) -> void:
+	_casting = active
+	_cast_speed = speed
+	_cast_face_lock = active and speed <= 0.0
 
 
 func _action_pressed(action: StringName) -> bool:
@@ -184,7 +196,7 @@ func _process_normal(delta: float) -> void:
 	_set_crouching(_action_pressed("crouch") and is_on_floor())
 	_set_aiming(_action_pressed("aim") and not _crouching)
 
-	if is_on_floor() and not _crouching and _action_just_pressed("jump"):
+	if is_on_floor() and not _crouching and not _casting and _action_just_pressed("jump"):
 		velocity.y = jump_velocity
 
 	var input := Vector2.ZERO
@@ -194,6 +206,8 @@ func _process_normal(delta: float) -> void:
 	var speed := walk_speed
 	if _crouching:
 		speed = crouch_speed
+	elif _casting:
+		speed = _cast_speed
 	elif _aiming:
 		speed = aim_speed
 	elif _action_pressed("sprint") and (_stamina == null or _stamina.current > 0.0):
@@ -206,8 +220,10 @@ func _process_normal(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, target.x, accel * delta)
 	velocity.z = move_toward(velocity.z, target.z, accel * delta)
 
-	if _aiming or _locked:
-		# Ngắm / khóa mục tiêu: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
+	if _cast_face_lock:
+		pass  # đang bắn phép: giữ nguyên hướng mặt
+	elif _aiming or _locked or _casting:
+		# Ngắm / khóa mục tiêu / nạp phép: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)

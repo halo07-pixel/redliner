@@ -18,11 +18,16 @@ signal yaw_changed(yaw: float)
 @export var lock_turn_speed: float = 8.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
+@onready var _camera: Camera3D = $SpringArm3D/Camera3D
 
 var _yaw: float = 0.0
 var _pitch: float = -0.3
 var _target_height: float = 1.5
 var _lock_target: Node3D
+var _shake_strength: float = 0.0
+var _shake_time: float = 0.0
+var _shake_duration: float = 0.0
+var _base_fov: float = 75.0
 
 
 func _ready() -> void:
@@ -32,8 +37,32 @@ func _ready() -> void:
 	if target:
 		_arm.add_excluded_object(target.get_rid())
 	_arm.rotation.x = _pitch
+	_base_fov = _camera.fov
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	yaw_changed.emit(_yaw)
+
+
+## Rung camera ngắn (độ lệch tối đa tính bằng mét, thời gian tính bằng giây) kèm giật FOV nhẹ.
+func shake(strength: float, duration: float) -> void:
+	_shake_strength = maxf(strength, _shake_strength)
+	_shake_duration = maxf(duration, 0.01)
+	_shake_time = _shake_duration
+
+
+func _update_shake(delta: float) -> void:
+	if _shake_time <= 0.0:
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0
+		_camera.fov = _base_fov
+		return
+	_shake_time = maxf(_shake_time - delta, 0.0)
+	var k := _shake_time / _shake_duration
+	var amount := _shake_strength * k * k
+	_camera.h_offset = randf_range(-1.0, 1.0) * amount
+	_camera.v_offset = randf_range(-1.0, 1.0) * amount
+	_camera.fov = _base_fov + _shake_strength * 80.0 * k
+	if _shake_time <= 0.0:
+		_shake_strength = 0.0
 
 
 func set_sensitivity(value: float) -> void:
@@ -73,6 +102,7 @@ func _process(delta: float) -> void:
 		rotation.y = _yaw
 		_arm.rotation.x = _pitch
 		yaw_changed.emit(_yaw)
+	_update_shake(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:

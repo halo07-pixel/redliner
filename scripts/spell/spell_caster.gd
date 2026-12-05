@@ -1,0 +1,224 @@
+class_name SpellCaster
+extends Node
+## Máy trạng thái kỹ năng phép của món đang cầm (gậy): bấm Z thi triển, GIỮ để nạp, NHẢ để bắn.
+##   IDLE -> CAST -> CHARGE -> RELEASE -> RECOVER -> IDLE
+## Chỉ chứa logic (thời gian, thể lực, sát thương). Hình ảnh nằm ở SpellRig, tư thế ở animator,
+## rung camera ở CameraRig: tất cả chỉ nghe signal của node này.
+
+enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER }
+
+signal phase_changed(phase: int, level: int)
+## Mỗi khung vật lý lúc đang nạp: tiến độ 0..1 và cấp hiện tại.
+signal charge_updated(progress: float, level: int)
+## Lúc tia thật sự bắn ra. yaw = hướng bắn (radian).
+signal released(level: int, yaw: float)
+signal interrupted
+## active = đang thi triển/nạp (nhân vật đi chậm, quay mặt theo camera); speed = tốc độ đi tối đa.
+signal casting_changed(active: bool, speed: float)
+signal shake_requested(strength: float, duration: float)
+
+@export var inventory: Inventory
+@export var stamina: Stamina
+@export var health: Health
+## Node xoay mặt nhân vật (Body).
+@export var body: Node3D
+@export var camera_rig: Node
+@export var beam_hitbox: Hitbox
+@export var beam_shape: CollisionShape3D
+@export var action: StringName = &"spell"
+## Độ cao (so với chân) và độ lùi của hộp sát thương so với Body.
+@export var beam_height: float = 1.2
+
+var blocked: bool = false
+var phase: int = Phase.IDLE
+var level: int = 1
+var charge_time: float = 0.0
+## Kỹ năng đang dùng (null khi IDLE).
+var active_skill: SpellSkill
+
+var _held: bool = false
+var _phase_time: float = 0.0
+var _fired: bool = false
+var _hit_left: float = 0.0
+var _cooldown_left: float = 0.0
+var _lock_left: float = 0.0
+var _crouching: bool = false
+var _down: bool = false
+var _yaw: float = 0.0
+
+
+func _ready() -> void:
+	if camera_rig and camera_rig.has_signal(&"yaw_changed"):
+		camera_rig.connect(&"yaw_changed", _on_yaw_changed)
+	if health:
+		health.damaged.connect(_on_damaged)
+
+
+# ------------------------------------------------------------ nối từ bên ngoài (signal)
+## Nối với `opened` của InventoryUI: mở túi đồ thì hủy phép.
+func set_blocked(value: bool) -> void:
+	blocked = value
+	if value:
+		cancel()
+
+
+func set_crouching(value: bool) -> void:
+	_crouching = value
+
+
+## Nối với `rolled`, `knocked_down`, `ragdoll_started` của Player.
+func cancel(_ignored: Variant = null) -> void:
+	if phase == Phase.IDLE:
+		return
+	var was_charging := phase == Phase.CAST or phase == Phase.CHARGE
+	_held = false
+	if beam_hitbox:
+		beam_hitbox.deactivate()
+	_hit_left = 0.0
+	_cooldown_left = 0.5
+	_enter(Phase.IDLE)
+	if was_charging:
+		interrupted.emit()
+
+
+## Nối với `rolled`: lăn thì hủy phép và khóa ngắn.
+func on_rolled() -> void:
+	_lock_left = 0.6
+	cancel()
+
+
+func on_knocked_down() -> void:
+	_down = true
+	cancel()
+
+
+func on_ragdoll(_velocity: Vector3) -> void:
+	_down = true
+	cancel()
+
+
+func on_recovered() -> void:
+	_down = false
+
+
+# ------------------------------------------------------------ input
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(action):
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			begin(_held_skill())
+	elif event.is_action_released(action):
+		set_held(false)
+
+
+func _held_skill() -> SpellSkill:
+	var item: ItemData = inventory.get_held_item() if inventory else null
+	return item.skill if item else null
+
+
+## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết thể lực, không cầm gậy, ...).
+func begin(skill: SpellSkill) -> bool:
+	if skill == null or phase != Phase.IDLE:
+		return false
+	if blocked or _down or _crouching or _cooldown_left > 0.0 or _lock_left > 0.0:
+		return false
+	if health and health.is_dead:
+		return false
+	if stamina and not stamina.try_use(skill.stamina_cost):
+		return false
+	active_skill = skill
+	_held = true
+	level = 1
+	charge_time = 0.0
+	_fired = false
+	_enter(Phase.CAST)
+	return true
+
+
+## Giữ / nhả phím.
+func set_held(value: bool) -> void:
+	_held = value
+
+
+func _physics_process(delta: float) -> void:
+	tick(delta)
+
+
+## Tách khỏi _physics_process để kiểm thử bằng cách gọi trực tiếp.
+func tick(delta: float) -> void:
+	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
+	_lock_left = maxf(_lock_left - delta, 0.0)
+	if phase == Phase.IDLE or active_skill == null:
+		return
+	var skill := active_skill
+	match phase:
+		Phase.CAST:
+			_phase_time += delta
+			if _phase_time >= skill.cast_time:
+				_enter(Phase.CHARGE if _held else Phase.RELEASE)
+		Phase.CHARGE:
+			charge_time += delta
+			var new_level := skill.level_for_time(charge_time)
+			if new_level != level:
+				level = new_level
+				phase_changed.emit(phase, level)
+			charge_updated.emit(skill.progress_for_time(charge_time), level)
+			if not _held or charge_time >= skill.max_hold_time:
+				_enter(Phase.RELEASE)
+		Phase.RELEASE:
+			_phase_time += delta
+			if not _fired and _phase_time >= skill.fire_delay:
+				_fire(skill)
+			if _hit_left > 0.0:
+				_hit_left -= delta
+				if _hit_left <= 0.0 and beam_hitbox:
+					beam_hitbox.deactivate()
+			if _phase_time >= skill.release_time:
+				_enter(Phase.RECOVER)
+		Phase.RECOVER:
+			_phase_time += delta
+			if _phase_time >= skill.recover_time:
+				_cooldown_left = skill.cooldown
+				_enter(Phase.IDLE)
+
+
+func _enter(next: int) -> void:
+	phase = next
+	_phase_time = 0.0
+	var skill := active_skill
+	match next:
+		Phase.CAST, Phase.CHARGE:
+			casting_changed.emit(true, skill.charge_move_speed if skill else 1.5)
+		Phase.RELEASE:
+			casting_changed.emit(true, 0.0)
+		Phase.RECOVER:
+			casting_changed.emit(true, 1.5)
+		Phase.IDLE:
+			casting_changed.emit(false, 0.0)
+	phase_changed.emit(next, level)
+
+
+func _fire(skill: SpellSkill) -> void:
+	_fired = true
+	if body:
+		body.rotation.y = _yaw
+	var length := skill.length_for(level)
+	var width := skill.width_for(level)
+	if beam_hitbox:
+		beam_hitbox.damage = skill.damage_for(level)
+		beam_hitbox.knockback = skill.knockback_for(level)
+		beam_hitbox.position = Vector3(0.0, beam_height, -length * 0.5 - 0.6)
+		if beam_shape and beam_shape.shape is BoxShape3D:
+			(beam_shape.shape as BoxShape3D).size = Vector3(width, 2.4, length)
+		beam_hitbox.activate()
+		_hit_left = skill.hit_time
+	released.emit(level, _yaw)
+	shake_requested.emit(0.03 + 0.025 * level, 0.35 + 0.1 * level)
+
+
+func _on_yaw_changed(yaw: float) -> void:
+	_yaw = yaw
+
+
+func _on_damaged(_amount: float, _source: Node) -> void:
+	if phase == Phase.CAST or phase == Phase.CHARGE:
+		cancel()

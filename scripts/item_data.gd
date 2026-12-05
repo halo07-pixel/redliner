@@ -10,6 +10,8 @@ extends Resource
 ## Chỗ để gắn icon sau này; chưa có thì ô đồ hiện chữ.
 @export var icon: Texture2D
 @export var scene: PackedScene
+## Kỹ năng phép đi kèm món này: cầm món này thì bấm Z để dùng (xem SpellCaster).
+@export var skill: SpellSkill
 ## Màu nhận diện, hiện thành vạch ở đáy ô đồ (khi chưa có icon).
 @export var color: Color = Color(0.6, 0.65, 0.75)
 ## Socket mặc định khi cầm bằng phím nhanh: head, back, hand_right, hand_left, hip_right, hip_left.
