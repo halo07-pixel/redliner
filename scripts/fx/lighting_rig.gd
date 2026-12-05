@@ -9,7 +9,7 @@ extends Node
 # ---------------------------------------------------------------- hằng số chỉnh nhanh
 const BOSS_LIGHT_ENABLED := true
 const BOSS_LIGHT_COLOR := Color(1.0, 0.25, 0.12)
-const BOSS_LIGHT_MAX_ENERGY := 9.0
+const BOSS_LIGHT_MAX_ENERGY := 6.0
 const BOSS_LIGHT_RANGE := 9.0
 const BOSS_LIGHT_HEIGHT := 1.6
 

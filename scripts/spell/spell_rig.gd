@@ -101,7 +101,6 @@ var _beam_core_mat: ShaderMaterial
 var _light: OmniLight3D
 var _flash: float = 0.0
 var _ring_front: Burst
-var _ring_ground: Burst
 var _p_intake: GPUParticles3D
 var _p_burst: GPUParticles3D
 var _p_sparks: GPUParticles3D
@@ -130,7 +129,7 @@ func _build_layers() -> void:
 	_add_layer(Kind.MAIN, 0, ART_CORE, 0.62, -0.30, -0.25, -0.55, 70.0, 0.00, 0.35, 1.0, 0.0)
 	_add_layer(Kind.MAIN, 1, ART_MID, 1.25, -0.85, -0.55, -1.50, -38.0, 0.10, 0.42, 0.85, 0.0)
 	_add_layer(Kind.MAIN, 2, ART_OUTER, 2.3, -1.70, -0.90, -3.00, 16.0, 0.20, 0.50, 0.8, 0.15)
-	_add_layer(Kind.GROUND, 3, ART_GROUND, 2.9, forward_offset, 0.35, -4.4, -20.0, 0.00, 0.45, 0.8, 0.0)
+	_add_layer(Kind.GROUND, 3, ART_GROUND, 2.9, -2.5, -1.3, -4.4, -20.0, 0.00, 0.45, 0.8, 0.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20241204
 	for i in satellite_count:
@@ -214,7 +213,6 @@ func _build_effects() -> void:
 	_light.position = Vector3(0.0, 0.0, -0.4)
 	add_child(_light)
 	_ring_front = _make_burst(ART_SAT[0], false)
-	_ring_ground = _make_burst(ART_SAT[3], true)
 
 	_p_intake = _make_particles(110, 0.9, 0.07, false)
 	var intake := _p_intake.process_material as ParticleProcessMaterial
@@ -371,7 +369,6 @@ func _begin_cast() -> void:
 	visible = true
 	set_process(true)
 	_snap_to_player()
-	_trigger_burst(_ring_ground, 0.6, 0.5, 3.4, 1.5)
 
 
 func _on_charge_updated(progress: float, level: int) -> void:
@@ -399,7 +396,6 @@ func _on_released(level: int, yaw: float) -> void:
 	_p_shards.restart()
 	_p_shards.emitting = true
 	_trigger_burst(_ring_front, 0.55, 0.6, 4.0 + level, 3.0)
-	_trigger_burst(_ring_ground, 0.7, 0.8, 5.0 + level * 1.5, 2.5)
 	_flash = 3.0
 	_beam_glow.visible = true
 	_beam_core.visible = true
@@ -424,8 +420,6 @@ func _apply_colors() -> void:
 		layer.mat.set_shader_parameter("accent", _skill.color_accent)
 	_ring_front.mat.set_shader_parameter("tint", _skill.color_main)
 	_ring_front.mat.set_shader_parameter("accent", _skill.color_accent)
-	_ring_ground.mat.set_shader_parameter("tint", _skill.color_main)
-	_ring_ground.mat.set_shader_parameter("accent", _skill.color_accent)
 	_beam_glow_mat.set_shader_parameter("tint", _skill.color_main)
 	_beam_glow_mat.set_shader_parameter("core_color", _skill.color_accent)
 	_light.light_color = _skill.color_main
@@ -499,9 +493,6 @@ func _update_layer(layer: Layer, delta: float) -> void:
 	var z_t := lerpf(-0.15, z_base, appear)
 	var spin_t := layer.spin * (1.0 + 2.6 * c) * (1.0 + 5.0 * (1.0 - appear_raw))
 	var intensity_t := layer.intensity * appear_raw * (0.8 + 0.9 * c + 1.0 * pulse)
-	# Vòng dưới chân cùng nhóm với ba vòng đứng: lúc nạp nó nghiêng dần lên, lúc bắn dựng đứng
-	# và trượt ra cuối đường hầm (vòng to nhất, như ảnh tham khảo).
-	var raise := 0.2 * c
 	var dissolve := 0.0
 	var orbit_scale := (1.0 - 0.35 * c) * appear
 	var orbit_speed := layer.orbit_speed * (1.0 + 2.2 * c)
@@ -513,7 +504,6 @@ func _update_layer(layer: Layer, delta: float) -> void:
 		spin_t *= 1.0 + 2.0 * _pre
 	if _f >= 0.0:  # đã bắn: xếp thành đường hầm, bung ra, quay ngược, rồi tan
 		var snap := SpellCurves.ease_out_cubic(SpellCurves.segment(_f, 0.0, 0.28))
-		raise = lerpf(0.2 * c, 1.0, snap)
 		scale_t = layer.radius * appear * lerpf(0.74, 1.35, snap) * (1.0 + 0.1 * _f)
 		z_t = lerpf(z_base, layer.z_tunnel, snap)
 		spin_t = -layer.spin * 5.0 * SpellCurves.decay_pulse(_f, 3.0) + layer.spin * 0.5
@@ -538,12 +528,9 @@ func _update_layer(layer: Layer, delta: float) -> void:
 	var rot := Basis.IDENTITY
 	var pos := Vector3.ZERO
 	match layer.kind:
-		Kind.MAIN:
+		Kind.MAIN, Kind.GROUND:  # vòng thứ 4 xếp chồng thẳng đứng cùng ba vòng chính
 			rot = Basis(Vector3.BACK, deg_to_rad(layer.angle))
 			pos = Vector3(0.0, 0.0, layer.z_now)
-		Kind.GROUND:
-			rot = Basis(Vector3.RIGHT, -PI * 0.5 * (1.0 - raise)) * Basis(Vector3.BACK, deg_to_rad(layer.angle))
-			pos = Vector3(0.0, (-chest_height + 0.04) * (1.0 - raise), layer.z_now)
 		_:
 			layer.orbit_angle += orbit_speed * delta
 			var orbit := layer.orbit_radius * orbit_scale
@@ -586,7 +573,6 @@ func _set_beam_transform(mesh: MeshInstance3D, radius: float, _travel: float) ->
 
 func _update_bursts(delta: float) -> void:
 	_tick_burst(_ring_front, delta, false)
-	_tick_burst(_ring_ground, delta, true)
 
 
 func _tick_burst(burst: Burst, delta: float, flat: bool) -> void:
