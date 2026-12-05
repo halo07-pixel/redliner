@@ -1,4 +1,4 @@
-[gd_scene load_steps=39 format=3]
+[gd_scene load_steps=40 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://scripts/spell/spell_caster.gd" id="28_caster"]
 [ext_resource type="Script" path="res://scripts/spell/spell_rig.gd" id="29_rig"]
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="30_toast"]
+[ext_resource type="Script" path="res://scripts/fx/motion_fx.gd" id="31_motionfx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -115,6 +116,12 @@ script = ExtResource("14_menu")
 [node name="Health" type="Node" parent="."]
 script = ExtResource("19_health")
 max_health = 100.0
+
+[node name="MotionFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "health")]
+script = ExtResource("31_motionfx")
+player = NodePath("..")
+camera_rig = NodePath("../CameraRig")
+health = NodePath("../Health")
 
 [node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
 collision_layer = 2
