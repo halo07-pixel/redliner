@@ -128,7 +128,7 @@ func _build_layers() -> void:
 	_add_layer(Kind.MAIN, 0, ART_CORE, 0.62, -0.30, -0.25, -0.55, 70.0, 0.00, 0.35, 1.0, 0.0)
 	_add_layer(Kind.MAIN, 1, ART_MID, 1.25, -0.85, -0.55, -1.50, -38.0, 0.10, 0.42, 0.85, 0.0)
 	_add_layer(Kind.MAIN, 2, ART_OUTER, 2.3, -1.70, -0.90, -3.00, 16.0, 0.20, 0.50, 0.8, 0.15)
-	_add_layer(Kind.GROUND, 3, ART_GROUND, 2.9, 0.0, 0.0, 0.0, -20.0, 0.00, 0.45, 0.8, 0.0)
+	_add_layer(Kind.GROUND, 3, ART_GROUND, 2.9, forward_offset, 0.35, -4.4, -20.0, 0.00, 0.45, 0.8, 0.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20241204
 	for i in satellite_count:
@@ -497,6 +497,9 @@ func _update_layer(layer: Layer, delta: float) -> void:
 	var z_t := lerpf(-0.15, z_base, appear)
 	var spin_t := layer.spin * (1.0 + 2.6 * c) * (1.0 + 5.0 * (1.0 - appear_raw))
 	var intensity_t := layer.intensity * appear_raw * (0.8 + 0.9 * c + 1.0 * pulse)
+	# Vòng dưới chân cùng nhóm với ba vòng đứng: lúc nạp nó nghiêng dần lên, lúc bắn dựng đứng
+	# và trượt ra cuối đường hầm (vòng to nhất, như ảnh tham khảo).
+	var raise := 0.2 * c
 	var dissolve := 0.0
 	var orbit_scale := (1.0 - 0.35 * c) * appear
 	var orbit_speed := layer.orbit_speed * (1.0 + 2.2 * c)
@@ -508,6 +511,7 @@ func _update_layer(layer: Layer, delta: float) -> void:
 		spin_t *= 1.0 + 2.0 * _pre
 	if _f >= 0.0:  # đã bắn: xếp thành đường hầm, bung ra, quay ngược, rồi tan
 		var snap := SpellCurves.ease_out_cubic(SpellCurves.segment(_f, 0.0, 0.28))
+		raise = lerpf(0.2 * c, 1.0, snap)
 		scale_t = layer.radius * appear * lerpf(0.74, 1.35, snap) * (1.0 + 0.1 * _f)
 		z_t = lerpf(z_base, layer.z_tunnel, snap)
 		spin_t = -layer.spin * 5.0 * SpellCurves.decay_pulse(_f, 3.0) + layer.spin * 0.5
@@ -536,8 +540,8 @@ func _update_layer(layer: Layer, delta: float) -> void:
 			rot = Basis(Vector3.BACK, deg_to_rad(layer.angle))
 			pos = Vector3(0.0, 0.0, layer.z_now)
 		Kind.GROUND:
-			rot = Basis(Vector3.UP, deg_to_rad(layer.angle)) * Basis(Vector3.RIGHT, -PI * 0.5)
-			pos = Vector3(0.0, -chest_height + 0.04, forward_offset)
+			rot = Basis(Vector3.RIGHT, -PI * 0.5 * (1.0 - raise)) * Basis(Vector3.BACK, deg_to_rad(layer.angle))
+			pos = Vector3(0.0, (-chest_height + 0.04) * (1.0 - raise), layer.z_now)
 		_:
 			layer.orbit_angle += orbit_speed * delta
 			var orbit := layer.orbit_radius * orbit_scale

@@ -108,9 +108,11 @@ def render(state, tex, cam_pos, target):
     layer("mid", 1.25, -0.85, -0.55, -1.50, 55, 0.85)
     layer("outer", 2.3, -1.70, -0.90, -3.00, 12, 0.8, 0.15)
     # mặt đất
-    gb = rot_y(0.3) @ rot_x(-math.pi / 2)
-    gr = 2.9 * (1.0 if fire else (1 - 0.2 * c))
-    draw_plane(img, tex["ground"], rays, cam_pos, np.array([0, -CHEST + 0.04, FORWARD]), gb, gr, TINT_MAIN, 0.8)
+    raise_ = 1.0 if fire else 0.2 * c
+    gb = rot_x(-math.pi / 2 * (1 - raise_)) @ rot_z(25)
+    gr = 2.9 * (1.35 if fire else (1 - 0.26 * c))
+    gz = -4.4 if fire else FORWARD + (0.35 - FORWARD) * c
+    draw_plane(img, tex["ground"], rays, cam_pos, np.array([0, (-CHEST + 0.04) * (1 - raise_), gz]), gb, gr, TINT_MAIN, 0.8)
     # vệ tinh
     rng = np.random.RandomState(20241204)
     sats = ["sat0", "sat1", "sat2", "sat3"]
