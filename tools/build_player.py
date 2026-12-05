@@ -704,6 +704,57 @@ def fall_actions(arm_obj):
     ]
 
 
+def spell_actions(arm_obj):
+    """Ba tư thế của kỹ năng phép (khớp thời gian SpellSkill: thi triển ~0.6 s, bắn tại ~0.14 s).
+    Tay phải giải phẫu (xương _L) cầm gậy; tay trái mở ra làm tay dẫn phép. Chỉ phần thân trên được
+    dùng (AnimationTree lọc xương), chân vẫn theo animation đi bộ."""
+    stand = idle_pose(0.0)
+
+    def P(over):
+        return {**stand, "grip_L": 1.0, **over}
+
+    ready = P({
+        "UpperArm_L": (1.45, 0, -0.18), "LowerArm_L": (0.25, 0, 0),
+        "UpperArm_R": (1.25, 0, 0.55), "LowerArm_R": (0.3, 0, 0),
+        "Chest": (0.07, 0, 0), "Spine": (0.03, 0, 0), "loc:Hips": (0, -0.04, 0),
+    })
+    gather = P({
+        "UpperArm_L": (0.85, 0, -0.1), "LowerArm_L": (1.5, 0, 0),
+        "UpperArm_R": (0.5, 0, 0.5), "LowerArm_R": (0.9, 0, 0), "Chest": (0.04, 0, 0),
+    })
+    lift = P({
+        "UpperArm_L": (1.7, 0, -0.1), "LowerArm_L": (0.1, 0, 0),
+        "UpperArm_R": (1.5, 0, 0.5), "LowerArm_R": (0.15, 0, 0),
+        "Chest": (0.1, -0.15, 0), "loc:Hips": (0, -0.03, 0),
+    })
+    cast = key_poses(arm_obj, "spell_cast", [(1, P({})), (6, gather), (12, lift), (19, ready)])
+
+    def hold(t):
+        return P({
+            **ready,
+            "UpperArm_L": (1.45 + 0.03 * sin(t), 0, -0.18),
+            "UpperArm_R": (1.25 - 0.04 * sin(t + 0.2), 0, 0.55 + 0.03 * sin(t)),
+            "Chest": (0.07 + 0.015 * sin(t), 0, 0),
+            "loc:Hips": (0, -0.04 + 0.004 * sin(t), 0),
+        })
+    hold_a = key_cycle(arm_obj, "spell_hold", 30, hold)
+
+    pull = P({
+        "UpperArm_L": (1.05, 0, -0.15), "LowerArm_L": (0.9, 0, 0),
+        "UpperArm_R": (0.9, 0, 0.6), "LowerArm_R": (0.7, 0, 0),
+        "Chest": (0.2, 0.12, 0), "Spine": (0.06, 0, 0), "loc:Hips": (0, -0.05, 0),
+    })
+    thrust = P({
+        "UpperArm_L": (1.62, 0, -0.04), "LowerArm_L": (0.02, 0, 0),
+        "UpperArm_R": (1.55, 0, 0.85), "LowerArm_R": (0.05, 0, 0),
+        "Chest": (-0.14, -0.1, 0), "Spine": (-0.05, 0, 0), "Head": (0.06, 0, 0),
+        "loc:Hips": (0, -0.07, 0),
+    })
+    release = key_poses(arm_obj, "spell_release", [
+        (1, ready), (5, pull), (8, thrust), (30, thrust), (42, P({}))])
+    return [cast, hold_a, release]
+
+
 def build_animations(arm_obj):
     actions = [
         key_cycle(arm_obj, "idle", 90, idle_pose),
@@ -723,6 +774,7 @@ def build_animations(arm_obj):
                                                (10, {"grip_L": 1.0, "grip_R": 1.0})]))
     actions += jump_actions(arm_obj)
     actions += fall_actions(arm_obj)
+    actions += spell_actions(arm_obj)
     arm_obj.animation_data.action = actions[0]
     return actions
 

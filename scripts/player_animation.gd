@@ -13,6 +13,8 @@ extends Node
 ## Khi có món đồ gắn vào tay thì tay nắm lại quanh nó.
 @export var attachments: AttachmentPoints
 @export var grip_smoothing: float = 12.0
+## Thời gian (giây) lớp tư thế phép hòa vào / ra khỏi animation đi bộ.
+@export var spell_blend_time: float = 0.2
 ## Tốc độ (m/s) mà từng clip khớp với bước chân.
 @export var walk_reference_speed: float = 2.7
 @export var strafe_reference_speed: float = 2.4
@@ -35,6 +37,10 @@ const REQUIRED_CLIPS: Array[StringName] = [
 	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk",
 	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up", &"get_up_back", &"grip",
 ]
+## Clip phép (tùy chọn: thiếu thì bỏ qua lớp phép). Chỉ xương thân trên được ghi đè, chân vẫn đi bộ.
+const SPELL_CLIPS: Array[StringName] = [&"spell_cast", &"spell_hold", &"spell_release"]
+const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
+const SPELL_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head", "UpperArm", "LowerArm", "Hand"]
 const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
@@ -57,6 +63,10 @@ var _turn_dir: int = 0
 # Độ nắm của từng bàn tay (0 = thả lỏng, 1 = nắm quanh vật), theo tên socket.
 var _grip_target: Dictionary = {&"hand_right": 0.0, &"hand_left": 0.0}
 var _grip: Dictionary = {&"hand_right": 0.0, &"hand_left": 0.0}
+var _has_spell: bool = false
+var _spell_playback: AnimationNodeStateMachinePlayback
+var _spell_weight: float = 0.0
+var _spell_target: float = 0.0
 
 
 func _ready() -> void:
@@ -74,6 +84,16 @@ func _ready() -> void:
 	for clip in REQUIRED_CLIPS:
 		var animation := _anim_player.get_animation(clip)
 		animation.loop_mode = Animation.LOOP_LINEAR if clip in LOOPING_CLIPS else Animation.LOOP_NONE
+
+	_has_spell = true
+	for clip in SPELL_CLIPS:
+		if not _anim_player.has_animation(clip):
+			push_warning("Thiếu animation phép: %s (bỏ qua lớp tư thế phép)" % clip)
+			_has_spell = false
+	if _has_spell:
+		_anim_player.get_animation(&"spell_cast").loop_mode = Animation.LOOP_NONE
+		_anim_player.get_animation(&"spell_hold").loop_mode = Animation.LOOP_LINEAR
+		_anim_player.get_animation(&"spell_release").loop_mode = Animation.LOOP_NONE
 
 	# Signal up: player báo trạng thái, animator chỉ lắng nghe.
 	character.connect(&"crouch_changed", _on_crouch_changed)
@@ -142,7 +162,14 @@ func _build_tree() -> void:
 	root.connect_node(&"GripRight", 1, &"GripClipRight")
 	root.connect_node(&"GripLeft", 0, &"GripRight")
 	root.connect_node(&"GripLeft", 1, &"GripClipLeft")
-	root.connect_node(&"output", 0, &"GripLeft")
+	if _has_spell:
+		root.add_node(&"SpellMachine", _build_spell_machine(), Vector2(600, 200))
+		root.add_node(&"Spell", _build_spell_blend(), Vector2(900, 0))
+		root.connect_node(&"Spell", 0, &"GripLeft")
+		root.connect_node(&"Spell", 1, &"SpellMachine")
+		root.connect_node(&"output", 0, &"Spell")
+	else:
+		root.connect_node(&"output", 0, &"GripLeft")
 
 	_tree = AnimationTree.new()
 	add_child(_tree)
@@ -151,6 +178,36 @@ func _build_tree() -> void:
 	_tree.active = true
 	_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
 	_playback.start(&"Idle")
+	if _has_spell:
+		_spell_playback = _tree.get("parameters/SpellMachine/playback") as AnimationNodeStateMachinePlayback
+		_tree.set("parameters/Spell/blend_amount", 0.0)
+
+
+## Máy trạng thái ba tư thế phép: Cast (thi triển) -> Hold (chờ, lặp) -> Release (bắn).
+func _build_spell_machine() -> AnimationNodeStateMachine:
+	var machine := AnimationNodeStateMachine.new()
+	machine.add_node(&"Cast", _clip(&"spell_cast"), Vector2(0, 0))
+	machine.add_node(&"Hold", _clip(&"spell_hold"), Vector2(250, 0))
+	machine.add_node(&"Release", _clip(&"spell_release"), Vector2(500, 0))
+	for src in SPELL_STATES:
+		for dst in SPELL_STATES:
+			if src != dst:
+				_link(machine, src, dst, 0.12)
+	return machine
+
+
+## Blend chỉ ghi đè xương thân trên (cột sống, đầu, tay): đầu vào 0 = đang đi/đứng, 1 = tư thế phép.
+func _build_spell_blend() -> AnimationNodeBlend2:
+	var blend := AnimationNodeBlend2.new()
+	blend.filter_enabled = true
+	for clip_name in SPELL_CLIPS:
+		var clip := _anim_player.get_animation(clip_name)
+		for i in clip.get_track_count():
+			var path := clip.track_get_path(i)
+			var bone := String(path).get_slice(":", 1)
+			if bone.get_slice("_", 0) in SPELL_BONES:
+				blend.set_filter_path(path, true)
+	return blend
 
 
 ## Blend chỉ ảnh hưởng các xương ngón tay của một bên: đầu vào 0 = animation hiện tại,
@@ -230,6 +287,14 @@ func _physics_process(delta: float) -> void:
 		_update_locomotion(speed)
 	_update_lean(speed, delta)
 	_update_grip(delta)
+	_update_spell(delta)
+
+
+func _update_spell(delta: float) -> void:
+	if not _has_spell:
+		return
+	_spell_weight = move_toward(_spell_weight, _spell_target, delta / maxf(spell_blend_time, 0.01))
+	_tree.set("parameters/Spell/blend_amount", _spell_weight)
 
 
 func _update_grip(delta: float) -> void:
@@ -348,6 +413,23 @@ func _on_item_unequipped(socket: StringName) -> void:
 		_grip_target[socket] = 0.0
 
 
+## Nối với signal `phase_changed` của SpellCaster.
+func on_spell_phase(phase: int, _level: int) -> void:
+	if not _has_spell or _spell_playback == null or _tree == null or not _tree.active:
+		return
+	match phase:
+		SpellCaster.Phase.CAST:
+			_spell_target = 1.0
+			_spell_playback.start(&"Cast")
+		SpellCaster.Phase.CHARGE:
+			if _spell_playback.get_current_node() != &"Hold":
+				_spell_playback.travel(&"Hold")
+		SpellCaster.Phase.RELEASE:
+			_spell_playback.travel(&"Release")
+		SpellCaster.Phase.IDLE:
+			_spell_target = 0.0
+
+
 func _on_ragdoll_started(_velocity: Vector3) -> void:
 	# Vật lý điều khiển xương, nên tắt cây animation cho tới khi đứng dậy.
 	_down = true
@@ -363,6 +445,10 @@ func _on_getting_up(face_down: bool) -> void:
 		_tree.active = true
 		_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
 		_playback.start(clip)
+		if _has_spell:
+			_spell_playback = _tree.get("parameters/SpellMachine/playback") as AnimationNodeStateMachinePlayback
+			_spell_target = 0.0
+			_spell_weight = 0.0
 	else:
 		_playback.travel(clip)
 

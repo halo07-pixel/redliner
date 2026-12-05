@@ -1,4 +1,4 @@
-[gd_scene load_steps=35 format=3]
+[gd_scene load_steps=38 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -23,6 +23,8 @@
 [ext_resource type="Script" path="res://scripts/ui/damage_flash.gd" id="25_flash"]
 [ext_resource type="Script" path="res://scripts/combat/stamina.gd" id="26_stamina"]
 [ext_resource type="Script" path="res://scripts/combat/lock_on.gd" id="27_lockon"]
+[ext_resource type="Script" path="res://scripts/spell/spell_caster.gd" id="28_caster"]
+[ext_resource type="Script" path="res://scripts/spell/spell_rig.gd" id="29_rig"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -31,6 +33,9 @@ height = 1.8
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
 radius = 0.4
 height = 1.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_beam"]
+size = Vector3(1.4, 2.4, 14)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
 radius = 0.8
@@ -201,6 +206,35 @@ stamina = NodePath("../../Stamina")
 title = "Thể lực"
 fill_color = Color(0.2, 0.65, 0.3, 1)
 
+[node name="SpellHitbox" type="Area3D" parent="Body" node_paths=PackedStringArray("source")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -7.6)
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+script = ExtResource("21_hitbox")
+damage = 30.0
+knockback = 6.0
+source = NodePath("../..")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/SpellHitbox"]
+shape = SubResource("BoxShape3D_beam")
+
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("inventory", "stamina", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+script = ExtResource("28_caster")
+inventory = NodePath("../Inventory")
+stamina = NodePath("../Stamina")
+health = NodePath("../Health")
+body = NodePath("../Body")
+camera_rig = NodePath("../CameraRig")
+beam_hitbox = NodePath("../Body/SpellHitbox")
+beam_shape = NodePath("../Body/SpellHitbox/Shape")
+
+[node name="SpellRig" type="Node3D" parent="." node_paths=PackedStringArray("caster", "character", "body")]
+script = ExtResource("29_rig")
+caster = NodePath("../Spell")
+character = NodePath("..")
+body = NodePath("../Body")
+
 [connection signal="hit_received" from="Hurtbox" to="." method="apply_hit"]
 [connection signal="invulnerable_changed" from="." to="Health" method="set_invulnerable"]
 [connection signal="target_changed" from="LockOn" to="." method="set_lock_target"]
@@ -208,3 +242,13 @@ fill_color = Color(0.2, 0.65, 0.3, 1)
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
+[connection signal="casting_changed" from="Spell" to="." method="set_casting"]
+[connection signal="casting_changed" from="Spell" to="Combat" method="on_casting_changed"]
+[connection signal="shake_requested" from="Spell" to="CameraRig" method="shake"]
+[connection signal="phase_changed" from="Spell" to="Animator" method="on_spell_phase"]
+[connection signal="crouch_changed" from="." to="Spell" method="set_crouching"]
+[connection signal="rolled" from="." to="Spell" method="on_rolled"]
+[connection signal="knocked_down" from="." to="Spell" method="on_knocked_down"]
+[connection signal="ragdoll_started" from="." to="Spell" method="on_ragdoll"]
+[connection signal="recovered" from="." to="Spell" method="on_recovered"]
+[connection signal="opened" from="UI/InventoryUI" to="Spell" method="set_blocked"]
