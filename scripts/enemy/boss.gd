@@ -12,6 +12,8 @@ signal engaged
 signal disengaged
 signal phase_changed(phase: int)
 signal defeated
+## Độ sáng báo đòn 0..1 (thân boss đỏ lên); hiệu ứng ánh sáng nghe signal này.
+signal glow_changed(amount: float)
 
 enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 
@@ -423,6 +425,7 @@ func _play_clip(clip: StringName, speed: float) -> void:
 
 
 func _set_glow(amount: float) -> void:
+	glow_changed.emit(amount)
 	_overlay.albedo_color.a = 0.4 * clampf(amount, 0.0, 1.0)
 	var overlay: Material = _overlay if amount > 0.02 else null
 	for mesh in _meshes:

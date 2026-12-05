@@ -1,0 +1,100 @@
+class_name LightingRig
+extends Node
+## Ánh sáng động và hậu kỳ cho màn đấu boss. Cấu hình tĩnh (đèn mặt trời, môi trường, SSAO, sương)
+## nằm trong world.tscn; node này chỉ cấu hình thêm vài thứ lúc chạy và phản ứng qua signal:
+##   - Boss.glow_changed  -> đèn đỏ quanh thân boss khi báo đòn
+##   - LockOn.target_changed -> làm mờ xa (DoF) rất nhẹ khi khóa mục tiêu
+## Không có _process / _physics_process: mọi thứ chạy theo signal hoặc Tween.
+
+# ---------------------------------------------------------------- hằng số chỉnh nhanh
+const BOSS_LIGHT_ENABLED := true
+const BOSS_LIGHT_COLOR := Color(1.0, 0.25, 0.12)
+const BOSS_LIGHT_MAX_ENERGY := 6.0
+const BOSS_LIGHT_RANGE := 9.0
+const BOSS_LIGHT_HEIGHT := 1.6
+
+const DOF_ENABLED := true
+const DOF_FAR_DISTANCE := 14.0
+const DOF_FAR_TRANSITION := 18.0
+const DOF_AMOUNT := 0.04
+const DOF_FADE_TIME := 0.35
+
+const GRADE_ENABLED := true
+const GRADE_BRIGHTNESS := 0.96
+const GRADE_CONTRAST := 1.08
+const GRADE_SATURATION := 0.9
+
+@export var world_environment: WorldEnvironment
+@export var boss: Boss
+@export var lock_on: LockOn
+
+var _boss_light: OmniLight3D
+var _attributes: CameraAttributesPractical
+var _tween: Tween
+
+
+func _ready() -> void:
+	_setup_grade()
+	_setup_dof()
+	_setup_boss_light()
+
+
+func _setup_grade() -> void:
+	if not GRADE_ENABLED or world_environment == null or world_environment.environment == null:
+		return
+	var env := world_environment.environment
+	env.adjustment_enabled = true
+	env.adjustment_brightness = GRADE_BRIGHTNESS
+	env.adjustment_contrast = GRADE_CONTRAST
+	env.adjustment_saturation = GRADE_SATURATION
+
+
+func _setup_dof() -> void:
+	if not DOF_ENABLED:
+		return
+	if world_environment == null:
+		push_warning("LightingRig: chưa gán world_environment, bỏ qua DoF.")
+		return
+	_attributes = CameraAttributesPractical.new()
+	_attributes.dof_blur_far_enabled = true
+	_attributes.dof_blur_far_distance = DOF_FAR_DISTANCE
+	_attributes.dof_blur_far_transition = DOF_FAR_TRANSITION
+	_attributes.dof_blur_amount = 0.0
+	world_environment.camera_attributes = _attributes
+	if lock_on == null:
+		push_warning("LightingRig: chưa gán lock_on, DoF sẽ không bật khi khóa mục tiêu.")
+		return
+	lock_on.target_changed.connect(_on_lock_target_changed)
+
+
+func _setup_boss_light() -> void:
+	if not BOSS_LIGHT_ENABLED:
+		return
+	if boss == null:
+		push_warning("LightingRig: chưa gán boss, bỏ qua đèn báo đòn.")
+		return
+	_boss_light = OmniLight3D.new()
+	_boss_light.top_level = true
+	_boss_light.light_color = BOSS_LIGHT_COLOR
+	_boss_light.omni_range = BOSS_LIGHT_RANGE
+	_boss_light.light_energy = 0.0
+	_boss_light.shadow_enabled = false
+	_boss_light.visible = false
+	add_child(_boss_light)
+	boss.glow_changed.connect(_on_boss_glow_changed)
+
+
+# ---------------------------------------------------------------- signal
+func _on_boss_glow_changed(amount: float) -> void:
+	var k := clampf(amount, 0.0, 1.0)
+	_boss_light.visible = k > 0.01
+	_boss_light.light_energy = BOSS_LIGHT_MAX_ENERGY * k
+	_boss_light.global_position = boss.global_position + Vector3.UP * BOSS_LIGHT_HEIGHT
+
+
+func _on_lock_target_changed(target: Node3D) -> void:
+	var amount := DOF_AMOUNT if target != null else 0.0
+	if _tween:
+		_tween.kill()
+	_tween = create_tween()
+	_tween.tween_property(_attributes, "dof_blur_amount", amount, DOF_FADE_TIME)
