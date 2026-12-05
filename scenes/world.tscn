@@ -90,13 +90,14 @@ world_environment = NodePath("../WorldEnvironment")
 boss = NodePath("../Boss")
 lock_on = NodePath("../Player/LockOn")
 
-[node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on")]
+[node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on", "spell_caster")]
 script = ExtResource("6_cinecam")
 camera_rig = NodePath("../Player/CameraRig")
 player = NodePath("../Player")
 player_health = NodePath("../Player/Health")
 boss = NodePath("../Boss")
 lock_on = NodePath("../Player/LockOn")
+spell_caster = NodePath("../Player/Spell")
 
 [node name="Ground" type="StaticBody3D" parent="."]
 collision_layer = 17
@@ -130,3 +131,4 @@ script = ExtResource("4_bossbar")
 boss = NodePath("../../Boss")
 
 [connection signal="ground_impact" from="Boss" to="Player/MotionFx" method="on_ground_impact"]
+[connection signal="damaged" from="Boss/Health" to="Player/MotionFx" method="on_boss_damaged"]

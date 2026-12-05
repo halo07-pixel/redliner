@@ -7,13 +7,13 @@ extends Node
 # ---------------------------------------------------------------- hằng số chỉnh nhanh
 const STREAK_ENABLED := true
 const STREAK_COLOR := Color(0.75, 0.88, 1.0, 0.8)
-const STREAK_COUNT := 14
-const STREAK_LIFETIME := 0.35
+const STREAK_COUNT := 22
+const STREAK_LIFETIME := 0.5
 const STREAK_SPEED := 9.0
 
 const AFTERIMAGE_ENABLED := true
-const AFTERIMAGE_COLOR := Color(0.55, 0.75, 1.0, 0.35)
-const AFTERIMAGE_COUNT := 4
+const AFTERIMAGE_COLOR := Color(0.55, 0.75, 1.0, 0.5)
+const AFTERIMAGE_COUNT := 6
 const AFTERIMAGE_INTERVAL := 0.07
 const AFTERIMAGE_FADE := 0.3
 
@@ -32,13 +32,17 @@ const IMPACT_SHAKE := Vector2(0.05, 0.3)  # nhân với strength
 const LAND_SHAKE := Vector2(0.01, 0.15)
 const LAND_MIN_SPEED := 4.0
 
+const HIT_SPARK_HEIGHT := 1.3  # độ cao tia lửa trên chân boss (m)
+const HIT_SPARK_MIN_DAMAGE := 5.0
+const HIT_SHAKE := Vector2(0.015, 0.15)  # nhân với hệ số theo sát thương
+
 const SHAKE_ENABLED := true
-const SHAKE_ROLL := Vector2(0.012, 0.18)  # (độ lệch m, thời gian s)
+const SHAKE_ROLL := Vector2(0.03, 0.2)  # (độ lệch m, thời gian s)
 const SHAKE_HIT := Vector2(0.03, 0.25)
 
 const FOV_ENABLED := true
-const FOV_SPRINT := 4.0
-const FOV_ROLL := 6.0
+const FOV_SPRINT := 8.0
+const FOV_ROLL := 10.0
 const FOV_IN_TIME := 0.2
 const FOV_OUT_TIME := 0.35
 
@@ -241,6 +245,21 @@ func on_ground_impact(at: Vector3, strength: float) -> void:
 		burst.emitting = true
 	if SHAKE_ENABLED and camera_rig:
 		camera_rig.shake(IMPACT_SHAKE.x * strength, IMPACT_SHAKE.y)
+
+
+## Nối với signal `damaged` của Health của Boss (khai báo connection trong world.tscn):
+## đánh trúng boss thì bắn tia lửa tại thân boss và rung camera nhẹ, mạnh dần theo sát thương.
+func on_boss_damaged(amount: float, _source: Node) -> void:
+	if amount < HIT_SPARK_MIN_DAMAGE or _impact_sparks == null:
+		return
+	var boss := get_tree().get_first_node_in_group(&"enemy") as Node3D
+	if boss == null:
+		return
+	_impact_sparks.global_position = boss.global_position + Vector3.UP * HIT_SPARK_HEIGHT
+	_impact_sparks.restart()
+	_impact_sparks.emitting = true
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(HIT_SHAKE.x * clampf(amount / 20.0, 0.6, 3.0), HIT_SHAKE.y)
 
 
 func _on_sprint_changed(is_sprinting: bool) -> void:

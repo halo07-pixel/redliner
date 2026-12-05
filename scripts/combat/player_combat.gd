@@ -2,7 +2,7 @@ class_name PlayerCombat
 extends Node
 ## Người chơi đánh (chuột trái): cần đang cầm món có `damage` > 0 ở ô cầm nhanh.
 ## Chỉ bật Hitbox trong `active_time` rồi chờ hết `cooldown`; chưa có animation vung gậy nên có một
-## khối mờ (swing) báo vùng đánh.
+## vệt cung sáng (swing, shader swing_arc) báo vùng đánh.
 
 signal attacked
 
@@ -64,6 +64,7 @@ func try_attack() -> bool:
 	hitbox.activate()
 	if swing:
 		swing.visible = true
+		swing.set_instance_shader_parameter(&"progress", 0.0)
 	_cooldown_left = cooldown
 	_active_left = active_time
 	attacked.emit()
@@ -74,6 +75,8 @@ func _physics_process(delta: float) -> void:
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	if _active_left > 0.0:
 		_active_left -= delta
+		if swing:
+			swing.set_instance_shader_parameter(&"progress", 1.0 - maxf(_active_left, 0.0) / active_time)
 		if _active_left <= 0.0:
 			hitbox.deactivate()
 			if swing:
