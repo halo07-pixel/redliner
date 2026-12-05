@@ -11,6 +11,8 @@ signal recovered
 ## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
 signal ragdoll_started(velocity: Vector3)
 signal rolled
+## Đang chạy nước rút thật sự (đang đi và giữ phím sprint). Chỉ phát khi trạng thái đổi.
+signal sprint_changed(is_sprinting: bool)
 ## Bật/tắt khung né của lăn (nối tới Health.set_invulnerable).
 signal invulnerable_changed(is_invulnerable: bool)
 
@@ -60,6 +62,7 @@ var _state: State = State.NORMAL
 var _state_timer: float = 0.0
 var _auto_recover: bool = true
 var _crouching: bool = false
+var _sprinting: bool = false
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _roll_direction: Vector3 = Vector3.ZERO
@@ -135,6 +138,7 @@ func knock_down(auto_recover: bool = true) -> void:
 		return
 	_set_crouching(false)
 	_set_aiming(false)
+	_set_sprinting(false)
 	_state = State.DOWN
 	_auto_recover = auto_recover
 	_state_timer = down_duration if auto_recover else min_lying_time
@@ -147,6 +151,7 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
 		return
 	_set_crouching(false)
 	_set_aiming(false)
+	_set_sprinting(false)
 	var start_velocity := velocity + impulse_velocity
 	if not _ragdoll.start(start_velocity):
 		return
@@ -214,6 +219,7 @@ func _process_normal(delta: float) -> void:
 		speed = sprint_speed
 		if _stamina and direction.length_squared() > 0.0001:
 			_stamina.drain(sprint_stamina_per_second * delta)
+	_set_sprinting(speed == sprint_speed and direction.length_squared() > 0.0001)
 	var target := direction * speed
 
 	var accel := acceleration if is_on_floor() else air_acceleration
@@ -260,6 +266,13 @@ func _set_crouching(value: bool) -> void:
 	crouch_changed.emit(_crouching)
 
 
+func _set_sprinting(value: bool) -> void:
+	if value == _sprinting:
+		return
+	_sprinting = value
+	sprint_changed.emit(_sprinting)
+
+
 func _set_aiming(value: bool) -> void:
 	if value == _aiming:
 		return
@@ -300,6 +313,7 @@ func _try_roll() -> bool:
 		return false
 	_set_crouching(false)
 	_set_aiming(false)
+	_set_sprinting(false)
 	_roll_direction = direction.normalized()
 	_roll_flip = -1.0 if backward else 1.0
 	if not backward:

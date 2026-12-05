@@ -28,6 +28,9 @@ var _shake_strength: float = 0.0
 var _shake_time: float = 0.0
 var _shake_duration: float = 0.0
 var _base_fov: float = 75.0
+var _fov_tween: Tween
+## FOV cộng thêm (độ) cho hiệu ứng tốc độ; đổi qua `boost_fov`, cộng chung với giật FOV của shake.
+var fov_boost: float = 0.0
 
 
 func _ready() -> void:
@@ -49,18 +52,26 @@ func shake(strength: float, duration: float) -> void:
 	_shake_time = _shake_duration
 
 
+## Giãn FOV thêm `amount` độ trong `time` giây (0 = trả về bình thường).
+func boost_fov(amount: float, time: float) -> void:
+	if _fov_tween:
+		_fov_tween.kill()
+	_fov_tween = create_tween()
+	_fov_tween.tween_property(self, "fov_boost", amount, time)
+
+
 func _update_shake(delta: float) -> void:
 	if _shake_time <= 0.0:
 		_camera.h_offset = 0.0
 		_camera.v_offset = 0.0
-		_camera.fov = _base_fov
+		_camera.fov = _base_fov + fov_boost
 		return
 	_shake_time = maxf(_shake_time - delta, 0.0)
 	var k := _shake_time / _shake_duration
 	var amount := _shake_strength * k * k
 	_camera.h_offset = randf_range(-1.0, 1.0) * amount
 	_camera.v_offset = randf_range(-1.0, 1.0) * amount
-	_camera.fov = _base_fov + _shake_strength * 80.0 * k
+	_camera.fov = _base_fov + fov_boost + _shake_strength * 80.0 * k
 	if _shake_time <= 0.0:
 		_shake_strength = 0.0
 
