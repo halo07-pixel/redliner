@@ -33,6 +33,8 @@ enum Kind { MAIN, GROUND, SATELLITE }
 @export var forward_offset: float = 0.7
 @export var yaw_smoothing: float = 14.0
 @export var satellite_count: int = 6
+## Độ sáng chung của vòng phép, tia và ánh sáng (1.0 = như bản đầu, nhỏ hơn thì dịu lại).
+@export_range(0.2, 1.5, 0.05) var brightness: float = 0.75
 
 
 class Layer:
@@ -552,7 +554,7 @@ func _update_layer(layer: Layer, delta: float) -> void:
 	var scale_value := maxf(layer.scale_now, 0.0001)
 	layer.node.transform = Transform3D(rot.scaled(Vector3.ONE * scale_value), pos)
 	layer.node.visible = layer.scale_now > 0.001 and layer.intensity_now > 0.001 and dissolve < 0.999
-	layer.mat.set_shader_parameter("intensity", layer.intensity_now)
+	layer.mat.set_shader_parameter("intensity", layer.intensity_now * brightness)
 	layer.mat.set_shader_parameter("reveal", appear_raw)
 	layer.mat.set_shader_parameter("dissolve", dissolve)
 
@@ -569,8 +571,8 @@ func _update_beam() -> void:
 	_set_beam_transform(_beam_core, radius * 0.38, travel)
 	_beam_glow_mat.set_shader_parameter("progress", travel)
 	_beam_core_mat.set_shader_parameter("progress", travel)
-	_beam_glow_mat.set_shader_parameter("fade", fade)
-	_beam_core_mat.set_shader_parameter("fade", fade)
+	_beam_glow_mat.set_shader_parameter("fade", fade * (0.5 + 0.5 * brightness))
+	_beam_core_mat.set_shader_parameter("fade", fade * (0.5 + 0.5 * brightness))
 	if fade <= 0.001:
 		_beam_glow.visible = false
 		_beam_core.visible = false
@@ -601,7 +603,7 @@ func _tick_burst(burst: Burst, delta: float, flat: bool) -> void:
 		rot = Basis(Vector3.RIGHT, -PI * 0.5)
 		pos = Vector3(0.0, -chest_height + 0.06, forward_offset)
 	burst.node.transform = Transform3D(rot.scaled(Vector3.ONE * s), pos)
-	burst.mat.set_shader_parameter("intensity", burst.peak * fade)
+	burst.mat.set_shader_parameter("intensity", burst.peak * fade * brightness)
 
 
 func _update_light(delta: float) -> void:
@@ -611,7 +613,7 @@ func _update_light(delta: float) -> void:
 		base *= maxf(1.0 - _fz * 3.0, 0.0)
 	if _f >= 0.0:
 		base = 2.5 * SpellCurves.decay_pulse(_f, 2.5)
-	_light.light_energy = base + _flash * 3.0
+	_light.light_energy = (base + _flash * 3.0) * brightness
 	_light.position.z = -0.4 - (_beam_length * 0.25 * SpellCurves.ease_out_cubic(SpellCurves.segment(_f, 0.0, 0.3)) if _f >= 0.0 else 0.0)
 
 
