@@ -127,3 +127,5 @@ offset_bottom = 70.0
 grow_horizontal = 2
 script = ExtResource("4_bossbar")
 boss = NodePath("../../Boss")
+
+[connection signal="ground_impact" from="Boss" to="Player/MotionFx" method="on_ground_impact"]

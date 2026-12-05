@@ -14,6 +14,8 @@ signal phase_changed(phase: int)
 signal defeated
 ## Độ sáng báo đòn 0..1 (thân boss đỏ lên); hiệu ứng ánh sáng nghe signal này.
 signal glow_changed(amount: float)
+## Đòn chạm đất: boss đáp xuống (strength 1.0) hoặc đòn trúng (0.5). Hiệu ứng nghe signal này.
+signal ground_impact(at: Vector3, strength: float)
 
 enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 
@@ -281,6 +283,7 @@ func _update_hits(a: BossAttack, delta: float) -> void:
 		if _next_hit < a.hit_times.size() and rel >= a.hit_times[_next_hit]:
 			hitbox.damage = a.damage_for_hit(_next_hit) * (enraged_damage_scale if _phase > 1 else 1.0)
 			hitbox.activate()
+			ground_impact.emit(Vector3(hitbox.global_position.x, global_position.y, hitbox.global_position.z), 0.5)
 			_hit_left = a.active
 			_next_hit += 1
 	if _hit_left > 0.0:
@@ -365,6 +368,7 @@ func _launch(a: BossAttack, flat: Vector3) -> void:
 
 func _land() -> void:
 	_velocity_stop()
+	ground_impact.emit(global_position, 1.0)
 	_hit_base = _attack_time
 	_hits_enabled = true
 
