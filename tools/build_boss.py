@@ -47,6 +47,34 @@ def build_boss_geometry():
         mb.sphere(f"Hand_{side}", (k * bp.AX, 0.0, 0.86), 1.0, scale=(0.055, 0.07, 0.07),
                   segments=14, rings=10, joint=True)
 
+    # --- Thiết kế lại: bóng dáng nặng nề, vai rộng, giáp đỏ sẫm (tất cả gắn vào xương có sẵn).
+    # Cầu vai/cổ áo rộng: vai trông to hơn nhiều so với hông, bóng dáng hình tam giác ngược.
+    mb.sphere("Chest", (0, -0.01, 1.46), 1.0, scale=(0.30, 0.12, 0.085), segments=20, rings=10, joint=False)
+    # Giáp ngực đỏ sẫm nhô ra phía trước, và tấm lưng.
+    mb.sphere("Chest", (0, 0.075, 1.34), 1.0, scale=(0.17, 0.065, 0.15), segments=18, rings=10, joint=True)
+    mb.sphere("Chest", (0, -0.085, 1.36), 1.0, scale=(0.19, 0.06, 0.15), segments=18, rings=10, joint=False)
+    # Bụng thắt lại, đai hông và tấm khố trước.
+    mb.sphere("Hips", (0, 0.0, 0.99), 1.0, scale=(0.20, 0.13, 0.055), segments=18, rings=8, joint=True)
+    mb.sphere("Hips", (0, 0.095, 0.88), 1.0, scale=(0.085, 0.03, 0.15), segments=12, rings=8, joint=True)
+    # Gai sống lưng: bốn gai nhọn chạy dọc lưng.
+    for z, h in ((1.38, 0.10), (1.28, 0.09), (1.18, 0.075), (1.08, 0.06)):
+        bone = "Chest" if z > 1.2 else "Spine"
+        mb.loft(bone, [(z - 0.03, 0.026, 0.026, 0.0, -0.12), (z, 0.016, 0.016, 0.0, -0.12 - h * 0.4),
+                       (z + 0.04, 0.003, 0.003, 0.0, -0.12 - h)], 8, axis="Z", refine_level=0)
+    # Găng tay giáp ở cẳng tay và ống chân.
+    for side in ("L", "R"):
+        k = 1 if side == "L" else -1
+        mb.loft(f"LowerArm_{side}", [(1.14, 0.060, 0.060, 0.0, 0.0), (1.04, 0.088, 0.088, 0.0, 0.0),
+                                      (0.94, 0.098, 0.098, 0.0, 0.0), (0.88, 0.075, 0.075, 0.0, 0.0)],
+                14, cx=k * bp.AX, refine_level=1)
+        mb.loft(f"LowerLeg_{side}", [(0.46, 0.065, 0.065, 0.0, 0.0), (0.34, 0.088, 0.088, 0.0, 0.012),
+                                      (0.20, 0.080, 0.080, 0.0, 0.012), (0.12, 0.060, 0.060, 0.0, 0.0)],
+                14, cx=k * bp.LX, refine_level=1)
+    # Gờ lông mày giận dữ trên mắt.
+    for k in (1, -1):
+        mb.sphere("Head", (k * 0.05, 0.095, 1.765), 1.0, scale=(0.045, 0.02, 0.014),
+                  segments=10, rings=6, joint=True)
+
     # Mắt phát sáng: hai mặt cầu nhỏ phía trước đầu, vật liệu riêng (index 2).
     before = set(bm.faces)
     for k in (1, -1):
