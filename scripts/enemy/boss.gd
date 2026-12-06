@@ -89,6 +89,7 @@ var _hits_enabled: bool = true
 var _next_hit: int = 0
 var _hit_left: float = 0.0
 var _launched: bool = false
+var _landed: bool = false
 var _jump_point: Vector3 = Vector3.ZERO
 var _jump_velocity_xz: Vector3 = Vector3.ZERO
 
@@ -227,6 +228,7 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 	_next_hit = 0
 	_hit_left = 0.0
 	_launched = false
+	_landed = false
 	_configure_hitbox(attack)
 	_jump_point = _jump_target(attack, flat)
 	_play_clip(attack.clip, _time_scale)
@@ -256,11 +258,13 @@ func _update_movement(a: BossAttack, delta: float, target: Node3D, flat: Vector3
 	if a.is_jump():
 		if not _launched and _attack_time >= a.launch_time:
 			_launch(a, flat)
-		elif _launched:
+		elif _launched and not _landed:
 			velocity.x = _jump_velocity_xz.x
 			velocity.z = _jump_velocity_xz.z
 			if is_on_floor() and _attack_time > a.launch_time + 0.2:
 				_land()
+		elif _landed:
+			_apply_move(Vector3.ZERO, delta)
 		else:
 			_apply_move(Vector3.ZERO, delta)
 		return
@@ -367,6 +371,7 @@ func _launch(a: BossAttack, flat: Vector3) -> void:
 
 
 func _land() -> void:
+	_landed = true
 	_velocity_stop()
 	ground_impact.emit(global_position, 1.0)
 	_hit_base = _attack_time
