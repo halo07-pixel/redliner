@@ -343,7 +343,8 @@ func _try_roll() -> bool:
 func _process_roll(delta: float) -> void:
 	_state_timer = maxf(_state_timer - delta, 0.0)
 	var t := 1.0 - _state_timer / roll_duration
-	var speed := roll_speed * lerpf(1.15, 0.6, t)
+	# Bứt nhanh lúc đầu rồi chậm dần (quãng đường tổng gần như cũ).
+	var speed := roll_speed * (1.7 * pow(1.0 - t, 1.5) + 0.35)
 	velocity.x = _roll_direction.x * speed
 	velocity.z = _roll_direction.z * speed
 	# Lộn một vòng quanh tâm người (chưa có clip lăn riêng): xoay Body quanh trục ngang

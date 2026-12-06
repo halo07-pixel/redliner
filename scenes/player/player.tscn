@@ -279,6 +279,7 @@ body = NodePath("../Body")
 [connection signal="shake_requested" from="Spell" to="CameraRig" method="shake"]
 [connection signal="phase_changed" from="Spell" to="Animator" method="on_spell_phase"]
 [connection signal="attacked" from="Combat" to="Animator" method="on_attacked"]
+[connection signal="rolled" from="." to="Animator" method="on_rolled"]
 [connection signal="hit_landed" from="Body/Hitbox" to="MeleeFX" method="on_hit_landed"]
 [connection signal="crouch_changed" from="." to="Spell" method="set_crouching"]
 [connection signal="rolled" from="." to="Spell" method="on_rolled"]
