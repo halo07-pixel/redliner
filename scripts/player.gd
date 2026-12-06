@@ -11,6 +11,8 @@ signal recovered
 ## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
 signal ragdoll_started(velocity: Vector3)
 signal rolled
+## Phát khi cú lăn kết thúc (để hiệu ứng dừng vệt và bụi).
+signal roll_ended
 ## Đang chạy nước rút thật sự (đang đi và giữ phím sprint). Chỉ phát khi trạng thái đổi.
 signal sprint_changed(is_sprinting: bool)
 ## Vừa chạm đất sau khi rơi nhanh hơn `landing_min_speed` (m/s).
@@ -360,6 +362,7 @@ func _process_roll(delta: float) -> void:
 
 
 func _end_roll() -> void:
+	roll_ended.emit()
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position
 	if _roll_invulnerable:
