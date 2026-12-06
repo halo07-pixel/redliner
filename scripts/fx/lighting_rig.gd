@@ -20,7 +20,7 @@ const DOF_AMOUNT := 0.04
 const DOF_FADE_TIME := 0.35
 
 const VIGNETTE_ENABLED := true
-const VIGNETTE_STRENGTH := 0.55
+const VIGNETTE_STRENGTH := 0.4
 const VIGNETTE_INNER := 0.3  # bán kính (tính từ tâm màn hình) bắt đầu tối dần
 const VIGNETTE_OUTER := 0.8  # bán kính tối nhất
 const VIGNETTE_SHADER := """shader_type canvas_item;
@@ -34,7 +34,7 @@ void fragment() {
 """
 
 const GRADE_ENABLED := true
-const GRADE_BRIGHTNESS := 0.96
+const GRADE_BRIGHTNESS := 1.04
 const GRADE_CONTRAST := 1.08
 const GRADE_SATURATION := 0.9
 
