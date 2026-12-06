@@ -34,7 +34,12 @@ enum Kind { MAIN, GROUND, SATELLITE }
 @export var yaw_smoothing: float = 14.0
 @export var satellite_count: int = 6
 ## Độ sáng chung của vòng phép, tia và ánh sáng (1.0 = như bản đầu, nhỏ hơn thì dịu lại).
-@export_range(0.2, 1.5, 0.05) var brightness: float = 0.75
+@export_range(0.2, 1.5, 0.05) var brightness: float = 0.55
+## Độ rộng lõi tia so với quầng (nhỏ = lõi trắng nóng mảnh, rõ lớp hơn).
+@export_range(0.1, 0.6, 0.02) var beam_core_ratio: float = 0.24
+## Sóng xung kích trên mặt đất khi bắn: thời lượng (s) và độ sáng đỉnh.
+@export var shockwave_duration: float = 0.7
+@export var shockwave_peak: float = 1.6
 
 
 class Layer:
@@ -101,6 +106,8 @@ var _beam_core_mat: ShaderMaterial
 var _light: OmniLight3D
 var _flash: float = 0.0
 var _ring_front: Burst
+var _ring_ground: Burst
+var _p_embers: GPUParticles3D
 var _p_intake: GPUParticles3D
 var _p_burst: GPUParticles3D
 var _p_sparks: GPUParticles3D
@@ -180,9 +187,10 @@ func _add_layer(kind: int, order: int, art: Texture2D, radius: float, z: float, 
 func _build_beam() -> void:
 	_beam_glow_mat = ShaderMaterial.new()
 	_beam_glow_mat.shader = BEAM_SHADER
+	_beam_glow_mat.set_shader_parameter("intensity", 2.0)
 	_beam_core_mat = ShaderMaterial.new()
 	_beam_core_mat.shader = BEAM_SHADER
-	_beam_core_mat.set_shader_parameter("intensity", 6.0)
+	_beam_core_mat.set_shader_parameter("intensity", 5.0)
 	_beam_core_mat.set_shader_parameter("core_power", 0.8)
 	_beam_core_mat.set_shader_parameter("tint", Color(0.85, 1.0, 1.0, 1.0))
 	_beam_glow = _make_beam_mesh(_beam_glow_mat)
@@ -213,6 +221,7 @@ func _build_effects() -> void:
 	_light.position = Vector3(0.0, 0.0, -0.4)
 	add_child(_light)
 	_ring_front = _make_burst(ART_SAT[0], false)
+	_ring_ground = _make_burst(ART_GROUND, true)
 
 	_p_intake = _make_particles(110, 0.9, 0.07, false)
 	var intake := _p_intake.process_material as ParticleProcessMaterial
@@ -244,6 +253,18 @@ func _build_effects() -> void:
 	sparks.initial_velocity_max = 4.5
 	sparks.damping_min = 1.0
 	sparks.damping_max = 2.0
+
+	# Tàn lửa lơ lửng dọc đường tia: sống lâu hơn tia nên đường bắn còn lưu lại một lúc.
+	_p_embers = _make_particles(90, 1.8, 0.045, true)
+	var embers := _p_embers.process_material as ParticleProcessMaterial
+	embers.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(0.5, 0.5, 5.0)
+	embers.spread = 180.0
+	embers.initial_velocity_min = 0.2
+	embers.initial_velocity_max = 1.0
+	embers.gravity = Vector3(0.0, 0.5, 0.0)
+	embers.damping_min = 0.5
+	embers.damping_max = 1.0
 
 	_p_shards = _make_particles(70, 0.55, 0.12, true)
 	var shards := _p_shards.process_material as ParticleProcessMaterial
@@ -395,7 +416,13 @@ func _on_released(level: int, yaw: float) -> void:
 	_p_burst.emitting = true
 	_p_shards.restart()
 	_p_shards.emitting = true
+	var embers := _p_embers.process_material as ParticleProcessMaterial
+	embers.emission_box_extents = Vector3(_beam_radius, _beam_radius, length * 0.5)
+	_p_embers.position = Vector3(0.0, 0.0, -length * 0.5)
+	_p_embers.restart()
+	_p_embers.emitting = true
 	_trigger_burst(_ring_front, 0.55, 0.6, 4.0 + level, 3.0)
+	_trigger_burst(_ring_ground, shockwave_duration, 0.5, 4.0 + 1.5 * level, shockwave_peak)
 	_flash = 3.0
 	_beam_glow.visible = true
 	_beam_core.visible = true
@@ -420,10 +447,12 @@ func _apply_colors() -> void:
 		layer.mat.set_shader_parameter("accent", _skill.color_accent)
 	_ring_front.mat.set_shader_parameter("tint", _skill.color_main)
 	_ring_front.mat.set_shader_parameter("accent", _skill.color_accent)
+	_ring_ground.mat.set_shader_parameter("tint", _skill.color_main)
+	_ring_ground.mat.set_shader_parameter("accent", _skill.color_accent)
 	_beam_glow_mat.set_shader_parameter("tint", _skill.color_main)
 	_beam_glow_mat.set_shader_parameter("core_color", _skill.color_accent)
 	_light.light_color = _skill.color_main
-	for particles in [_p_intake, _p_burst, _p_sparks, _p_shards]:
+	for particles in [_p_intake, _p_burst, _p_sparks, _p_shards, _p_embers]:
 		(particles.process_material as ParticleProcessMaterial).color = _skill.color_main.lerp(_skill.color_accent, 0.35)
 
 
@@ -555,7 +584,7 @@ func _update_beam() -> void:
 	var fade := 1.0 - SpellCurves.ease_in_out(SpellCurves.segment(_f, 0.3, 0.5))
 	var radius := _beam_radius * (0.2 + 0.8 * swell) * thin
 	_set_beam_transform(_beam_glow, radius, travel)
-	_set_beam_transform(_beam_core, radius * 0.38, travel)
+	_set_beam_transform(_beam_core, radius * beam_core_ratio, travel)
 	_beam_glow_mat.set_shader_parameter("progress", travel)
 	_beam_core_mat.set_shader_parameter("progress", travel)
 	_beam_glow_mat.set_shader_parameter("fade", fade * (0.5 + 0.5 * brightness))
@@ -573,6 +602,7 @@ func _set_beam_transform(mesh: MeshInstance3D, radius: float, _travel: float) ->
 
 func _update_bursts(delta: float) -> void:
 	_tick_burst(_ring_front, delta, false)
+	_tick_burst(_ring_ground, delta, true)
 
 
 func _tick_burst(burst: Burst, delta: float, flat: bool) -> void:
@@ -611,7 +641,7 @@ func _check_finished() -> void:
 		done = _fz > 0.6
 	elif _f >= 0.0:
 		done = _f > _fade_start + 0.9
-	if done and _flash <= 0.0 and not _p_burst.emitting:
+	if done and _flash <= 0.0 and not _p_burst.emitting and not _p_embers.emitting:
 		_active = false
 		visible = false
 		set_process(false)

@@ -7,8 +7,10 @@ uniform sampler2D art : filter_linear, repeat_disable;
 uniform vec4 tint : source_color = vec4(0.25, 1.0, 0.7, 1.0);
 uniform vec4 accent : source_color = vec4(0.9, 1.0, 1.0, 1.0);
 uniform float intensity = 1.0;
-uniform float glow_near = 0.35;
-uniform float glow_far = 0.2;
+uniform float glow_near = 0.22;
+uniform float glow_far = 0.10;
+// Nét sắc trắng nóng ở đường vẽ chính (giữ cạnh vòng rõ khi quầng đã giảm).
+uniform float edge_hot = 0.35;
 // Hiện dần: quét theo góc kết hợp lan từ tâm ra (0 = ẩn hết, 1 = hiện hết).
 uniform float reveal : hint_range(0.0, 1.0) = 1.0;
 // Tan dần thành hạt (0 = nguyên vẹn, 1 = biến mất).
@@ -58,7 +60,7 @@ void fragment() {
 
 	vec3 base = mix(tint.rgb, accent.rgb, clamp(t.r * 0.55, 0.0, 1.0));
 	vec3 col = base * line * (1.0 + sweep * sweep_strength * 2.0);
-	col += accent.rgb * (edge * t.r * 2.5 + burn * t.r * 2.0);
+	col += accent.rgb * (edge * t.r * 2.5 + burn * t.r * 2.0 + t.r * edge_hot);
 	col *= intensity * shown * keep * scan * rim;
 	ALBEDO = col;
 	ALPHA = 1.0;
