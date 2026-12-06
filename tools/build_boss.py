@@ -20,6 +20,7 @@ COLOR_JOINT = (0.42, 0.07, 0.05, 1.0)
 COLOR_EYE = (1.0, 0.25, 0.1, 1.0)
 EYE_MATERIAL = 2
 
+bp.OUTFIT = False  # boss không mặc trang phục pháp sư của người chơi
 _original_geometry = bp.build_geometry
 _original_character = bp.build_character
 _original_animations = bp.build_animations
