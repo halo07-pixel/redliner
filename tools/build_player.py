@@ -319,12 +319,13 @@ def build_geometry():
 
 
 # ---------------------------------------------------------------- scene objects
-def make_material(name, color, roughness):
+def make_material(name, color, roughness, metallic=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = color
     bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
     mat.diffuse_color = color
     return mat
 
@@ -336,7 +337,7 @@ def build_character(collection):
     tri_count = len(mesh.polygons)
     bm.free()
     mesh.materials.append(make_material("Mannequin", COLOR_BODY, 0.55))
-    mesh.materials.append(make_material("Joint", COLOR_JOINT, 0.45))
+    mesh.materials.append(make_material("Joint", COLOR_JOINT, 0.35, 0.45))
 
     obj = bpy.data.objects.new("PlayerMesh", mesh)
     collection.objects.link(obj)
