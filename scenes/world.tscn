@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/fx/lighting_rig.gd" id="5_lighting"]
 [ext_resource type="Script" path="res://scripts/fx/cinematic_camera.gd" id="6_cinecam"]
 [ext_resource type="Script" path="res://scripts/fx/boss_fx.gd" id="7_bossfx"]
+[ext_resource type="Script" path="res://scripts/world/arena_builder.gd" id="8_arena"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -60,8 +61,10 @@ glow_bloom = 0.05
 glow_blend_mode = 1
 glow_hdr_threshold = 1.2
 fog_enabled = true
-fog_light_color = Color(0.20, 0.26, 0.38, 1)
-fog_density = 0.001
+fog_light_color = Color(0.34, 0.44, 0.62, 1)
+fog_density = 0.004
+fog_sky_affect = 0.5
+fog_aerial_perspective = 0.4
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.002
 volumetric_fog_albedo = Color(0.55, 0.65, 0.85, 1)
@@ -74,7 +77,7 @@ environment = SubResource("Environment_main")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.86603, 0, 0.5, 0.38302, 0.64279, -0.66341, -0.32139, 0.76604, 0.55667, 0, 10, 0)
-light_color = Color(0.62, 0.72, 0.95, 1)
+light_color = Color(1.0, 0.88, 0.72, 1)
 light_energy = 1.25
 light_angular_distance = 0.6
 light_volumetric_fog_energy = 1.0
@@ -109,6 +112,9 @@ cast_shadow = 0
 
 [node name="Collision" type="CollisionShape3D" parent="Ground"]
 shape = SubResource("WorldBoundaryShape3D_ground")
+
+[node name="Arena" type="Node3D" parent="."]
+script = ExtResource("8_arena")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
