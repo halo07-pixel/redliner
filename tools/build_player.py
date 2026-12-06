@@ -831,6 +831,29 @@ def attack_actions(arm_obj):
     return [key_poses(arm_obj, "attack_a", slash(1)), key_poses(arm_obj, "attack_b", slash(-1))]
 
 
+def hit_actions(arm_obj):
+    """Bị đánh: thân trên giật ngửa ngắn (~0.3 s, 30 khung/giây) rồi về. Chỉ thân trên được dùng
+    (AnimationNodeOneShot lọc xương), chân vẫn đi/chạy. Góc x dương = ngả ra sau (âm = cúi tới)."""
+    stand = idle_pose(0.0)
+
+    def P(over):
+        return {**stand, **over}
+
+    recoil = P({
+        "Spine": (0.16, 0.0, 0.05), "Chest": (0.30, 0.0, 0.07),
+        "Neck": (0.12, 0.0, 0.0), "Head": (0.24, 0.0, -0.05),
+        "UpperArm_L": (0.30, 0, 0.50), "UpperArm_R": (0.30, 0, -0.50),
+        "LowerArm_L": (0.35, 0, 0), "LowerArm_R": (0.35, 0, 0),
+    })
+    settle = P({
+        "Spine": (0.07, 0.0, 0.02), "Chest": (0.12, 0.0, 0.03),
+        "Neck": (0.05, 0.0, 0.0), "Head": (0.10, 0.0, -0.02),
+        "UpperArm_L": (0.2, 0, 0.25), "UpperArm_R": (0.2, 0, -0.25),
+        "LowerArm_L": (0.25, 0, 0), "LowerArm_R": (0.25, 0, 0),
+    })
+    return [key_poses(arm_obj, "hit_react", [(1, P({})), (3, recoil), (6, settle), (10, P({}))])]
+
+
 def roll_actions(arm_obj):
     """Cú lăn: nhún xuống chuẩn bị, thu người (gối lên ngực, tay ôm, đầu cúi) trong lúc thân xoay do
     script player.gd điều khiển, rồi bung người đứng dậy. Toàn thân (không lọc xương)."""
@@ -890,6 +913,7 @@ def build_animations(arm_obj):
     actions += fall_actions(arm_obj)
     actions += spell_actions(arm_obj)
     actions += attack_actions(arm_obj)
+    actions += hit_actions(arm_obj)
     actions += roll_actions(arm_obj)
     arm_obj.animation_data.action = actions[0]
     return actions

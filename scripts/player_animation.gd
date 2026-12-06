@@ -33,6 +33,13 @@ extends Node
 @export var lean_accel: float = 0.008
 @export var lean_turn: float = 0.012
 @export var lean_smoothing: float = 8.0
+## Squash/stretch bằng lò xo giảm chấn (có overshoot): đáp đất ép xuống rồi bật lại, lăn nén nhẹ.
+@export var squash_enabled: bool = true
+@export var squash_land_max: float = 0.22  # độ ép tối đa khi đáp đất mạnh
+@export var squash_land_ref_speed: float = 14.0  # tốc độ rơi (m/s) cho độ ép tối đa
+@export var squash_roll: float = 0.10
+@export var squash_stiffness: float = 900.0
+@export var squash_damping: float = 26.0
 
 const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
@@ -43,6 +50,8 @@ const REQUIRED_CLIPS: Array[StringName] = [
 const SPELL_CLIPS: Array[StringName] = [&"spell_cast", &"spell_hold", &"spell_release"]
 ## Clip đánh gậy (tùy chọn): hai đòn luân phiên, phát đè lên thân trên bằng AnimationNodeOneShot.
 const ATTACK_CLIPS: Array[StringName] = [&"attack_a", &"attack_b"]
+## Clip bị đánh (tùy chọn): thân trên giật ngửa ngắn, phát đè bằng OneShot (cùng bộ lọc xương với đánh).
+const HIT_CLIP: StringName = &"hit_react"
 ## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
 const ROLL_CLIP: StringName = &"roll"
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
@@ -75,6 +84,11 @@ var _spell_weight: float = 0.0
 var _spell_target: float = 0.0
 var _has_attack: bool = false
 var _has_roll: bool = false
+var _has_hit: bool = false
+var _squash: float = 0.0  # 0 = bình thường, dương = ép (thấp và bè), âm = giãn
+var _squash_velocity: float = 0.0
+var _squash_applied: float = 0.0
+var _squash_last_scale: Vector3 = Vector3.ONE
 var _roll_left: float = 0.0
 var _prev_speed: float = 0.0
 var _attack_index: int = 0
@@ -114,6 +128,12 @@ func _ready() -> void:
 	if _has_attack:
 		for clip in ATTACK_CLIPS:
 			_anim_player.get_animation(clip).loop_mode = Animation.LOOP_NONE
+
+	_has_hit = _anim_player.has_animation(HIT_CLIP)
+	if _has_hit:
+		_anim_player.get_animation(HIT_CLIP).loop_mode = Animation.LOOP_NONE
+	else:
+		push_warning("Thiếu animation bị đánh: hit_react (bỏ qua lớp bị đánh)")
 
 	_has_roll = _anim_player.has_animation(ROLL_CLIP)
 	if _has_roll:
@@ -205,6 +225,15 @@ func _build_tree() -> void:
 			root.connect_node(node_name, 1, StringName(String(clip) + "_clip"))
 			last = node_name
 			x += 300.0
+	if _has_hit:
+		var hit_shot := _build_attack_oneshot(HIT_CLIP)
+		hit_shot.fadein_time = 0.03
+		hit_shot.fadeout_time = 0.12
+		root.add_node(&"hit_clip", _clip(HIT_CLIP), Vector2(x_roll() - 300.0, 200))
+		root.add_node(&"HitShot", hit_shot, Vector2(x_roll() - 300.0, 0))
+		root.connect_node(&"HitShot", 0, last)
+		root.connect_node(&"HitShot", 1, &"hit_clip")
+		last = &"HitShot"
 	if _has_roll:
 		var roll_shot := AnimationNodeOneShot.new()
 		roll_shot.fadein_time = 0.04
@@ -301,11 +330,11 @@ func _build_move_node() -> AnimationNodeBlendTree:
 	space.min_space = Vector2(-limit, -limit)
 	space.max_space = Vector2(limit, limit)
 	space.sync = true
-	space.add_blend_point(_clip(&"walk"), Vector2(0.0, walk_reference_speed))
-	space.add_blend_point(_clip(&"run"), Vector2(0.0, run_reference_speed))
-	space.add_blend_point(_clip(&"walk_back"), Vector2(0.0, -walk_reference_speed))
-	space.add_blend_point(_clip(&"strafe_left"), Vector2(-strafe_reference_speed, 0.0))
-	space.add_blend_point(_clip(&"strafe_right"), Vector2(strafe_reference_speed, 0.0))
+	space.add_blend_point(_clip(&"walk"), Vector2(0.0, walk_reference_speed), -1, &"walk")
+	space.add_blend_point(_clip(&"run"), Vector2(0.0, run_reference_speed), -1, &"run")
+	space.add_blend_point(_clip(&"walk_back"), Vector2(0.0, -walk_reference_speed), -1, &"walk_back")
+	space.add_blend_point(_clip(&"strafe_left"), Vector2(-strafe_reference_speed, 0.0), -1, &"strafe_left")
+	space.add_blend_point(_clip(&"strafe_right"), Vector2(strafe_reference_speed, 0.0), -1, &"strafe_right")
 	return _with_time_scale(space)
 
 
@@ -348,6 +377,38 @@ func _physics_process(delta: float) -> void:
 	_update_lean(speed, delta)
 	_update_grip(delta)
 	_update_spell(delta)
+	_update_squash(delta)
+
+
+## Lò xo giảm chấn cho squash/stretch. Nhân lên scale hiện tại của model (đã gồm build), nên
+## không ghi đè scale theo dáng người; bỏ phần đã nhân ở khung trước rồi nhân phần mới.
+func _update_squash(delta: float) -> void:
+	if model == null:
+		return
+	# Có nơi khác (đổi dáng người) đặt lại scale: coi scale mới là gốc, bỏ phần squash đã nhân trước đó.
+	if not model.scale.is_equal_approx(_squash_last_scale):
+		_squash_applied = 0.0
+		_squash_last_scale = model.scale
+	if not squash_enabled or _down:
+		_squash = 0.0
+		_squash_velocity = 0.0
+	else:
+		_squash_velocity += (-squash_stiffness * _squash - squash_damping * _squash_velocity) * delta
+		_squash += _squash_velocity * delta
+		_squash = clampf(_squash, -0.3, 0.4)
+	if absf(_squash) < 0.0005 and absf(_squash_velocity) < 0.005:
+		_squash = 0.0
+		_squash_velocity = 0.0
+	if _squash == _squash_applied:
+		return
+	model.scale = model.scale / _squash_factor(_squash_applied) * _squash_factor(_squash)
+	_squash_applied = _squash
+	_squash_last_scale = model.scale
+
+
+static func _squash_factor(amount: float) -> Vector3:
+	# Gần như bảo toàn thể tích: thấp đi bao nhiêu thì bè ra khoảng nửa đó.
+	return Vector3(1.0 + amount * 0.5, 1.0 - amount, 1.0 + amount * 0.5)
 
 
 func _update_spell(delta: float) -> void:
@@ -495,7 +556,7 @@ func on_spell_phase(phase: int, _level: int) -> void:
 
 
 func x_roll() -> float:
-	return 1200.0 + 300.0 * ATTACK_CLIPS.size()
+	return 1200.0 + 300.0 * (ATTACK_CLIPS.size() + 1)
 
 
 ## Nối với signal `rolled` của Player: phát clip lăn đè toàn thân.
@@ -503,7 +564,24 @@ func on_rolled() -> void:
 	if not _has_roll or _tree == null or not _tree.active or _down:
 		return
 	_roll_left = _anim_player.get_animation(ROLL_CLIP).length
+	if squash_enabled:
+		_squash = maxf(_squash, squash_roll)
 	_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với signal `landed` của Player: ép xuống theo tốc độ rơi, lò xo sẽ bật lại có overshoot.
+func on_landed(fall_speed: float) -> void:
+	if not squash_enabled or _down:
+		return
+	_squash = maxf(_squash, squash_land_max * clampf(fall_speed / squash_land_ref_speed, 0.25, 1.0))
+	_squash_velocity = 0.0
+
+
+## Nối với signal `damaged` của Health người chơi: giật ngửa thân trên (không phát khi đang lăn).
+func on_damaged(amount: float, _source: Node) -> void:
+	if not _has_hit or _tree == null or not _tree.active or _down or _roll_left > 0.0 or amount <= 0.0:
+		return
+	_tree.set("parameters/HitShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 ## Nối với signal `attacked` của PlayerCombat: phát đòn đánh kế tiếp (A rồi B luân phiên).
