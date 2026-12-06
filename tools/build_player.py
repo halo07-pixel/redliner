@@ -154,7 +154,7 @@ class MeshBuilder:
             f.material_index = 1 if joint else 0
             f.smooth = True
 
-    def loft(self, bone, rings, sides, cx=0.0, axis="Z", blends=(), refine_level=None):
+    def loft(self, bone, rings, sides, cx=0.0, axis="Z", blends=(), refine_level=None, joint=False):
         """Khối tròn dọc theo một trục.
         rings: (vị trí, bán kính a, bán kính b, tâm ngang, tâm dọc).
         blends: [(vị trí khớp, xương kia, độ dài vùng pha trộn)]."""
@@ -182,7 +182,7 @@ class MeshBuilder:
                                            ring_verts[r + 1][j], ring_verts[r + 1][i])))
         faces.append(bm.faces.new(ring_verts[0][::-1]))
         faces.append(bm.faces.new(ring_verts[-1]))
-        self._finish(faces, False)
+        self._finish(faces, joint)
 
     def sphere(self, bone, center, radius, other=None, scale=(1, 1, 1),
                segments=JOINT_SEGMENTS, rings=JOINT_RINGS, joint=True):
@@ -211,6 +211,37 @@ def build_fingers(mb, side, ax):
                      (z - length, r * (0.6 if last else 0.85), r * (0.6 if last else 0.85), 0, y)]
             mb.loft(f"{name}{i}_{side}", rings, 6, cx=ax, refine_level=0)
             z -= length
+
+
+# Trang phục pháp sư (mũ trùm, khăn, đai, găng, ủng) — boss tắt cờ này vì dùng lại hàm dựng thân.
+OUTFIT = True
+
+
+def build_outfit(mb):
+    """Các mảnh trang phục gắn vào xương có sẵn (joint=True: dùng vật liệu phụ màu đậm)."""
+    # Mũ trùm đầu: nửa cầu phủ đỉnh và sau đầu, chừa mặt
+    mb.sphere("Head", (0, -0.018, 1.727), 1.0, scale=(0.104, 0.118, 0.100), segments=24, rings=12, joint=True)
+    # Khăn quàng cổ và cổ áo
+    mb.loft("Neck", [(1.50, .085, .075, 0, 0), (1.55, .078, .070, 0, 0.004), (1.60, .062, .058, 0, 0)],
+            16, blends=[(1.49, "Chest", 0.03)], refine_level=1, joint=True)
+    # Áo choàng ngắn che vai (mantle) và đai lưng có túi
+    mb.sphere("Chest", (0, -0.005, 1.455), 1.0, scale=(0.265, 0.125, 0.075), segments=20, rings=10, joint=True)
+    mb.loft("Hips", [(0.90, .150, .108, 0, 0), (0.93, .160, .118, 0, 0), (0.96, .150, .108, 0, 0)],
+            SIDES_BODY, refine_level=1, joint=True)
+    mb.sphere("Hips", (0.17, 0.02, 0.90), 1.0, scale=(0.045, 0.06, 0.07), segments=12, rings=8, joint=True)
+    # Tà áo trước và sau thắt lưng
+    mb.sphere("Hips", (0, 0.09, 0.84), 1.0, scale=(0.10, 0.03, 0.14), segments=12, rings=8, joint=True)
+    mb.sphere("Hips", (0, -0.09, 0.84), 1.0, scale=(0.12, 0.03, 0.16), segments=12, rings=8, joint=True)
+    for side, k in (("L", 1), ("R", -1)):
+        # Găng tay ở cẳng tay
+        mb.loft(f"LowerArm_{side}", [(1.10, .050, .050, 0, 0), (1.03, .055, .055, 0, 0), (0.96, .042, .042, 0, 0)],
+                SIDES_LIMB, cx=k * AX, refine_level=1, joint=True)
+        # Ủng cao tới gần gối: cổ ủng trên cẳng chân
+        mb.loft(f"LowerLeg_{side}", [(0.30, .056, .060, 0, -.004), (0.20, .048, .050, 0, 0),
+                                       (0.12, .042, .042, 0, 0)],
+                SIDES_LIMB, cx=k * LX, refine_level=1, joint=True)
+        mb.loft(f"LowerLeg_{side}", [(0.33, .060, .064, 0, -.004), (0.31, .066, .068, 0, -.004), (0.29, .056, .060, 0, -.004)],
+                SIDES_LIMB, cx=k * LX, refine_level=0, joint=True)
 
 
 def build_geometry():
@@ -279,6 +310,8 @@ def build_geometry():
         mb.sphere(ul, (lx, 0, 0.50), .062, other=ll)
         mb.sphere(ll, (lx, 0, 0.09), .046, other=ft)
 
+    if OUTFIT:
+        build_outfit(mb)
     bm = mb.bm
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
