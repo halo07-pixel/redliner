@@ -1,4 +1,4 @@
-[gd_scene load_steps=42 format=3]
+[gd_scene load_steps=43 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="30_toast"]
 [ext_resource type="Script" path="res://scripts/fx/motion_fx.gd" id="31_motionfx"]
 [ext_resource type="Shader" path="res://shaders/swing_arc.gdshader" id="32_swingarc"]
+[ext_resource type="Script" path="res://scripts/fx/melee_fx.gd" id="33_meleefx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -161,6 +162,10 @@ body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 swing = NodePath("../Body/Hitbox/Swing")
 
+[node name="MeleeFX" type="Node" parent="." node_paths=PackedStringArray("source")]
+script = ExtResource("33_meleefx")
+source = NodePath("..")
+
 [node name="Respawner" type="Node" parent="." node_paths=PackedStringArray("character", "health")]
 script = ExtResource("23_respawn")
 character = NodePath("..")
@@ -274,6 +279,7 @@ body = NodePath("../Body")
 [connection signal="shake_requested" from="Spell" to="CameraRig" method="shake"]
 [connection signal="phase_changed" from="Spell" to="Animator" method="on_spell_phase"]
 [connection signal="attacked" from="Combat" to="Animator" method="on_attacked"]
+[connection signal="hit_landed" from="Body/Hitbox" to="MeleeFX" method="on_hit_landed"]
 [connection signal="crouch_changed" from="." to="Spell" method="set_crouching"]
 [connection signal="rolled" from="." to="Spell" method="on_rolled"]
 [connection signal="knocked_down" from="." to="Spell" method="on_knocked_down"]

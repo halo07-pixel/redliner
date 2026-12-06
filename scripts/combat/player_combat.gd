@@ -17,12 +17,16 @@ signal attacked
 @export var swing: Node3D
 @export var cooldown: float = 0.5
 @export var active_time: float = 0.25
+## Màu và độ dài đuôi vệt cung theo từng đòn (luân phiên, khớp clip attack_a/attack_b).
+@export var swing_tints: Array[Color] = [Color(1.0, 0.85, 0.4), Color(0.55, 0.9, 1.0)]
+@export var swing_trails: Array[float] = [4.5, 3.2]
 
 var blocked: bool = false
 var _casting: bool = false
 var _yaw: float = 0.0
 var _cooldown_left: float = 0.0
 var _active_left: float = 0.0
+var _swing_count: int = 0
 
 
 func _ready() -> void:
@@ -65,6 +69,11 @@ func try_attack() -> bool:
 	if swing:
 		swing.visible = true
 		swing.set_instance_shader_parameter(&"progress", 0.0)
+		var variant := _swing_count % swing_tints.size()
+		swing.set_instance_shader_parameter(&"tint", Vector3(swing_tints[variant].r, swing_tints[variant].g, swing_tints[variant].b))
+		swing.set_instance_shader_parameter(&"flip", float(_swing_count % 2))
+		swing.set_instance_shader_parameter(&"trail", swing_trails[variant % swing_trails.size()])
+	_swing_count += 1
 	_cooldown_left = cooldown
 	_active_left = active_time
 	attacked.emit()
