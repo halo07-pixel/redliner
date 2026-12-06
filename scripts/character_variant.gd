@@ -25,6 +25,10 @@ const BUILD_SCALES: Dictionary = {
 	Build.STOCKY: Vector3(1.18, 1.0, 1.18),
 }
 const JOINT_DARKEN: float = 0.38
+## Viền sáng (rim) để nhân vật tách khỏi nền tối; khớp hơi kim loại để bắt sáng.
+const RIM_AMOUNT: float = 0.5
+const RIM_TINT: float = 0.5
+const JOINT_METALLIC: float = 0.4
 
 @export var model: Node3D
 @export var team: Team = Team.NEUTRAL:
@@ -68,9 +72,16 @@ func _apply_team() -> void:
 	var body_material := StandardMaterial3D.new()
 	body_material.albedo_color = body_color
 	body_material.roughness = 0.55
+	body_material.rim_enabled = true
+	body_material.rim = RIM_AMOUNT
+	body_material.rim_tint = RIM_TINT
 	var joint_material := StandardMaterial3D.new()
 	joint_material.albedo_color = body_color.darkened(JOINT_DARKEN)
 	joint_material.roughness = 0.45
+	joint_material.metallic = JOINT_METALLIC
+	joint_material.rim_enabled = true
+	joint_material.rim = RIM_AMOUNT
+	joint_material.rim_tint = RIM_TINT
 
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := node as MeshInstance3D

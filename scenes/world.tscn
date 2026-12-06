@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/fx/cinematic_camera.gd" id="6_cinecam"]
 [ext_resource type="Script" path="res://scripts/fx/boss_fx.gd" id="7_bossfx"]
 [ext_resource type="Script" path="res://scripts/world/arena_builder.gd" id="8_arena"]
+[ext_resource type="Script" path="res://scripts/fx/surface_polish.gd" id="9_polish"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -121,6 +122,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 
 [node name="Boss" parent="." instance=ExtResource("3_boss")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -12)
+
+[node name="BossSurface" type="Node" parent="." node_paths=PackedStringArray("model")]
+script = ExtResource("9_polish")
+model = NodePath("../Boss/Body/Model")
 
 [node name="BossFX" type="Node" parent="." node_paths=PackedStringArray("boss")]
 script = ExtResource("7_bossfx")

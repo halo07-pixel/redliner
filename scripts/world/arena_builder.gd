@@ -19,6 +19,15 @@ const MOUNTAIN_FAR := Color(0.34, 0.44, 0.62)  # trùng màu đường chân tr�
 const TORCH_COLOR := Color(1.0, 0.62, 0.30)
 const RIM_COLOR := Color(0.55, 0.75, 1.0)
 const RIM_ENERGY := 0.5
+## Đá: normal map + độ nhám biến thiên sinh từ noise (không cần asset ngoài).
+const STONE_NORMAL_STRENGTH := 0.9
+const STONE_BUMP := 7.0
+const STONE_ROUGH_MIN := 0.62
+const STONE_ROUGH_MAX := 1.0
+## Đuốc: cột sắt + lửa hạt cộng tàn lửa.
+const TORCH_POST_COLOR := Color(0.09, 0.08, 0.08)
+const FLAME_PARTICLES := 22
+const EMBER_PARTICLES := 8
 
 var _rng := RandomNumberGenerator.new()
 var _stone_material: StandardMaterial3D
@@ -45,7 +54,38 @@ func _make_stone_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.albedo_texture = texture
-	mat.roughness = 0.92
+	# Nhấp nhô bề mặt: noise đậm hơn, đổi thành normal map.
+	var bump_noise := FastNoiseLite.new()
+	bump_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	bump_noise.frequency = 0.09
+	bump_noise.fractal_octaves = 4
+	bump_noise.seed = 11
+	var normal_texture := NoiseTexture2D.new()
+	normal_texture.noise = bump_noise
+	normal_texture.seamless = true
+	normal_texture.as_normal_map = true
+	normal_texture.bump_strength = STONE_BUMP
+	normal_texture.width = 512
+	normal_texture.height = 512
+	mat.normal_enabled = true
+	mat.normal_texture = normal_texture
+	mat.normal_scale = STONE_NORMAL_STRENGTH
+	# Độ nhám loang lổ: chỗ nhẵn bắt sáng đuốc, chỗ thô thì mờ.
+	var rough_noise := FastNoiseLite.new()
+	rough_noise.frequency = 0.05
+	rough_noise.seed = 23
+	var rough_ramp := Gradient.new()
+	rough_ramp.offsets = PackedFloat32Array([0.0, 1.0])
+	rough_ramp.colors = PackedColorArray([Color(STONE_ROUGH_MIN, 0, 0), Color(STONE_ROUGH_MAX, 0, 0)])
+	var rough_texture := NoiseTexture2D.new()
+	rough_texture.noise = rough_noise
+	rough_texture.color_ramp = rough_ramp
+	rough_texture.seamless = true
+	rough_texture.width = 256
+	rough_texture.height = 256
+	mat.roughness = 1.0
+	mat.roughness_texture = rough_texture
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(0.35, 0.35, 0.35)
 	return mat
@@ -160,6 +200,8 @@ func _add_torch(at: Vector3, height: float) -> void:
 	flame.position = at + Vector3(0.0, height, 0.0)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(flame)
+	_add_torch_post(at, height)
+	_add_flame_particles(flame)
 	var light := OmniLight3D.new()
 	light.light_color = TORCH_COLOR
 	light.omni_range = 11.0
@@ -170,6 +212,82 @@ func _add_torch(at: Vector3, height: float) -> void:
 	tween.tween_property(light, "light_energy", _rng.randf_range(1.4, 1.8), _rng.randf_range(0.18, 0.3))
 	tween.tween_property(light, "light_energy", _rng.randf_range(2.1, 2.6), _rng.randf_range(0.18, 0.3))
 	_torch_tweens.append(tween)
+
+
+## Cột sắt đỡ đuốc, để ngọn lửa không lơ lửng giữa không trung.
+func _add_torch_post(at: Vector3, height: float) -> void:
+	var post := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.05
+	mesh.bottom_radius = 0.08
+	mesh.height = height
+	post.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = TORCH_POST_COLOR
+	mat.metallic = 0.6
+	mat.roughness = 0.5
+	post.material_override = mat
+	post.position = at + Vector3(0.0, height * 0.5 - 0.05, 0.0)
+	add_child(post)
+
+
+## Lửa bằng hạt cộng sáng bay lên + vài tàn lửa; gắn vào bóng lửa nên theo vị trí đuốc.
+func _add_flame_particles(flame: Node3D) -> void:
+	var flame_particles := _make_fire_particles(FLAME_PARTICLES, 0.6, 0.42, TORCH_COLOR, 0.9, 0.0)
+	flame_particles.position = Vector3(0.0, 0.05, 0.0)
+	flame.add_child(flame_particles)
+	var embers := _make_fire_particles(EMBER_PARTICLES, 1.4, 0.07, Color(1.0, 0.8, 0.45), 1.8, 25.0)
+	embers.position = Vector3(0.0, 0.1, 0.0)
+	flame.add_child(embers)
+
+
+func _make_fire_particles(amount: int, lifetime: float, size: float, color: Color,
+		speed: float, spread: float) -> GPUParticles3D:
+	var particles := GPUParticles3D.new()
+	particles.amount = amount
+	particles.lifetime = lifetime
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.visibility_aabb = AABB(Vector3(-2.0, -1.0, -2.0), Vector3(4.0, 5.0, 4.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 12.0 + spread
+	pm.initial_velocity_min = speed * 0.6
+	pm.initial_velocity_max = speed
+	pm.gravity = Vector3(0.0, 0.4, 0.0)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.1
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 0.35, 0.1, 0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
+	particles.process_material = pm
+	var soft := Gradient.new()
+	soft.offsets = PackedFloat32Array([0.0, 1.0])
+	soft.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = soft
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 64
+	texture.height = 64
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_texture = texture
+	mat.albedo_color = color
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = mat
+	particles.draw_pass_1 = quad
+	return particles
 
 
 func _build_mountains() -> void:
