@@ -28,7 +28,9 @@ extends Node
 @export var turn_stop_rate: float = 0.6
 @export var land_duration: float = 0.35
 @export var land_min_duration: float = 0.12
-@export var lean_forward: float = 0.10
+@export var lean_forward: float = 0.14
+## Nghiêng thêm khi tăng tốc (ngả tới) và phanh (ngả ra sau), rad cho mỗi m/s^2.
+@export var lean_accel: float = 0.008
 @export var lean_turn: float = 0.012
 @export var lean_smoothing: float = 8.0
 
@@ -41,6 +43,8 @@ const REQUIRED_CLIPS: Array[StringName] = [
 const SPELL_CLIPS: Array[StringName] = [&"spell_cast", &"spell_hold", &"spell_release"]
 ## Clip đánh gậy (tùy chọn): hai đòn luân phiên, phát đè lên thân trên bằng AnimationNodeOneShot.
 const ATTACK_CLIPS: Array[StringName] = [&"attack_a", &"attack_b"]
+## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
+const ROLL_CLIP: StringName = &"roll"
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head", "UpperArm", "LowerArm", "Hand"]
 const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
@@ -70,6 +74,9 @@ var _spell_playback: AnimationNodeStateMachinePlayback
 var _spell_weight: float = 0.0
 var _spell_target: float = 0.0
 var _has_attack: bool = false
+var _has_roll: bool = false
+var _roll_left: float = 0.0
+var _prev_speed: float = 0.0
 var _attack_index: int = 0
 
 
@@ -107,6 +114,12 @@ func _ready() -> void:
 	if _has_attack:
 		for clip in ATTACK_CLIPS:
 			_anim_player.get_animation(clip).loop_mode = Animation.LOOP_NONE
+
+	_has_roll = _anim_player.has_animation(ROLL_CLIP)
+	if _has_roll:
+		_anim_player.get_animation(ROLL_CLIP).loop_mode = Animation.LOOP_NONE
+	else:
+		push_warning("Thiếu animation lăn: roll (bỏ qua clip lăn)")
 
 	# Signal up: player báo trạng thái, animator chỉ lắng nghe.
 	character.connect(&"crouch_changed", _on_crouch_changed)
@@ -192,6 +205,15 @@ func _build_tree() -> void:
 			root.connect_node(node_name, 1, StringName(String(clip) + "_clip"))
 			last = node_name
 			x += 300.0
+	if _has_roll:
+		var roll_shot := AnimationNodeOneShot.new()
+		roll_shot.fadein_time = 0.04
+		roll_shot.fadeout_time = 0.12
+		root.add_node(&"roll_clip", _clip(ROLL_CLIP), Vector2(x_roll(), 200))
+		root.add_node(&"RollShot", roll_shot, Vector2(x_roll(), 0))
+		root.connect_node(&"RollShot", 0, last)
+		root.connect_node(&"RollShot", 1, &"roll_clip")
+		last = &"RollShot"
 	root.connect_node(&"output", 0, last)
 
 	_tree = AnimationTree.new()
@@ -420,8 +442,12 @@ func _update_locomotion(speed: float) -> void:
 func _update_lean(speed: float, delta: float) -> void:
 	if pivot == null:
 		return
-	var on_floor := character.is_on_floor() and not _down and not _crouching
-	var target_pitch := -lean_forward * clampf(speed / 8.0, 0.0, 1.0) if on_floor else 0.0
+	_roll_left = maxf(_roll_left - delta, 0.0)
+	var on_floor := character.is_on_floor() and not _down and not _crouching and _roll_left <= 0.0
+	var accel := (speed - _prev_speed) / maxf(delta, 0.001)
+	_prev_speed = speed
+	var target_pitch := -lean_forward * clampf(speed / 8.0, 0.0, 1.0) \
+		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0
 	var target_roll := clampf(_yaw_rate * lean_turn, -0.2, 0.2) if on_floor else 0.0
 	var weight := 1.0 - exp(-lean_smoothing * delta)
 	model.rotation.x = lerpf(model.rotation.x, target_pitch, weight)
@@ -466,6 +492,18 @@ func on_spell_phase(phase: int, _level: int) -> void:
 			_spell_playback.travel(&"Release")
 		SpellCaster.Phase.IDLE:
 			_spell_target = 0.0
+
+
+func x_roll() -> float:
+	return 1200.0 + 300.0 * ATTACK_CLIPS.size()
+
+
+## Nối với signal `rolled` của Player: phát clip lăn đè toàn thân.
+func on_rolled() -> void:
+	if not _has_roll or _tree == null or not _tree.active or _down:
+		return
+	_roll_left = _anim_player.get_animation(ROLL_CLIP).length
+	_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 ## Nối với signal `attacked` của PlayerCombat: phát đòn đánh kế tiếp (A rồi B luân phiên).
