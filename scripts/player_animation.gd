@@ -39,6 +39,8 @@ const REQUIRED_CLIPS: Array[StringName] = [
 ]
 ## Clip phép (tùy chọn: thiếu thì bỏ qua lớp phép). Chỉ xương thân trên được ghi đè, chân vẫn đi bộ.
 const SPELL_CLIPS: Array[StringName] = [&"spell_cast", &"spell_hold", &"spell_release"]
+## Clip đánh gậy (tùy chọn): hai đòn luân phiên, phát đè lên thân trên bằng AnimationNodeOneShot.
+const ATTACK_CLIPS: Array[StringName] = [&"attack_a", &"attack_b"]
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head", "UpperArm", "LowerArm", "Hand"]
 const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
@@ -67,6 +69,8 @@ var _has_spell: bool = false
 var _spell_playback: AnimationNodeStateMachinePlayback
 var _spell_weight: float = 0.0
 var _spell_target: float = 0.0
+var _has_attack: bool = false
+var _attack_index: int = 0
 
 
 func _ready() -> void:
@@ -94,6 +98,15 @@ func _ready() -> void:
 		_anim_player.get_animation(&"spell_cast").loop_mode = Animation.LOOP_NONE
 		_anim_player.get_animation(&"spell_hold").loop_mode = Animation.LOOP_LINEAR
 		_anim_player.get_animation(&"spell_release").loop_mode = Animation.LOOP_NONE
+
+	_has_attack = true
+	for clip in ATTACK_CLIPS:
+		if not _anim_player.has_animation(clip):
+			push_warning("Thiếu animation đánh: %s (bỏ qua lớp đánh)" % clip)
+			_has_attack = false
+	if _has_attack:
+		for clip in ATTACK_CLIPS:
+			_anim_player.get_animation(clip).loop_mode = Animation.LOOP_NONE
 
 	# Signal up: player báo trạng thái, animator chỉ lắng nghe.
 	character.connect(&"crouch_changed", _on_crouch_changed)
@@ -162,14 +175,24 @@ func _build_tree() -> void:
 	root.connect_node(&"GripRight", 1, &"GripClipRight")
 	root.connect_node(&"GripLeft", 0, &"GripRight")
 	root.connect_node(&"GripLeft", 1, &"GripClipLeft")
+	var last: StringName = &"GripLeft"
 	if _has_spell:
 		root.add_node(&"SpellMachine", _build_spell_machine(), Vector2(600, 200))
 		root.add_node(&"Spell", _build_spell_blend(), Vector2(900, 0))
-		root.connect_node(&"Spell", 0, &"GripLeft")
+		root.connect_node(&"Spell", 0, last)
 		root.connect_node(&"Spell", 1, &"SpellMachine")
-		root.connect_node(&"output", 0, &"Spell")
-	else:
-		root.connect_node(&"output", 0, &"GripLeft")
+		last = &"Spell"
+	if _has_attack:
+		var x := 1200.0
+		for clip in ATTACK_CLIPS:
+			var node_name := StringName("Attack_" + String(clip))
+			root.add_node(StringName(String(clip) + "_clip"), _clip(clip), Vector2(x, 200))
+			root.add_node(node_name, _build_attack_oneshot(clip), Vector2(x, 0))
+			root.connect_node(node_name, 0, last)
+			root.connect_node(node_name, 1, StringName(String(clip) + "_clip"))
+			last = node_name
+			x += 300.0
+	root.connect_node(&"output", 0, last)
 
 	_tree = AnimationTree.new()
 	add_child(_tree)
@@ -194,6 +217,21 @@ func _build_spell_machine() -> AnimationNodeStateMachine:
 			if src != dst:
 				_link(machine, src, dst, 0.12)
 	return machine
+
+
+## OneShot đè clip đánh lên thân trên (cùng bộ lọc xương với phép), chân vẫn đi/chạy.
+func _build_attack_oneshot(clip_name: StringName) -> AnimationNodeOneShot:
+	var shot := AnimationNodeOneShot.new()
+	shot.filter_enabled = true
+	shot.fadein_time = 0.06
+	shot.fadeout_time = 0.15
+	var clip := _anim_player.get_animation(clip_name)
+	for i in clip.get_track_count():
+		var path := clip.track_get_path(i)
+		var bone := String(path).get_slice(":", 1)
+		if bone.get_slice("_", 0) in SPELL_BONES:
+			shot.set_filter_path(path, true)
+	return shot
 
 
 ## Blend chỉ ghi đè xương thân trên (cột sống, đầu, tay): đầu vào 0 = đang đi/đứng, 1 = tư thế phép.
@@ -428,6 +466,15 @@ func on_spell_phase(phase: int, _level: int) -> void:
 			_spell_playback.travel(&"Release")
 		SpellCaster.Phase.IDLE:
 			_spell_target = 0.0
+
+
+## Nối với signal `attacked` của PlayerCombat: phát đòn đánh kế tiếp (A rồi B luân phiên).
+func on_attacked() -> void:
+	if not _has_attack or _tree == null or not _tree.active or _down:
+		return
+	var clip := ATTACK_CLIPS[_attack_index % ATTACK_CLIPS.size()]
+	_attack_index += 1
+	_tree.set("parameters/Attack_%s/request" % clip, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 func _on_ragdoll_started(_velocity: Vector3) -> void:
