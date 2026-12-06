@@ -36,7 +36,7 @@ const LAND_MIN_SPEED := 4.0
 
 const HIT_SPARK_HEIGHT := 1.3  # độ cao tia lửa trên chân boss (m)
 const HIT_SPARK_MIN_DAMAGE := 5.0
-const HIT_SHAKE := Vector2(0.015, 0.15)  # nhân với hệ số theo sát thương
+# Rung khi đánh trúng boss lấy từ ImpactTier (nhẹ / vừa / nặng).
 
 const SHAKE_ENABLED := true
 const SHAKE_ROLL := Vector2(0.03, 0.2)  # (độ lệch m, thời gian s)
@@ -276,7 +276,8 @@ func on_boss_damaged(amount: float, _source: Node) -> void:
 	_impact_sparks.restart()
 	_impact_sparks.emitting = true
 	if SHAKE_ENABLED and camera_rig:
-		camera_rig.shake(HIT_SHAKE.x * clampf(amount / 20.0, 0.6, 3.0), HIT_SHAKE.y)
+		var tier_shake: Vector2 = ImpactTier.for_damage(amount)["shake"]
+		camera_rig.shake(tier_shake.x, tier_shake.y)
 
 
 func _on_sprint_changed(is_sprinting: bool) -> void:

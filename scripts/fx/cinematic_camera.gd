@@ -16,11 +16,7 @@ const HIT_STOP_SCALE := 0.15
 const HIT_STOP_TIME := 0.08  # giây thực
 
 const DEAL_STOP_ENABLED := true  # khi người chơi đánh trúng boss
-const DEAL_STOP_MIN_DAMAGE := 5.0
-const DEAL_STOP_SCALE := 0.1
-const DEAL_STOP_BASE := 0.04  # giây thực, cộng thêm DEAL_STOP_PER_DAMAGE * sát thương
-const DEAL_STOP_PER_DAMAGE := 0.0006
-const DEAL_STOP_MAX := 0.12
+const DEAL_STOP_MIN_DAMAGE := 5.0  # mức hit-stop theo ImpactTier (nhẹ / vừa / nặng)
 
 const SPELL_RECOIL_ENABLED := true  # camera giật ra (FOV rộng) khi bắn phép
 const SPELL_RECOIL_FOV := 7.0  # nhân với cấp phép (1..3)/3 + 0.4
@@ -102,7 +98,8 @@ func _on_damage_taken(amount: float, _source: Node) -> void:
 
 func _on_boss_hurt(amount: float, _source: Node) -> void:
 	if amount >= DEAL_STOP_MIN_DAMAGE:
-		_slow_motion(DEAL_STOP_SCALE, minf(DEAL_STOP_BASE + DEAL_STOP_PER_DAMAGE * amount, DEAL_STOP_MAX))
+		var stop: Vector2 = ImpactTier.for_damage(amount)["hit_stop"]
+		_slow_motion(stop.x, stop.y)
 
 
 func _on_spell_released(level: int, _yaw: float) -> void:
