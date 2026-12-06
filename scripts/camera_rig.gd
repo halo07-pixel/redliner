@@ -4,6 +4,11 @@ extends Node3D
 
 signal yaw_changed(yaw: float)
 
+## Rung kiểu "trauma": trauma 0..1 cộng dồn, tự giảm, độ lệch = MAX_OFFSET * trauma².
+const SHAKE_MAX_OFFSET := 0.12  # mét, khi trauma = 1
+const SHAKE_FOV_PUNCH := 6.0  # độ FOV giật thêm khi trauma = 1 (cũng theo trauma²)
+const SHAKE_FREQUENCY := 32.0  # tốc độ lấy mẫu nhiễu (Hz); nhiễu mượt nên không bị "rè"
+
 @export var mouse_sensitivity: float = 0.003
 @export var follow_height: float = 1.5
 ## Tốc độ camera trượt tới độ cao mới (khi ngồi/đứng).
@@ -16,6 +21,8 @@ signal yaw_changed(yaw: float)
 ## Khi khóa mục tiêu: độ nghiêng cố định và tốc độ xoay theo mục tiêu.
 @export var lock_pitch: float = -0.28
 @export var lock_turn_speed: float = 8.0
+## Hệ số rung (0 = tắt hẳn) cho tùy chọn giảm rung / dễ chịu hơn.
+@export_range(0.0, 1.0, 0.05) var shake_scale: float = 1.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 @onready var _camera: Camera3D = $SpringArm3D/Camera3D
@@ -24,9 +31,10 @@ var _yaw: float = 0.0
 var _pitch: float = -0.3
 var _target_height: float = 1.5
 var _lock_target: Node3D
-var _shake_strength: float = 0.0
-var _shake_time: float = 0.0
-var _shake_duration: float = 0.0
+var _trauma: float = 0.0
+var _trauma_decay: float = 0.0  # trauma giảm mỗi giây
+var _shake_clock: float = 0.0
+var _noise := FastNoiseLite.new()
 var _base_fov: float = 75.0
 var _fov_tween: Tween
 ## FOV cộng thêm (độ) cho hiệu ứng tốc độ; đổi qua `boost_fov`, cộng chung với giật FOV của shake.
@@ -49,15 +57,26 @@ func _ready() -> void:
 		_arm.add_excluded_object(target.get_rid())
 	_arm.rotation.x = _pitch
 	_base_fov = _camera.fov
+	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_noise.frequency = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	yaw_changed.emit(_yaw)
 
 
-## Rung camera ngắn (độ lệch tối đa tính bằng mét, thời gian tính bằng giây) kèm giật FOV nhẹ.
+## Rung camera (độ lệch đỉnh tính bằng mét, thời gian tính bằng giây) kèm giật FOV nhẹ.
+## Các lần rung CỘNG DỒN trauma (không đặt lại), nên đánh liên tiếp thì rung mạnh dần rồi tắt hẳn
+## sau `duration` giây. Một cú rung đơn có độ lệch đỉnh đúng bằng `strength` (giữ nguyên cảm giác cũ).
 func shake(strength: float, duration: float) -> void:
-	_shake_strength = maxf(strength, _shake_strength)
-	_shake_duration = maxf(duration, 0.01)
-	_shake_time = _shake_duration
+	if strength <= 0.0:
+		return
+	var remaining := _trauma / _trauma_decay if _trauma_decay > 0.0 and _trauma > 0.0 else 0.0
+	_trauma = minf(_trauma + sqrt(minf(strength / SHAKE_MAX_OFFSET, 1.0)), 1.0)
+	_trauma_decay = _trauma / maxf(maxf(remaining, duration), 0.01)
+
+
+## Trauma hiện tại (0..1); dùng cho test và hiệu ứng khác muốn bám theo mức rung.
+func get_trauma() -> float:
+	return _trauma
 
 
 ## Giãn FOV thêm `amount` độ trong `time` giây (0 = trả về bình thường).
@@ -93,21 +112,17 @@ func shoulder_to(meters: float, time: float) -> void:
 
 
 func _update_shake(delta: float) -> void:
-	if _shake_time <= 0.0:
-		_camera.h_offset = shoulder
-		_camera.v_offset = 0.0
-		_camera.fov = _base_fov + fov_boost + fov_zoom
-		_camera.rotation.z = deg_to_rad(tilt_deg)
-		return
-	_shake_time = maxf(_shake_time - delta, 0.0)
-	var k := _shake_time / _shake_duration
-	var amount := _shake_strength * k * k
-	_camera.h_offset = shoulder + randf_range(-1.0, 1.0) * amount
+	var power := 0.0
+	if _trauma > 0.0:
+		_trauma = maxf(_trauma - _trauma_decay * delta, 0.0)
+		_shake_clock += delta * SHAKE_FREQUENCY
+		power = _trauma * _trauma * shake_scale
+	var x := _noise.get_noise_2d(_shake_clock, 0.0) if power > 0.0 else 0.0
+	var y := _noise.get_noise_2d(0.0, _shake_clock + 100.0) if power > 0.0 else 0.0
+	_camera.h_offset = shoulder + x * SHAKE_MAX_OFFSET * power * 2.0
+	_camera.v_offset = y * SHAKE_MAX_OFFSET * power * 2.0
 	_camera.rotation.z = deg_to_rad(tilt_deg)
-	_camera.v_offset = randf_range(-1.0, 1.0) * amount
-	_camera.fov = _base_fov + fov_boost + fov_zoom + _shake_strength * 80.0 * k
-	if _shake_time <= 0.0:
-		_shake_strength = 0.0
+	_camera.fov = _base_fov + fov_boost + fov_zoom + SHAKE_FOV_PUNCH * power
 
 
 func set_sensitivity(value: float) -> void:

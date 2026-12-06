@@ -59,6 +59,7 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 @export var enraged_damage_scale: float = 1.5
 @export var roar_duration: float = 2.0
 
+const HIT_FLASH_TIME := 0.12  # giây
 const LOOPING_CLIPS: Array[StringName] = [&"idle", &"walk", &"run"]
 
 var _state: State = State.IDLE
@@ -70,6 +71,14 @@ var _base_scale: Vector3 = Vector3.ONE
 var _pads: Array[BossPad] = []
 var _telegraph: Telegraph
 var _overlay: StandardMaterial3D
+var _flash_overlay: StandardMaterial3D
+var _glow_amount: float = 0.0
+## Độ chớp trắng khi bị đánh (0..1); chớp ưu tiên hơn ánh sáng báo đòn trong lúc còn sáng.
+var flash_amount: float = 0.0:
+	set(value):
+		flash_amount = value
+		_refresh_overlay()
+var _flash_tween: Tween
 var _meshes: Array[MeshInstance3D] = []
 var _sphere_shape: SphereShape3D
 var _box_shape: BoxShape3D
@@ -111,6 +120,10 @@ func _ready() -> void:
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.0)
+	_flash_overlay = StandardMaterial3D.new()
+	_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
 	_telegraph = Telegraph.new()
 	add_child(_telegraph)
 	_sphere_shape = SphereShape3D.new()
@@ -435,8 +448,19 @@ func _play_clip(clip: StringName, speed: float) -> void:
 
 func _set_glow(amount: float) -> void:
 	glow_changed.emit(amount)
+	_glow_amount = amount
 	_overlay.albedo_color.a = 0.4 * clampf(amount, 0.0, 1.0)
-	var overlay: Material = _overlay if amount > 0.02 else null
+	_refresh_overlay()
+
+
+## Chọn lớp phủ cho thân boss: chớp trắng (bị đánh) > đỏ báo đòn > không có.
+func _refresh_overlay() -> void:
+	var overlay: Material = null
+	if flash_amount > 0.02 and _flash_overlay:
+		_flash_overlay.albedo_color.a = 0.65 * clampf(flash_amount, 0.0, 1.0)
+		overlay = _flash_overlay
+	elif _glow_amount > 0.02:
+		overlay = _overlay
 	for mesh in _meshes:
 		mesh.material_overlay = overlay
 
@@ -481,11 +505,26 @@ func _on_health_changed(current: float, maximum: float) -> void:
 		_pending_enrage = true  # gầm ngay khi xong chiêu đang đánh
 
 
-func _on_damaged(_amount: float, _source: Node) -> void:
+func _on_damaged(amount: float, source: Node) -> void:
 	if model == null or health.is_dead:
 		return
 	model.scale = _base_scale * 1.06  # giật nhẹ khi trúng đòn
 	create_tween().tween_property(model, "scale", _base_scale, 0.12)
+	var tier := ImpactTier.for_damage(amount)
+	# Chớp trắng ngắn: không đổi trạng thái hay hủy đòn nào, chỉ là lớp phủ hình ảnh.
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+	flash_amount = tier["flash"]
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(self, "flash_amount", 0.0, HIT_FLASH_TIME)
+	# Giật lùi nhẹ CHỈ khi đang đuổi theo; đang báo hiệu / đánh / gầm thì đứng vững, không lệch đòn.
+	if _state == State.CHASE and source is Node3D:
+		var away: Vector3 = global_position - (source as Node3D).global_position
+		away.y = 0.0
+		if away.length_squared() > 0.0001:
+			var push := away.normalized() * float(tier["knockback"])
+			velocity.x += push.x
+			velocity.z += push.z
 
 
 func _on_died() -> void:
