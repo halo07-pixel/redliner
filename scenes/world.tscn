@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/ui/boss_bar.gd" id="4_bossbar"]
 [ext_resource type="Script" path="res://scripts/fx/lighting_rig.gd" id="5_lighting"]
 [ext_resource type="Script" path="res://scripts/fx/cinematic_camera.gd" id="6_cinecam"]
+[ext_resource type="Script" path="res://scripts/fx/boss_fx.gd" id="7_bossfx"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -115,6 +116,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 [node name="Boss" parent="." instance=ExtResource("3_boss")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -12)
 
+[node name="BossFX" type="Node" parent="." node_paths=PackedStringArray("boss")]
+script = ExtResource("7_bossfx")
+boss = NodePath("../Boss")
+
 [node name="BossHud" type="CanvasLayer" parent="."]
 
 [node name="BossBar" type="Control" parent="BossHud" node_paths=PackedStringArray("boss")]
@@ -132,3 +137,7 @@ boss = NodePath("../../Boss")
 
 [connection signal="ground_impact" from="Boss" to="Player/MotionFx" method="on_ground_impact"]
 [connection signal="damaged" from="Boss/Health" to="Player/MotionFx" method="on_boss_damaged"]
+[connection signal="ground_impact" from="Boss" to="BossFX" method="on_ground_impact"]
+[connection signal="phase_changed" from="Boss" to="BossFX" method="on_phase_changed"]
+[connection signal="defeated" from="Boss" to="BossFX" method="on_defeated"]
+[connection signal="changed" from="Boss/Health" to="BossFX" method="on_health_changed"]
