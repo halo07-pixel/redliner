@@ -21,6 +21,8 @@ COLOR_EYE = (1.0, 0.25, 0.1, 1.0)
 EYE_MATERIAL = 2
 
 bp.OUTFIT = False  # boss không mặc trang phục pháp sư của người chơi
+bp.ANATOMY = False  # boss có hình học riêng, không điêu khắc cơ của người chơi
+bp.JOINT_DARK = True  # boss giữ khớp màu đỏ sẫm
 _original_geometry = bp.build_geometry
 _original_character = bp.build_character
 _original_animations = bp.build_animations

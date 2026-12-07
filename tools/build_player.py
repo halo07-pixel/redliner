@@ -20,16 +20,25 @@ Quy ước:
 import math
 import sys
 
+import os
+
 import bpy  # phải import trước bmesh khi chạy bằng module bpy
 import bmesh  # noqa: E402
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import anatomy  # noqa: E402
+
 FPS = 30
-SIDES_BODY = 20
-SIDES_LIMB = 14
-JOINT_SEGMENTS = 14
-JOINT_RINGS = 8
-REFINE = 2  # số vòng chèn thêm giữa hai vòng điều khiển (làm mượt biên dạng)
+# Độ mịn cao để đủ đỉnh cho điêu khắc cơ (tools/anatomy.py). Ngân sách: tối đa 100.000 tam giác.
+SIDES_BODY = 64
+SIDES_LIMB = 44
+JOINT_SEGMENTS = 32
+JOINT_RINGS = 18
+REFINE = 5  # số vòng chèn thêm giữa hai vòng điều khiển (làm mượt biên dạng)
+# Điêu khắc cơ bắp/nét mặt lên thân (boss tắt cờ này vì thay hình học riêng).
+ANATOMY = True
+JOINT_DARK = False  # False: khớp cùng màu thân (liền khối); True: khớp màu tối như mannequin cũ
 
 COLOR_BODY = (0.80, 0.80, 0.82, 1.0)
 COLOR_JOINT = (0.30, 0.31, 0.35, 1.0)
@@ -100,6 +109,40 @@ for _name, (_parent, _head, _tail) in SOCKETS.items():
 
 FINGER_BONES = {n for n in BONES if n.rsplit("_", 1)[0].rstrip("123") in
                 {f[0] for f in FINGERS} and n.rsplit("_", 1)[0][-1] in "123"}
+
+
+# Biên dạng thân (z, nửa rộng x, nửa sâu y, lệch y): vai/lưng rộng, eo thon, hông rộng vừa.
+TORSO_CONTROL = [
+    (0.82, .030, .030, 0.000), (0.85, .090, .070, 0.000), (0.88, .140, .105, 0.000), (0.93, .165, .118, -0.004),
+    (0.99, .160, .114, 0.000), (1.05, .146, .106, 0.002), (1.10, .139, .100, 0.0035),
+    (1.14, .136, .098, 0.005), (1.17, .142, .100, 0.006), (1.22, .1605, .1066, 0.0072),
+    (1.26, .176, .1135, 0.0085), (1.31, .198, .124, 0.010),
+    (1.38, .222, .134, 0.014), (1.44, .214, .128, 0.012), (1.48, .176, .108, 0.004),
+    (1.50, .130, .090, 0.000), (1.52, .092, .072, 0.000),
+]
+TORSO_STEP = 0.014
+
+
+def _torso_rings():
+    pts = TORSO_CONTROL
+    rings = []
+    n = len(pts)
+    for i in range(n - 1):
+        p0, p1, p2, p3 = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, n - 1)]
+        steps = max(1, round((p2[0] - p1[0]) / TORSO_STEP))
+        for j in range(steps):
+            f = j / steps
+            row = [p1[0] + (p2[0] - p1[0]) * f]
+            for c in range(1, 4):
+                a, b, c2, d = p0[c], p1[c], p2[c], p3[c]
+                row.append(0.5 * ((2 * b) + (-a + c2) * f + (2 * a - 5 * b + 4 * c2 - d) * f * f
+                                  + (-a + 3 * b - 3 * c2 + d) * f ** 3))
+            rings.append((row[0], row[1], row[2], 0.0, row[3]))
+    rings.append((pts[-1][0], pts[-1][1], pts[-1][2], 0.0, pts[-1][3]))
+    return rings
+
+
+TORSO_RINGS = _torso_rings()
 
 
 # ---------------------------------------------------------------- mesh helpers
@@ -199,6 +242,31 @@ class MeshBuilder:
                 v[self.dvert][self.group_index[bone]] = 1.0
         self._finish([f for f in bm.faces if f not in before_f], joint)
 
+    def cap(self, bone, center, scale, plane_co, plane_no, lip=0.9,
+            segments=56, rings=28, joint=True):
+        """Mũ/chụp: nửa ellipsoid cắt phẳng (viền sạch, không giao nhau lởm chởm với thân),
+        viền gập vào trong một chút tạo gờ."""
+        bm = self.bm
+        before_v, before_f, before_e = set(bm.verts), set(bm.faces), set(bm.edges)
+        mat = Matrix.Translation(Vector(center)) @ Matrix.Diagonal((*scale, 1.0))
+        bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=1.0, matrix=mat)
+        geom = ([v for v in bm.verts if v not in before_v] + [e for e in bm.edges if e not in before_e]
+                + [f for f in bm.faces if f not in before_f])
+        bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=plane_co, plane_no=plane_no,
+                               clear_inner=True)
+        new_v = [v for v in bm.verts if v not in before_v]
+        new_f = [f for f in bm.faces if f not in before_f]
+        rim = [e for e in {e for f in new_f for e in f.edges} if e.is_boundary]
+        ret = bmesh.ops.extrude_edge_only(bm, edges=rim)
+        c = Vector(center)
+        n = Vector(plane_no).normalized()
+        for g in ret["geom"]:
+            if isinstance(g, bmesh.types.BMVert):
+                g.co = c + ((g.co - n * 0.012) - c) * lip
+        for v in [v for v in bm.verts if v not in before_v]:
+            v[self.dvert][self.group_index[bone]] = 1.0
+        self._finish([f for f in bm.faces if f not in before_f], joint)
+
 
 def build_fingers(mb, side, ax):
     """Năm ngón tay, mỗi đốt là một khối nhỏ gắn cứng vào xương của đốt đó."""
@@ -218,29 +286,42 @@ OUTFIT = True
 
 
 def build_outfit(mb):
-    """Các mảnh trang phục gắn vào xương có sẵn (joint=True: dùng vật liệu phụ màu đậm)."""
-    # Mũ trùm đầu: nửa cầu phủ đỉnh và sau đầu, chừa mặt
-    mb.sphere("Head", (0, -0.018, 1.727), 1.0, scale=(0.104, 0.118, 0.100), segments=24, rings=12, joint=True)
-    # Khăn quàng cổ và cổ áo
-    mb.loft("Neck", [(1.50, .085, .075, 0, 0), (1.55, .078, .070, 0, 0.004), (1.60, .062, .058, 0, 0)],
-            16, blends=[(1.49, "Chest", 0.03)], refine_level=1, joint=True)
-    # Áo choàng ngắn che vai (mantle) và đai lưng có túi
-    mb.sphere("Chest", (0, -0.005, 1.455), 1.0, scale=(0.265, 0.125, 0.075), segments=20, rings=10, joint=True)
-    mb.loft("Hips", [(0.90, .150, .108, 0, 0), (0.93, .160, .118, 0, 0), (0.96, .150, .108, 0, 0)],
+    """Các mảnh trang phục gắn vào xương có sẵn (joint=True: dùng vật liệu phụ màu đậm).
+    Mũ trùm và áo choàng là vỏ hở có viền sạch, đặt cách thân một khoảng để không giao lởm chởm."""
+    # Mũ trùm đầu: chụp cắt phẳng nghiêng (cao ở trán, thấp ở gáy), chừa mặt
+    mb.cap("Head", (0, -0.016, 1.727), (0.116, 0.130, 0.112),
+           plane_co=(0, -0.016, 1.695), plane_no=(0, -0.45, 1.0), lip=0.97, segments=80, rings=56)
+    # Cổ áo: loe ra phủ gốc cổ, lên tới trong đầu
+    mb.loft("Neck", [(1.495, .120, .108, 0, 0), (1.52, .104, .096, 0, .002), (1.55, .082, .076, 0, .004),
+                     (1.59, .064, .060, 0, .004), (1.64, .060, .058, 0, .004)],
+            24, blends=[(1.49, "Chest", 0.03)], refine_level=1, joint=True)
+    # Áo choàng ngắn che vai: vòm liền, mép dưới bo tròn nằm ngoài ngực
+    mb.loft("Chest", [(1.382, .252, .158, 0, -.004), (1.392, .272, .170, 0, -.006),
+                      (1.41, .280, .176, 0, -.006), (1.44, .272, .172, 0, -.006),
+                      (1.47, .246, .162, 0, -.004), (1.50, .208, .140, 0, -.002),
+                      (1.525, .160, .112, 0, 0), (1.548, .105, .085, 0, 0)],
             SIDES_BODY, refine_level=1, joint=True)
-    mb.sphere("Hips", (0.17, 0.02, 0.90), 1.0, scale=(0.045, 0.06, 0.07), segments=12, rings=8, joint=True)
-    # Tà áo trước và sau thắt lưng
-    mb.sphere("Hips", (0, 0.09, 0.84), 1.0, scale=(0.10, 0.03, 0.14), segments=12, rings=8, joint=True)
-    mb.sphere("Hips", (0, -0.09, 0.84), 1.0, scale=(0.12, 0.03, 0.16), segments=12, rings=8, joint=True)
+    # Đai lưng quanh eo + túi bên hông
+    mb.loft("Hips", [(0.885, .168, .146, 0, -.012), (0.90, .182, .156, 0, -.014),
+                     (0.955, .184, .158, 0, -.014), (0.97, .172, .148, 0, -.012)],
+            SIDES_BODY, refine_level=1, joint=True)
+    mb.sphere("Hips", (0.186, 0.02, 0.89), 1.0, scale=(0.034, 0.05, 0.062), segments=16, rings=10, joint=True)
+    # Tà áo trước và sau: tấm mỏng ôm theo thân, treo từ đai lưng
+    mb.loft("Hips", [(0.935, .085, .016, 0, .130), (0.88, .080, .016, 0, .120), (0.80, .070, .015, 0, .109),
+                     (0.74, .052, .013, 0, .104), (0.715, .024, .010, 0, .100)],
+            24, refine_level=1, joint=True)
+    mb.loft("Hips", [(0.935, .100, .018, 0, -.168), (0.88, .096, .018, 0, -.162), (0.80, .084, .017, 0, -.142),
+                     (0.74, .066, .015, 0, -.122), (0.715, .030, .011, 0, -.112)],
+            24, refine_level=1, joint=True)
     for side, k in (("L", 1), ("R", -1)):
         # Găng tay ở cẳng tay
-        mb.loft(f"LowerArm_{side}", [(1.10, .050, .050, 0, 0), (1.03, .055, .055, 0, 0), (0.96, .042, .042, 0, 0)],
+        mb.loft(f"LowerArm_{side}", [(1.10, .060, .058, 0, 0), (1.03, .062, .060, 0, 0), (0.96, .048, .046, 0, 0)],
                 SIDES_LIMB, cx=k * AX, refine_level=1, joint=True)
-        # Ủng cao tới gần gối: cổ ủng trên cẳng chân
-        mb.loft(f"LowerLeg_{side}", [(0.30, .056, .060, 0, -.004), (0.20, .048, .050, 0, 0),
-                                       (0.12, .042, .042, 0, 0)],
+        # Ủng cao tới gần gối, kéo xuống phủ cổ chân để liền với bàn chân
+        mb.loft(f"LowerLeg_{side}", [(0.30, .068, .072, 0, -.010), (0.20, .056, .058, 0, 0),
+                                       (0.12, .052, .054, 0, 0), (0.08, .050, .054, 0, .004)],
                 SIDES_LIMB, cx=k * LX, refine_level=1, joint=True)
-        mb.loft(f"LowerLeg_{side}", [(0.33, .060, .064, 0, -.004), (0.31, .066, .068, 0, -.004), (0.29, .056, .060, 0, -.004)],
+        mb.loft(f"LowerLeg_{side}", [(0.33, .074, .078, 0, -.012), (0.31, .080, .082, 0, -.012), (0.29, .070, .074, 0, -.012)],
                 SIDES_LIMB, cx=k * LX, refine_level=0, joint=True)
 
 
@@ -248,36 +329,38 @@ def build_geometry():
     mb = MeshBuilder()
     sb, sl = SIDES_BODY, SIDES_LIMB
 
-    # --- thân: biên dạng có gợi cơ ngực/bụng, pha trộn mềm ở các đốt nối
-    mb.loft("Hips", [(0.85, .07, .06, 0, 0), (0.88, .14, .10, 0, 0), (0.93, .16, .115, 0, -.004),
-                     (0.98, .165, .115, 0, 0), (1.03, .15, .105, 0, 0), (1.07, .10, .075, 0, 0)],
-            sb, blends=[(1.05, "Spine", 0.09)])
-    mb.loft("Spine", [(1.05, .10, .075, 0, 0), (1.10, .115, .085, 0, .004),
-                      (1.15, .118, .09, 0, .008), (1.19, .115, .088, 0, .004),
-                      (1.22, .10, .075, 0, 0)],
-            sb, blends=[(1.05, "Hips", 0.09), (1.20, "Chest", 0.09)])
-    mb.loft("Chest", [(1.20, .11, .08, 0, 0), (1.26, .17, .11, 0, 0), (1.32, .19, .12, 0, .006),
-                      (1.38, .205, .132, 0, .014), (1.44, .195, .125, 0, .010),
-                      (1.48, .16, .10, 0, 0), (1.51, .12, .08, 0, 0)],
-            sb, blends=[(1.20, "Spine", 0.09)])
-    mb.loft("Neck", [(1.49, .047, .047, 0, 0), (1.55, .042, .042, 0, 0), (1.62, .042, .042, 0, 0)],
+    # --- thân: MỘT biên dạng liền (vai rộng, eo thon, hông, hợp chữ V) cắt thành Hips/Spine/Chest
+    # để mỗi khối chỉ lấy đoạn của mình; bán kính khớp nhau tại chỗ nối nên không bị thắt.
+    def torso_part(z0, z1):
+        return [r for r in TORSO_RINGS if z0 - 1e-6 <= r[0] <= z1 + 1e-6]
+
+    mb.loft("Hips", torso_part(0.85, 1.10), sb, blends=[(1.10, "Spine", 0.09)], refine_level=0)
+    mb.loft("Spine", torso_part(1.10, 1.22), sb, blends=[(1.10, "Hips", 0.09), (1.22, "Chest", 0.09)],
+            refine_level=0)
+    mb.loft("Chest", torso_part(1.22, 1.52), sb, blends=[(1.22, "Spine", 0.09)], refine_level=0)
+    # Bỏ nắp ở hai chỗ nối rồi hàn đỉnh trùng: thân liền khối, không còn vệt vòng ở chỗ nối.
+    for z_join in (1.10, 1.22):
+        caps = [f for f in mb.bm.faces if len(f.verts) == sb and all(abs(v.co.z - z_join) < 1e-5 for v in f.verts)]
+        bmesh.ops.delete(mb.bm, geom=caps, context="FACES_ONLY")
+        bmesh.ops.remove_doubles(mb.bm, verts=[v for v in mb.bm.verts if abs(v.co.z - z_join) < 1e-5], dist=1e-5)
+    mb.loft("Neck", [(1.49, .060, .056, 0, 0), (1.55, .050, .048, 0, 0), (1.62, .045, .045, 0, 0)],
             12, blends=[(1.48, "Chest", 0.06), (1.60, "Head", 0.05)])
-    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=24, rings=14,
+    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=64, rings=40,
               joint=False)
-    mb.sphere("Neck", (0, 0, 1.60), .055, other="Head")
+    mb.sphere("Neck", (0, 0, 1.60), .050, other="Head", joint=JOINT_DARK)
 
     for side, k in (("L", 1), ("R", -1)):
         ax, lx = k * AX, k * LX
         ua, la, hd = f"UpperArm_{side}", f"LowerArm_{side}", f"Hand_{side}"
         ul, ll, ft, to = f"UpperLeg_{side}", f"LowerLeg_{side}", f"Foot_{side}", f"Toe_{side}"
         # --- tay
-        mb.loft(ua, [(1.44, .042, .042, 0, 0), (1.40, .054, .054, 0, .002),
-                     (1.32, .050, .054, 0, .006), (1.24, .043, .044, 0, .003),
-                     (1.19, .034, .034, 0, 0)], sl, cx=ax,
+        mb.loft(ua, [(1.44, .050, .050, 0, 0), (1.40, .062, .062, 0, .002),
+                     (1.32, .060, .064, 0, .006), (1.24, .051, .052, 0, .003),
+                     (1.19, .042, .042, 0, 0)], sl, cx=ax,
                 blends=[(1.45, "Chest", 0.08), (1.18, la, 0.08)])
-        mb.loft(la, [(1.17, .036, .036, 0, 0), (1.12, .046, .046, 0, 0),
-                     (1.04, .043, .043, 0, 0), (0.97, .032, .032, 0, 0),
-                     (0.935, .024, .024, 0, 0)], sl, cx=ax,
+        mb.loft(la, [(1.17, .041, .041, 0, 0), (1.12, .054, .052, 0, 0),
+                     (1.04, .049, .047, 0, 0), (0.97, .036, .034, 0, 0),
+                     (0.935, .028, .026, 0, 0)], sl, cx=ax,
                 blends=[(1.18, ua, 0.08), (0.93, hd, 0.07)])
         # lòng bàn tay (hướng vào thân): dày theo X, rộng theo Y
         mb.loft(hd, [(0.93, .020, .030, 0, .010), (0.915, .024, .040, 0, .010),
@@ -286,30 +369,36 @@ def build_geometry():
                 blends=[(0.93, la, 0.06)], refine_level=1)
         build_fingers(mb, side, ax)
         # --- chân: có gợi cơ đùi (trước) và bắp chân (sau)
-        mb.loft(ul, [(0.93, .07, .07, 0, 0), (0.87, .082, .082, 0, .002),
-                     (0.75, .076, .084, 0, .008), (0.62, .06, .066, 0, .006),
-                     (0.52, .048, .048, 0, 0)], sb, cx=lx,
+        mb.loft(ul, [(0.93, .085, .085, 0, 0), (0.87, .098, .098, 0, .002),
+                     (0.75, .094, .100, 0, .008), (0.62, .074, .078, 0, .006),
+                     (0.52, .056, .056, 0, 0)], sb, cx=lx,
                 blends=[(0.93, "Hips", 0.09), (0.50, ll, 0.09)])
-        mb.loft(ll, [(0.485, .048, .048, 0, 0), (0.44, .061, .060, 0, -.008),
-                     (0.36, .054, .060, 0, -.012), (0.28, .047, .048, 0, -.005),
-                     (0.19, .039, .039, 0, 0), (0.11, .032, .032, 0, 0)], sb, cx=lx,
+        mb.loft(ll, [(0.485, .056, .056, 0, 0), (0.44, .066, .066, 0, -.008),
+                     (0.36, .062, .068, 0, -.012), (0.28, .050, .052, 0, -.005),
+                     (0.19, .040, .040, 0, 0), (0.11, .033, .033, 0, 0)], sb, cx=lx,
                 blends=[(0.50, ul, 0.09), (0.09, ft, 0.07)])
         # bàn chân (gót -> ngón) gồm hai khối: Foot và Toe, khớp ở bóng bàn chân y=0.10
         mb.loft(ft, [(-0.07, .03, .035, 0, .035), (-0.03, .04, .04, 0, .04),
                      (0.03, .046, .038, 0, .038), (0.07, .046, .034, 0, .034),
                      (0.105, .043, .028, 0, .028)], sl, cx=lx, axis="Y",
-                blends=[(0.10, to, 0.05)])
-        mb.loft(to, [(0.095, .043, .03, 0, .03), (0.13, .042, .024, 0, .024),
+                blends=[(0.10, to, 0.05)], joint=OUTFIT)
+        mb.loft(to, [(0.105, .043, .028, 0, .028), (0.13, .042, .024, 0, .024),
                      (0.165, .034, .018, 0, .018), (0.19, .018, .01, 0, .01)],
-                sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)])
+                sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)], joint=OUTFIT)
         # --- khớp bi/khớp tròn (pha 50/50 giữa hai xương, che kín khe khi gập)
-        mb.sphere("Chest", (ax, 0, 1.45), .072, other=ua)
-        mb.sphere(ua, (ax, 0, 1.18), .051, other=la)
-        mb.sphere(la, (ax, 0, 0.93), .037, other=hd)
-        mb.sphere("Hips", (lx, 0, 0.93), .074, other=ul)
-        mb.sphere(ul, (lx, 0, 0.50), .062, other=ll)
-        mb.sphere(ll, (lx, 0, 0.09), .046, other=ft)
+        mb.sphere("Chest", (ax, 0, 1.43), 1.0, scale=(.062, .064, .080), other=ua, joint=JOINT_DARK)
+        mb.sphere(ua, (ax, 0, 1.18), .043, other=la, joint=JOINT_DARK)
+        mb.sphere(la, (ax, 0, 0.93), .029, other=hd, joint=JOINT_DARK)
+        mb.sphere("Hips", (lx, 0, 0.93), .088, other=ul, joint=JOINT_DARK)
+        mb.sphere(ul, (lx, 0, 0.50), .054, other=ll, joint=JOINT_DARK)
+        mb.sphere(ll, (lx, 0, 0.09), .040, other=ft, joint=OUTFIT or JOINT_DARK)
 
+    # Hàn bàn chân với ngón chân: bỏ nắp ở chỗ nối rồi gộp đỉnh trùng (hết vệt rãnh).
+    caps = [f for f in mb.bm.faces if len(f.verts) == sl and all(abs(v.co.y - 0.105) < 1e-5 for v in f.verts)]
+    bmesh.ops.delete(mb.bm, geom=caps, context="FACES_ONLY")
+    bmesh.ops.remove_doubles(mb.bm, verts=[v for v in mb.bm.verts if abs(v.co.y - 0.105) < 1e-5], dist=1e-5)
+    if ANATOMY:
+        anatomy.sculpt(bm=mb.bm, group_index=mb.group_index)
     if OUTFIT:
         build_outfit(mb)
     bm = mb.bm
