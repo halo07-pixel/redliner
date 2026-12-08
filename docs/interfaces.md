@@ -78,7 +78,7 @@ Mini game kiểu **RUNE**: gõ chuỗi phím cố định của phép (bản nh�
 signal started(keys: PackedInt32Array)
 signal glyph_shown(index: int, key: int)        # chữ thứ index bắt đầu sống
 signal glyph_hit(index: int, ratio: float)      # ratio = thời gian bấm / glyph_lifetime
-signal mistake(keycode: int, count: int)        # bấm nhầm trong bộ Z X V B G
+signal mistake(keycode: int, count: int)        # bấm nhầm trong bộ phím (Z X V B G C)
 signal finished(result: ChallengeResult)        # đúng MỘT lần mỗi lượt; level 0 = hỏng
 signal aborted                                  # lượt đang chạy bị hủy, không có finished
 func start(sequence: String, profile: ChallengeProfile) -> void
@@ -111,7 +111,7 @@ func projected_level() -> int                   # theo tốc độ tới giờ, 
 ## RuneSequence (RefCounted, hàm tĩnh): B
 
 ```gdscript
-static func error_for(text: String) -> String                    # "" nếu hợp lệ (2-8 ký tự Z X V B G)
+static func error_for(text: String) -> String                    # "" nếu hợp lệ (2-8 ký tự Z X V B G C)
 static func keys_for(text: String) -> PackedInt32Array
 static func catalog_errors(skills: Array) -> PackedStringArray   # gồm cả trùng chuỗi
 ```
@@ -171,3 +171,9 @@ Tiếng của mini game (bấm đúng, bấm sai, hỏng) **sinh bằng code** (
 - `ItemData.skill`: `data/items/baton.tres:18`, `spell_caster.gd:120`, `tests/spell_test.gd:148`.
 - `print` gỡ lỗi: `spell_caster.gd:113`.
 - README nhắc phím 1/2/3, ô cầm nhanh và Z: dòng 19, 23, 24, 38, 43.
+
+## Phím mini game và phím phòng thủ (cập nhật theo yêu cầu người dùng)
+
+- Phím C đã trống (bỏ ở M-key-rebind) nên **thêm vào bộ phím mini game**: bộ mặc định thành Z X V B G C (6 phím tay trái). Phần code (`KeyPool.DEFAULT_KEYS`, thông báo trong `rune_sequence.gd`, comment `spell_skill.gd`, test) do phiên B đổi ở M5; tài liệu này chỉ chốt hợp đồng.
+- Phím **F** dành cho ô phòng thủ (Thất Tinh Kết Giới, phiên A). F phải nằm trong `KeyPool.FORBIDDEN_KEYS`, không dùng cho mini game chính.
+- Ô phòng thủ có thể mở một lượt gõ RUNE ngắn (2-3 chữ) để gia cố kết giới; dùng `CastChallenge` công khai, không sửa lõi.
