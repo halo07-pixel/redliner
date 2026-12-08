@@ -10,8 +10,6 @@ extends Resource
 ## Chỗ để gắn icon sau này; chưa có thì ô đồ hiện chữ.
 @export var icon: Texture2D
 @export var scene: PackedScene
-## Kỹ năng phép đi kèm món này: cầm món này thì bấm Z để dùng (xem SpellCaster).
-@export var skill: SpellSkill
 ## Gậy/vũ khí phép: mặc ở tay thì niệm phép được (xem Loadout.can_cast).
 @export var enables_casting: bool = false
 ## Chỉ số cộng/nhân khi MẶC món này ở bất kỳ ô trang bị nào (xem Loadout.stat).

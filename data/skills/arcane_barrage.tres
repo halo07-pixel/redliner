@@ -6,6 +6,8 @@
 script = ExtResource("1_skill")
 id = &"arcane_barrage"
 display_name = "Pháp Trận Xung Kích"
+description = "Tia sáng xuyên qua các vòng phép, sát thương mạnh theo cấp nạp."
+tier = 1
 stamina_cost = 0.0
 mana_cost = 15.0
 cast_time = 0.6

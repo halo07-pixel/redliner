@@ -13,9 +13,10 @@ var _phases: Array[int] = []
 func _initialize() -> void:
 	_test_skill()
 	_test_curves()
-	_test_caster()
+	await _test_caster()
 	_test_mana()
 	await _test_loadout()
+	_test_cooldowns()
 	_test_data_files()
 	print("spell_test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(0 if _failures == 0 else 1)
@@ -49,7 +50,8 @@ func _test_curves() -> void:
 	_check(SpellCurves.decay_pulse(2.0) < SpellCurves.decay_pulse(0.5), "xung tat dan")
 
 
-func _make_caster() -> SpellCaster:
+## `setup` (nếu có) chạy trước khi thêm caster vào cây: sau khung đầu, add_child chạy _ready ngay.
+func _make_caster(setup: Callable = Callable()) -> SpellCaster:
 	var caster := SpellCaster.new()
 	var stamina := Stamina.new()
 	stamina.name = "Stamina"
@@ -67,6 +69,8 @@ func _make_caster() -> SpellCaster:
 	root.add_child(stamina)
 	root.add_child(mana)
 	root.add_child(health)
+	if setup.is_valid():
+		setup.call(caster)
 	root.add_child(caster)
 	caster.released.connect(func(level: int, _yaw: float) -> void: _released_level = level)
 	caster.denied.connect(func(_reason: String) -> void: _denied += 1)
@@ -78,6 +82,7 @@ func _make_caster() -> SpellCaster:
 func _test_caster() -> void:
 	var skill := SpellSkill.new()
 	var caster := _make_caster()
+	await process_frame  # để _ready của caster nối signal bị đánh
 
 	# Đường đi đầy đủ: nạp tới cấp 3 rồi nhả.
 	_check(caster.begin(skill), "bat dau duoc")
@@ -174,13 +179,13 @@ func _test_mana() -> void:
 
 func _test_loadout() -> void:
 	var skill := SpellSkill.new()
+	skill.id = &"test_beam"
 	var baton := ItemData.new()
 	baton.id = &"baton"
 	baton.socket = &"hand_right"
 	baton.damage = 10.0
 	baton.enables_casting = true
 	baton.equip_slots = [&"hand_right", &"hand_left"]
-	baton.skill = skill
 	var amulet := ItemData.new()
 	amulet.id = &"amulet"
 	amulet.socket = &"head"
@@ -195,36 +200,87 @@ func _test_loadout() -> void:
 	var loadout := Loadout.new()
 	loadout.inventory = inv
 	root.add_child(loadout)
+	var book := SpellBook.new()
+	book.catalog = [skill]
+	book.starting_known = [&"test_beam"]
+	root.add_child(book)
+	var bar := SkillBar.new()
+	bar.book = book
+	root.add_child(bar)
 	var hitbox := Hitbox.new()
 	root.add_child(hitbox)
+	var caster := _make_caster(func(c: SpellCaster) -> void:
+		c.loadout = loadout
+		c.skill_bar = bar
+		c.beam_hitbox = hitbox)
 	await process_frame
 
-	var caster := _make_caster()
-	caster.loadout = loadout
-	caster.beam_hitbox = hitbox
-	_check(caster.equipped_skill() == null, "chua mac gay: khong co ky nang")
 	_denied = 0
-	_check(not caster.begin(caster.equipped_skill()), "chua mac gay: khong niem duoc")
+	_check(not caster.try_cast_slot(0), "chua mac gay: khong niem duoc")
 	_check(_denied == 1, "chua mac gay: bao ly do")
+	_denied = 0
+	_check(not caster.try_cast_slot(3), "o rong: khong niem duoc")
+	_check(_denied == 1, "o rong: bao ly do")
 
 	_check(inv.move(&"bag", 0, &"equip", &"hand_right"), "mac gay")
-	_check(caster.equipped_skill() == skill, "mac gay: co ky nang cua gay")
-	_fire_once(caster, skill)
+	_fire_slot(caster, 0)
 	_check(is_equal_approx(hitbox.damage, 30.0), "sat thuong phep cap 1 khong co chi so: 30")
 
 	_check(inv.move(&"bag", 1, &"equip", &"head"), "mac bua tang sat thuong phep x2")
-	_fire_once(caster, skill)
+	_fire_slot(caster, 0)
 	_check(is_equal_approx(hitbox.damage, 60.0), "SPELL_DAMAGE nhan vao sat thuong phep: 60")
 
-	_check(inv.move(&"equip", &"hand_right", &"bag", 0), "thao gay")
-	_check(caster.equipped_skill() == null, "thao gay: het ky nang")
-
-
-func _fire_once(caster: SpellCaster, skill: SpellSkill) -> void:
 	caster.stamina.current = caster.stamina.max_stamina
 	caster.mana.current = caster.mana.max_mana
 	caster.tick(2.0)
-	caster.begin(skill)
+	_check(caster.try_cast_slot(0), "mac gay: bam o 1 niem duoc")
+	caster.tick(0.2)
+	_check(inv.move(&"equip", &"hand_right", &"bag", 0), "thao gay giua luot")
+	_check(caster.phase == SpellCaster.Phase.IDLE, "thao gay giua luot: huy phep")
+
+
+func _test_cooldowns() -> void:
+	var a := SpellSkill.new()
+	a.id = &"a"
+	a.cooldown = 1.0
+	var b := SpellSkill.new()
+	b.id = &"b"
+	b.cooldown = 0.6
+	var caster := _make_caster()
+	_check(caster.cooldown_left(&"a") == 0.0, "chua dung: khong hoi chieu")
+	_refill(caster)
+	_check(caster.begin(a), "bat dau a")
+	caster.set_held(false)
+	caster.tick(0.7)
+	caster.tick(0.2)
+	caster.tick(1.0)
+	caster.tick(0.5)
+	_check(caster.phase == SpellCaster.Phase.IDLE, "a xong ve IDLE")
+	_check(caster.cooldown_left(&"a") > 0.9, "a dang hoi chieu 1 giay")
+	_check(caster.cooldown_left(&"b") == 0.0, "b khong bi anh huong")
+	_refill(caster)
+	_check(not caster.begin(a), "a chua dung lai duoc")
+	_check(caster.begin(b), "b dung duoc ngay")
+	caster.cancel()
+	_check(caster.cooldown_left(&"b") > 0.4, "huy b: b hoi chieu ngan")
+	_check(caster.cooldown_left(&"a") > 0.0, "huy b khong xoa hoi chieu cua a")
+	caster.tick(1.1)
+	_check(caster.cooldown_left(&"a") == 0.0 and caster.cooldown_left(&"b") == 0.0, "het gio: het hoi chieu")
+	_refill(caster)
+	_check(caster.begin(a), "a dung lai duoc sau khi het hoi chieu")
+	caster.cancel()
+	caster.tick(1.1)
+
+
+func _refill(caster: SpellCaster) -> void:
+	caster.stamina.current = caster.stamina.max_stamina
+	caster.mana.current = caster.mana.max_mana
+
+
+func _fire_slot(caster: SpellCaster, slot: int) -> void:
+	_refill(caster)
+	caster.tick(2.0)
+	caster.try_cast_slot(slot)
 	caster.set_held(false)
 	caster.tick(0.7)
 	caster.tick(0.2)
@@ -235,17 +291,23 @@ func _fire_once(caster: SpellCaster, skill: SpellSkill) -> void:
 func _test_data_files() -> void:
 	var baton := load("res://data/items/baton.tres") as ItemData
 	_check(baton != null, "doc duoc data/items/baton.tres")
-	if baton == null:
-		return
-	var skill := baton.skill
-	_check(skill != null, "gay co ky nang phep")
-	if skill == null:
-		return
-	_check(skill.damage_levels.size() == skill.level_count(), "so cap sat thuong khop so cap")
-	_check(skill.beam_length_levels.size() == skill.level_count(), "so cap tam khop")
-	_check(skill.beam_width_levels.size() == skill.level_count(), "so cap do rong khop")
-	_check(skill.knockback_levels.size() == skill.level_count(), "so cap day lui khop")
-	_check(skill.release_time > skill.fire_delay, "release_time lon hon fire_delay")
+	if baton != null:
+		_check(baton.enables_casting, "gay cho phep niem phep")
+	for path in ["res://data/skills/arcane_barrage.tres", "res://data/skills/arcane_barrage_lite.tres"]:
+		var skill := load(path) as SpellSkill
+		_check(skill != null, "doc duoc " + path)
+		if skill == null:
+			continue
+		_check(skill.id != &"" and skill.display_name != "", "co id va ten: " + path)
+		_check(skill.damage_levels.size() == skill.level_count(), "so cap sat thuong khop so cap: " + path)
+		_check(skill.beam_length_levels.size() == skill.level_count(), "so cap tam khop: " + path)
+		_check(skill.beam_width_levels.size() == skill.level_count(), "so cap do rong khop: " + path)
+		_check(skill.knockback_levels.size() == skill.level_count(), "so cap day lui khop: " + path)
+		_check(skill.release_time > skill.fire_delay, "release_time lon hon fire_delay: " + path)
+	var main_skill := load("res://data/skills/arcane_barrage.tres") as SpellSkill
+	var lite := load("res://data/skills/arcane_barrage_lite.tres") as SpellSkill
+	if main_skill and lite:
+		_check(main_skill.id != lite.id, "hai phep co id khac nhau")
 
 
 func _check(ok: bool, message: String) -> void:
