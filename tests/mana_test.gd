@@ -9,6 +9,7 @@ var _last_max: float = -1.0
 
 
 func _initialize() -> void:
+	await process_frame
 	var m := Mana.new()
 	m.max_mana = 100.0
 	m.regen_rate = 8.0
@@ -54,8 +55,41 @@ func _initialize() -> void:
 	m.apply_stats(0.0, -5.0)
 	_check(m.max_mana >= 0.0 and m.regen_rate >= 0.0 and m.current >= 0.0, "apply_stats khong ra gia tri am")
 
+	await _test_with_loadout()
+
 	print("Mana test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_with_loadout() -> void:
+	var hat := ItemData.new()
+	hat.id = &"hat"
+	hat.socket = &"head"
+	var up := StatModifier.new()
+	up.stat = StatModifier.Stat.MAX_MANA
+	up.op = StatModifier.Op.ADD
+	up.value = 20.0
+	var regen := StatModifier.new()
+	regen.stat = StatModifier.Stat.MANA_REGEN
+	regen.op = StatModifier.Op.MULTIPLY
+	regen.value = 2.0
+	hat.modifiers = [up, regen]
+	var inv := Inventory.new()
+	inv.starting_items = [hat]
+	root.add_child(inv)
+	var loadout := Loadout.new()
+	loadout.inventory = inv
+	root.add_child(loadout)
+	var m := Mana.new()
+	m.loadout = loadout
+	root.add_child(m)
+	await process_frame
+	_check(m.max_mana == 100.0 and m.current == 100.0, "chua mac mu: mana goc")
+	_check(inv.move(&"bag", 0, &"equip", &"head"), "mac mu mana")
+	_check(m.max_mana == 120.0 and m.regen_rate == 16.0, "mac mu: toi da 120, hoi x2")
+	_check(m.current == 100.0, "mac mu: current giu nguyen")
+	_check(inv.move(&"equip", &"head", &"bag", 0), "thao mu")
+	_check(m.max_mana == 100.0 and m.regen_rate == 8.0, "thao mu: ve nhu cu")
 
 
 func _on_changed(current: float, maximum: float) -> void:

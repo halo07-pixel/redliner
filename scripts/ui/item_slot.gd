@@ -1,7 +1,7 @@
 class_name ItemSlot
 extends Button
 ## Một ô đồ có thể kéo thả. Chỉ phát signal, không biết gì về Inventory.
-## kind: &"bag" / &"hotbar" (index là số) hoặc &"equip" (index là tên socket).
+## kind: &"bag" (index là số) hoặc &"equip" (index là tên socket).
 ## Hiển thị: tên món ở giữa, vạch màu của món ở đáy, nhãn nhỏ góc trên trái (caption),
 ## số phím góc trên phải (badge). Khi đang kéo: ô nhận được thì sáng xanh, ô không nhận được thì tối đi.
 

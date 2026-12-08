@@ -8,12 +8,22 @@ signal changed(current: float, maximum: float)
 @export var max_mana: float = 100.0
 @export var regen_rate: float = 8.0
 @export var regen_delay: float = 1.5
+## Có thì chỉ số tối đa/hồi lấy từ trang bị: (gốc + cộng) × nhân (xem Loadout).
+@export var loadout: Loadout
 
 var current: float = 0.0
 var _delay_left: float = 0.0
+var _base_max_mana: float = 0.0
+var _base_regen_rate: float = 0.0
 
 
 func _ready() -> void:
+	_base_max_mana = max_mana
+	_base_regen_rate = regen_rate
+	if loadout:
+		loadout.changed.connect(_on_loadout_changed)
+		max_mana = loadout.stat(StatModifier.Stat.MAX_MANA, _base_max_mana)
+		regen_rate = loadout.stat(StatModifier.Stat.MANA_REGEN, _base_regen_rate)
 	current = max_mana
 	changed.emit(current, max_mana)
 
@@ -58,3 +68,10 @@ func apply_stats(new_max: float, new_regen_rate: float) -> void:
 	regen_rate = maxf(new_regen_rate, 0.0)
 	current = minf(current, max_mana)
 	changed.emit(current, max_mana)
+
+
+func _on_loadout_changed() -> void:
+	apply_stats(
+		loadout.stat(StatModifier.Stat.MAX_MANA, _base_max_mana),
+		loadout.stat(StatModifier.Stat.MANA_REGEN, _base_regen_rate),
+	)

@@ -19,7 +19,7 @@ signal shake_requested(strength: float, duration: float)
 ## Bấm Z nhưng không dùng được: lý do bằng tiếng Việt (giao diện hiện lên màn hình).
 signal denied(reason: String)
 
-@export var inventory: Inventory
+@export var loadout: Loadout
 @export var stamina: Stamina
 @export var mana: Mana
 @export var health: Health
@@ -110,14 +110,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm Z lại.")
 			return
-		begin(_held_skill())
+		begin(equipped_skill())
 	elif event.is_action_released(action):
 		set_held(false)
 
 
-func _held_skill() -> SpellSkill:
-	var item: ItemData = inventory.get_held_item() if inventory else null
-	return item.skill if item else null
+## Phép của món đang mặc ở tay (tạm lấy từ `ItemData.skill`, M2b chuyển sang sách phép).
+## Null nếu chưa mặc món `enables_casting`.
+func equipped_skill() -> SpellSkill:
+	if loadout == null or not loadout.can_cast():
+		return null
+	var weapon := loadout.main_weapon()
+	return weapon.skill if weapon else null
 
 
 ## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết thể lực, không cầm gậy, ...).
@@ -126,7 +130,7 @@ func begin(skill: SpellSkill) -> bool:
 	if phase != Phase.IDLE:
 		return false
 	if skill == null:
-		_deny("Cần cầm gậy trên tay (phím 1) để dùng phép.")
+		_deny("Cần mặc gậy ở tay (mở túi T) để dùng phép.")
 		return false
 	if blocked or _down or _cooldown_left > 0.0 or _lock_left > 0.0:
 		return false
@@ -227,7 +231,7 @@ func _fire(skill: SpellSkill) -> void:
 	var length := skill.length_for(level)
 	var width := skill.width_for(level)
 	if beam_hitbox:
-		beam_hitbox.damage = skill.damage_for(level)
+		beam_hitbox.damage = _spell_damage(skill)
 		beam_hitbox.knockback = skill.knockback_for(level)
 		beam_hitbox.position = Vector3(0.0, beam_height, -length * 0.5 - 0.6)
 		if beam_shape and beam_shape.shape is BoxShape3D:
@@ -236,6 +240,11 @@ func _fire(skill: SpellSkill) -> void:
 		_hit_left = skill.hit_time
 	released.emit(level, _yaw)
 	shake_requested.emit(0.03 + 0.025 * level, 0.35 + 0.1 * level)
+
+
+func _spell_damage(skill: SpellSkill) -> float:
+	var base := skill.damage_for(level)
+	return loadout.stat(StatModifier.Stat.SPELL_DAMAGE, base) if loadout else base
 
 
 func _on_yaw_changed(yaw: float) -> void:
