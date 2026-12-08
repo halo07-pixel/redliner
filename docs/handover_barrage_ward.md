@@ -23,7 +23,7 @@ Người giao: phiên A. Giai đoạn 1b (làm lại hình ảnh và logic thu�
 - Tỉ lệ trúng đo bằng test (capsule boss đứng yên, 6-8 m): cấp 1 43%, cấp 2 73%, cấp 3 95%, so với mục tiêu 55 / 70 / 85%. Sai số ±8° / ±5° / ±3° được dùng làm độ lệch chuẩn Gauss. Muốn sát mục tiêu hơn thì chỉnh `AIM_ERROR_DEG` (khoảng 9 / 7 / 5°). Test cho phép lệch tối đa 20 điểm phần trăm.
 - `GRAND_DISTANCE` (3 m, `barrage_rig.gd`): nhìn từ sau lưng với camera game (zoom 2-10 m) vòng lớn che gần kín màn hình; nhìn từ phía trước thì đẹp. Cần chỉnh khoảng cách/cỡ sau khi chơi thử.
 - Ward cấp 3 (7 layer cộng sáng) dễ chói: độ sáng mỗi layer giảm theo `LAYER_BRIGHTNESS / count^LAYER_BRIGHTNESS_EXP` (`ward_rig.gd`); màu, `GLOW_NEAR/FAR`, độ dày còn cần chỉnh.
-- Trạng thái `main` khi bàn giao: M5 đã gộp (`SpellCaster.Phase` có CHALLENGE, READY; người chơi đã chơi mini game RUNE trong game). M6 (`SpellSkill.effect_kind`, `arcane_pulse`, xóa `arcane_barrage_lite`) CHƯA thấy trên `main`: kiểm lại trước khi làm giai đoạn 2.
+- Trạng thái `main` khi bàn giao: M5 đã gộp (`SpellCaster.Phase` có CHALLENGE, READY; người chơi đã chơi mini game RUNE trong game). Người dùng đã quyết BỎ QUA M6 (`SpellSkill.effect_kind`, `arcane_pulse`, xóa `arcane_barrage_lite`), nên `main` không có và giai đoạn 2 không chờ M6: giai đoạn 2 tự thêm loại hiệu ứng BARRAGE cho `SpellSkill` (nhớ `arcane_barrage_lite.tres` vẫn còn và đang được test/cảnh thử tham chiếu).
 
 ## 2. Vạn Pháp Trận: đặc tả đã duyệt
 
@@ -54,7 +54,7 @@ Phép tầng 3, mana 60, hồi chiêu 12 s, RUNE 6-8 chữ, `ready_hold` bật (
 
 **Giai đoạn 1b: XONG** (gộp vào `main` ở `971ad33`). Chi tiết ở mục 1.
 
-**Giai đoạn 2 (M5 đã gộp; kiểm M6 đã gộp chưa; hỏi người dùng trước và trình bày phương án, vì đụng file của B):**
+**Giai đoạn 2 (M5 đã gộp, M6 bị bỏ qua; hỏi người dùng trước và trình bày phương án, vì đụng file của B):**
 - `SpellSkill`: thêm loại hiệu ứng BARRAGE (hoặc trường tương đương) và `data/skills/` cho Vạn Pháp Trận, thay `arcane_barrage_lite.tres` (nhớ cập nhật `tests/spell_test.gd`, `scripts/dev/challenge_preview.gd` đang tham chiếu file này).
 - `SpellCaster`: nhánh bắn BARRAGE dùng `BarrageRig`, `ready_hold`; ô phòng thủ F riêng (action `defense` trong `project.godot`, không thuộc `skill_1..5`).
 - `Hurtbox`: gọi `Barrier.intercept(damage, source_position hoặc Vector3.INF, ZERO, impulse)` trước `health.take_damage` (thêm thuộc tính tùy chọn, boss không gán); `Player.apply_hit` bỏ đẩy lùi khi `Barrier.knockback_blocked()`.
