@@ -6,6 +6,7 @@ const MODEL := preload("res://assets/characters/player.glb")
 const CAMERA_HEIGHT := 1.7
 const CAMERA_PITCH := -0.22
 const CAMERA_DISTANCE := 6.5
+const TARGET_LAYER := 4
 
 
 ## Dựng sân khấu vào `root`; trả về {player, target, camera, pivot}.
@@ -52,6 +53,18 @@ static func build(root: Node3D) -> Dictionary:
 	target.material_override = tm
 	target.position = Vector3(0, 1.5, -14)
 	root.add_child(target)
+	# Vùng nhận đòn giống Hurtbox của boss (layer 4, capsule 0,7 x 3,0) để đạn thật có cái mà trúng.
+	var hurt := Area3D.new()
+	hurt.collision_layer = TARGET_LAYER
+	hurt.collision_mask = 0
+	hurt.monitoring = false
+	var hurt_shape := CollisionShape3D.new()
+	var hurt_capsule := CapsuleShape3D.new()
+	hurt_capsule.radius = 0.7
+	hurt_capsule.height = 3.0
+	hurt_shape.shape = hurt_capsule
+	hurt.add_child(hurt_shape)
+	target.add_child(hurt)
 
 	var pivot := Node3D.new()
 	pivot.position = Vector3(0, CAMERA_HEIGHT, 0)

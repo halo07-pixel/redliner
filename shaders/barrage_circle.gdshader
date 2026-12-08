@@ -19,6 +19,11 @@ instance uniform float flash : hint_range(0.0, 2.0) = 0.0;
 // Góc quay (radian) của hoa văn, script cập nhật mỗi khung.
 instance uniform float spin = 0.0;
 instance uniform float seed = 0.0;
+// Nhân độ sáng riêng từng vòng (vòng xa mờ hơn vòng gần).
+instance uniform float brightness : hint_range(0.0, 2.0) = 1.0;
+// Gợn sóng lan từ điểm bị đánh: ripple = 0 là chưa có, 0..1 là tiến độ; ripple_pos là tọa độ -1..1 trên mặt vòng.
+instance uniform float ripple : hint_range(0.0, 1.0) = 0.0;
+instance uniform vec2 ripple_pos = vec2(0.0);
 
 void fragment() {
 	vec2 c = UV - vec2(0.5);
@@ -36,10 +41,16 @@ void fragment() {
 
 	float sweep = pow(max(0.0, cos((ang - fract(TIME * 0.35 + seed)) * TAU)), 12.0);
 	float rim = 1.0 - smoothstep(0.95, 1.0, r);
+	float wave = 0.0;
+	if (ripple > 0.0) {
+		float d = distance(c * 2.0, ripple_pos);
+		wave = smoothstep(0.22, 0.0, abs(d - ripple * 2.4)) * (1.0 - ripple);
+	}
 	vec3 base = mix(tint.rgb, accent.rgb, clamp(t.r * 0.6, 0.0, 1.0));
 	vec3 col = base * line * (1.0 + sweep * sweep_strength * 2.0);
 	col += accent.rgb * (front * t.r * 2.5 + t.r * (0.3 + flash * 1.4)) ;
 	col += tint.rgb * flash * 0.25 * line;
-	ALBEDO = col * intensity * shown * rim;
+	col += (accent.rgb * t.r + tint.rgb * line) * wave * 2.2;
+	ALBEDO = col * intensity * brightness * shown * rim;
 	ALPHA = 1.0;
 }

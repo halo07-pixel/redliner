@@ -2,7 +2,7 @@
 Thiết kế gốc, vẽ hoàn toàn bằng code, dùng lại Canvas của make_spell_art.py (cùng quy ước kênh R sắc / G quầng gần / B quầng rộng).
 
 Chạy:  python tools/make_barrage_art.py assets/spell
-Ra: barrage_0..3.png (5, 6, 7, 8 cánh) và ward_0..6.png (bảy hình của kết giới).
+Ra: barrage_0..3.png (5, 6, 7, 8 cánh), barrage_grand.png (vòng lớn sau lưng) và ward_0..6.png (bảy hình của kết giới).
 """
 import math
 import sys
@@ -140,11 +140,41 @@ def draw_ward(path, index, size=1536):
     c.export(path)
 
 
+# ---------------------------------------------------------------- vòng lớn sau lưng
+def draw_grand(path, size=2048):
+    """Dải vòng phép khổng lồ. Chỉ vẽ trong dải 0,70..1,0 bán kính, tâm để trống: rig xếp vài bản thu nhỏ lồng vào nhau
+    (xoay ngược chiều, lệch theo trục sâu) nên mỗi bản chỉ là một vành, các vành không đè nhau thành khối trắng."""
+    c = Canvas(size)
+    seed = 700
+    # đai ngoài cùng: vòng đôi, chấm, thước chia
+    c.ring(0.990, 0.007)
+    c.ring(0.968, 0.003)
+    c.dashed_ring(0.945, 120, 0.55, 0.010)
+    c.ring(0.915, 0.004)
+    # đai chữ rune dày
+    c.glyph_ring(0.800, 0.905, 72, seed=seed, w=0.0042)
+    c.ring(0.790, 0.009)
+    c.ticks(0.745, 0.782, 144, 0.0028, long_every=6, long_extra=0.02)
+    c.ring(0.735, 0.005)
+    # vương miện gai và đa giác đan nhau ngay sát mép trong của dải
+    c.spikes(0.730, 0.700, 36, 90, 0.004)
+    c.ngon(0.728, 12, 90, 0.005)
+    c.ngon(0.728, 12, 105, 0.003)
+    # mười hai vòng vệ tinh nhỏ gắn trên đai
+    for i in range(12):
+        x, y = _polar(0.858, 90.0 + 30.0 * i)
+        c.ring(0.040, 0.005, x, y)
+        c.disc(0.011, x, y)
+    c.ring(0.702, 0.008)
+    c.export(path)
+
+
 def main():
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/spell")
     out.mkdir(parents=True, exist_ok=True)
     for i, n in enumerate(PETAL_COUNTS):
         draw_barrage(out / f"barrage_{i}.png", n)
+    draw_grand(out / "barrage_grand.png")
     for i in range(7):
         draw_ward(out / f"ward_{i}.png", i)
     print("ok")
