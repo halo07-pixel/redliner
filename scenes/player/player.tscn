@@ -1,4 +1,4 @@
-[gd_scene load_steps=43 format=3]
+[gd_scene load_steps=49 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -31,6 +31,11 @@
 [ext_resource type="Script" path="res://scripts/fx/melee_fx.gd" id="33_meleefx"]
 [ext_resource type="Script" path="res://scripts/combat/mana.gd" id="34_mana"]
 [ext_resource type="Script" path="res://scripts/loadout/loadout.gd" id="35_loadout"]
+[ext_resource type="Script" path="res://scripts/spell/spell_book.gd" id="36_book"]
+[ext_resource type="Script" path="res://scripts/spell/skill_bar.gd" id="37_bar"]
+[ext_resource type="Script" path="res://scripts/ui/skill_bar_hud.gd" id="38_hud"]
+[ext_resource type="Resource" path="res://data/skills/arcane_barrage.tres" id="39_barrage"]
+[ext_resource type="Resource" path="res://data/skills/arcane_barrage_lite.tres" id="40_lite"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -93,6 +98,15 @@ starting_items = [ExtResource("16_flash"), ExtResource("18_hat")]
 script = ExtResource("35_loadout")
 inventory = NodePath("../Inventory")
 
+[node name="SpellBook" type="Node" parent="."]
+script = ExtResource("36_book")
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_lite")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_lite"])
+
+[node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
+script = ExtResource("37_bar")
+book = NodePath("../SpellBook")
+
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")
 
@@ -104,13 +118,28 @@ margin = 0.2
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="InventoryUI" type="Control" parent="UI" node_paths=PackedStringArray("inventory")]
+[node name="InventoryUI" type="Control" parent="UI" node_paths=PackedStringArray("inventory", "spell_book", "skill_bar")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("13_invui")
 inventory = NodePath("../../Inventory")
+spell_book = NodePath("../../SpellBook")
+skill_bar = NodePath("../../SkillBar")
+
+[node name="SkillBarHud" type="Control" parent="UI" node_paths=PackedStringArray("bar", "caster", "loadout", "mana")]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+script = ExtResource("38_hud")
+bar = NodePath("../../SkillBar")
+caster = NodePath("../../Spell")
+loadout = NodePath("../../Loadout")
+mana = NodePath("../../Mana")
 
 [node name="PauseMenu" type="Control" parent="UI"]
 layout_mode = 3
@@ -276,9 +305,10 @@ source = NodePath("../..")
 [node name="Shape" type="CollisionShape3D" parent="Body/SpellHitbox"]
 shape = SubResource("BoxShape3D_beam")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("loadout", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
 script = ExtResource("28_caster")
 loadout = NodePath("../Loadout")
+skill_bar = NodePath("../SkillBar")
 stamina = NodePath("../Stamina")
 mana = NodePath("../Mana")
 health = NodePath("../Health")

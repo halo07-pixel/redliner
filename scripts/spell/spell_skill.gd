@@ -1,11 +1,14 @@
 class_name SpellSkill
 extends Resource
 ## Dữ liệu một kỹ năng phép ba pha: thi triển -> chờ (giữ phím, nạp theo cấp) -> bắn.
-## Gắn vào `ItemData.skill`; món đồ đang cầm có skill thì bấm phím Z (action `spell`) để dùng.
+## Phép là thứ học được: nằm trong catalog của SpellBook, gán vào thanh phép (phím 1-5).
 ## Thêm kỹ năng mới = thêm một file .tres, không phải sửa code.
 
 @export var id: StringName = &""
 @export var display_name: String = ""
+@export_multiline var description: String = ""
+## Tầng độ hoành tráng 1-3 (phép càng lớn càng nhiều nốt khi có mini game).
+@export_range(1, 3) var tier: int = 1
 
 @export_group("Thời gian và thể lực")
 @export var stamina_cost: float = 25.0

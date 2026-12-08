@@ -1,11 +1,15 @@
 class_name SpellCaster
 extends Node
-## Máy trạng thái kỹ năng phép của món đang cầm (gậy): bấm Z thi triển, GIỮ để nạp, NHẢ để bắn.
+## Máy trạng thái kỹ năng phép: bấm phím 1-5 (ô trên thanh phép) thi triển, GIỮ để nạp, NHẢ để bắn.
+## Cần mặc gậy ở tay (Loadout.can_cast). Hồi chiêu tính riêng từng phép.
 ##   IDLE -> CAST -> CHARGE -> RELEASE -> RECOVER -> IDLE
 ## Chỉ chứa logic (thời gian, thể lực, sát thương). Hình ảnh nằm ở SpellRig, tư thế ở animator,
 ## rung camera ở CameraRig: tất cả chỉ nghe signal của node này.
 
 enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER }
+
+## Hồi chiêu ngắn của phép vừa bị hủy giữa chừng (giây).
+const CANCEL_COOLDOWN := 0.5
 
 signal phase_changed(phase: int, level: int)
 ## Mỗi khung vật lý lúc đang nạp: tiến độ 0..1 và cấp hiện tại.
@@ -20,6 +24,7 @@ signal shake_requested(strength: float, duration: float)
 signal denied(reason: String)
 
 @export var loadout: Loadout
+@export var skill_bar: SkillBar
 @export var stamina: Stamina
 @export var mana: Mana
 @export var health: Health
@@ -28,7 +33,6 @@ signal denied(reason: String)
 @export var camera_rig: Node
 @export var beam_hitbox: Hitbox
 @export var beam_shape: CollisionShape3D
-@export var action: StringName = &"spell"
 ## Độ cao (so với chân) và độ lùi của hộp sát thương so với Body.
 @export var beam_height: float = 1.2
 
@@ -43,7 +47,8 @@ var _held: bool = false
 var _phase_time: float = 0.0
 var _fired: bool = false
 var _hit_left: float = 0.0
-var _cooldown_left: float = 0.0
+var _cooldowns: Dictionary = {}  # id phép -> giây hồi chiêu còn lại
+var _active_slot: int = -1
 var _lock_left: float = 0.0
 var _crouching: bool = false
 var _down: bool = false
@@ -55,6 +60,8 @@ func _ready() -> void:
 		camera_rig.connect(&"yaw_changed", _on_yaw_changed)
 	if health:
 		health.damaged.connect(_on_damaged)
+	if loadout:
+		loadout.changed.connect(_on_loadout_changed)
 
 
 # ------------------------------------------------------------ nối từ bên ngoài (signal)
@@ -78,7 +85,8 @@ func cancel(_ignored: Variant = null) -> void:
 	if beam_hitbox:
 		beam_hitbox.deactivate()
 	_hit_left = 0.0
-	_cooldown_left = 0.5
+	if active_skill:
+		_cooldowns[active_skill.id] = CANCEL_COOLDOWN
 	_enter(Phase.IDLE)
 	if was_charging:
 		interrupted.emit()
@@ -106,33 +114,47 @@ func on_recovered() -> void:
 
 # ------------------------------------------------------------ input
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(action):
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm Z lại.")
+	for slot in SkillBar.SLOT_COUNT:
+		var action := "skill_%d" % (slot + 1)
+		if not InputMap.has_action(action):
+			continue
+		if event.is_action_pressed(action):
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm phím phép lại.")
+				return
+			try_cast_slot(slot)
 			return
-		begin(equipped_skill())
-	elif event.is_action_released(action):
-		set_held(false)
+		if event.is_action_released(action) and slot == _active_slot:
+			set_held(false)
+			return
 
 
-## Phép của món đang mặc ở tay (tạm lấy từ `ItemData.skill`, M2b chuyển sang sách phép).
-## Null nếu chưa mặc món `enables_casting`.
-func equipped_skill() -> SpellSkill:
-	if loadout == null or not loadout.can_cast():
-		return null
-	var weapon := loadout.main_weapon()
-	return weapon.skill if weapon else null
+## Bấm ô phép `slot` (0-4). Ô rỗng thì báo lý do; còn lại như `begin`.
+func try_cast_slot(slot: int) -> bool:
+	var skill: SpellSkill = skill_bar.skill_at(slot) if skill_bar else null
+	var started := begin(skill)
+	if started:
+		_active_slot = slot
+	return started
 
 
-## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết thể lực, không cầm gậy, ...).
+## Thời gian hồi chiêu còn lại (giây) của phép `id`; 0 nếu dùng được.
+func cooldown_left(id: StringName) -> float:
+	return _cooldowns.get(id, 0.0)
+
+
+## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết mana, chưa mặc gậy, ...).
 ## Các lý do người chơi có thể sửa được thì báo qua `denied`; còn lại (đang hồi chiêu, đang bị chặn) im lặng.
 func begin(skill: SpellSkill) -> bool:
 	if phase != Phase.IDLE:
 		return false
 	if skill == null:
+		_deny("Ô phép trống.")
+		return false
+	if loadout and not loadout.can_cast():
 		_deny("Cần mặc gậy ở tay (mở túi T) để dùng phép.")
 		return false
-	if blocked or _down or _cooldown_left > 0.0 or _lock_left > 0.0:
+	if blocked or _down or cooldown_left(skill.id) > 0.0 or _lock_left > 0.0:
 		return false
 	if _crouching:
 		_deny("Đứng dậy mới dùng được phép.")
@@ -156,6 +178,20 @@ func begin(skill: SpellSkill) -> bool:
 	return true
 
 
+func _tick_cooldowns(delta: float) -> void:
+	for id: StringName in _cooldowns.keys():
+		var left: float = _cooldowns[id] - delta
+		if left <= 0.0:
+			_cooldowns.erase(id)
+		else:
+			_cooldowns[id] = left
+
+
+func _on_loadout_changed() -> void:
+	if phase != Phase.IDLE and not loadout.can_cast():
+		cancel()
+
+
 func _deny(reason: String) -> void:
 	push_warning("Phép: " + reason)
 	denied.emit(reason)
@@ -172,7 +208,7 @@ func _physics_process(delta: float) -> void:
 
 ## Tách khỏi _physics_process để kiểm thử bằng cách gọi trực tiếp.
 func tick(delta: float) -> void:
-	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
+	_tick_cooldowns(delta)
 	_lock_left = maxf(_lock_left - delta, 0.0)
 	if phase == Phase.IDLE or active_skill == null:
 		return
@@ -204,7 +240,7 @@ func tick(delta: float) -> void:
 		Phase.RECOVER:
 			_phase_time += delta
 			if _phase_time >= skill.recover_time:
-				_cooldown_left = skill.cooldown
+				_cooldowns[skill.id] = skill.cooldown
 				_enter(Phase.IDLE)
 
 

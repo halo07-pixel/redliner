@@ -49,6 +49,8 @@ Tổng hợp từ **mọi** món đang mặc (kể cả mũ, hông). Không có 
 signal learned(skill: SpellSkill)
 func learn(id: StringName) -> bool        # cửa duy nhất; điều kiện mở phép gắn vào đây sau
 func is_known(id: StringName) -> bool
+func known_skills() -> Array[SpellSkill]   # theo thứ tự học
+func skill_for(id: StringName) -> SpellSkill   # trong catalog, đã học hay chưa; null nếu không có
 ```
 
 `learn` trả `false` nếu id không có trong catalog hoặc đã học.
@@ -59,12 +61,14 @@ func is_known(id: StringName) -> bool
 const SLOT_COUNT := 5
 signal changed()
 func assign(slot: int, id: StringName) -> bool   # mỗi phép tối đa một ô; gán vào ô đang có phép thì đổi chỗ
+func unassign(slot: int) -> bool
+func id_at(slot: int) -> StringName              # &"" nếu rỗng
 func skill_at(slot: int) -> SpellSkill           # null nếu rỗng hoặc chưa học
 ```
 
 Action phím: `skill_1..skill_5`.
 
-`skill_bar_hud.gd` (A) hiện hồi chiêu từ `SpellSkill.cooldown`, đọc phần còn lại qua `SpellCaster.cooldown_left()` (xem mục SpellCaster).
+`skill_bar_hud.gd` (A) hiện hồi chiêu từ `SpellSkill.cooldown`, đọc phần còn lại qua `SpellCaster.cooldown_left(id)` (xem mục SpellCaster). Hồi chiêu tính **riêng từng phép** (theo id).
 
 ## CastChallenge (Node, `scripts/spell/challenge/cast_challenge.gd`): B
 
@@ -103,6 +107,8 @@ var level: int             # 0 = FIZZLE, 1..3 = cấp phép
 
 ```gdscript
 @export var mana_cost: float = 0.0                  # M1
+@export_multiline var description: String = ""     # M2b, hiển thị ở tab Phép
+@export_range(1, 3) var tier: int = 1               # M2b
 @export var challenge: ChallengeProfile             # M5
 @export var fizzle_refund_ratio: float = 0.5        # M5
 @export var ready_hold: bool = false                # M5; chỉ phép tầng 3 bật
@@ -114,7 +120,9 @@ var level: int             # 0 = FIZZLE, 1..3 = cấp phép
 
 - Enum pha: thêm `Phase.CHALLENGE` rồi `Phase.READY` ở **cuối**, đúng thứ tự đó, không đổi số các pha cũ.
 - Thêm signal `fizzled` và `beat(grade: int)` (`grade` như `CastChallenge.Grade`, phát mỗi khi một nốt được chấm).
-- Thêm `func cooldown_left() -> float` (chỉ đọc) cho `skill_bar_hud.gd`. Đây là phần bổ sung tối thiểu để HUD hiện được hồi chiêu; A thêm ở M2b.
+- Thêm `func cooldown_left(id: StringName) -> float` (chỉ đọc) cho `skill_bar_hud.gd`; hồi chiêu riêng từng phép. Có từ M2b.
+- `func try_cast_slot(slot: int) -> bool`: bấm ô phép 0-4 (phím 1-5, action `skill_1..skill_5`). Ô rỗng thì `denied("Ô phép trống.")`, chưa mặc gậy thì `denied("Cần mặc gậy ở tay (mở túi T) để dùng phép.")`.
+- Tháo gậy giữa lượt (nghe `Loadout.changed`) thì hủy phép.
 - Khi nhận `finished`, kiểm `phase == CHALLENGE` (bỏ kết quả đến trễ).
 - Sau CHALLENGE: FIZZLE thì phát `fizzled` + `mana.refund`. Ngược lại, nếu `ready_hold` thì vào **READY** (tư thế gồng cũ, cấp đã chốt), bấm lại phím kỹ năng để bắn, hết `max_hold_time` thì tự bắn. Không bật thì RELEASE ngay.
 - Bị đánh, lăn, ngã, mở túi, tháo gậy hoặc chết khi đang READY thì hủy như thường.
@@ -134,7 +142,7 @@ var level: int             # 0 = FIZZLE, 1..3 = cấp phép
 
 Tiếng tick của mini game **sinh bằng code** (`AudioStreamWAV` dựng từ mảng mẫu): không cần file ngoài, không vướng giấy phép, độ trễ thấp. Repo hiện chưa có tài nguyên âm thanh nào. Phiên B kiểm tra API Godot 4.7 khi làm M4 và ghi lại nếu phải đổi hướng.
 
-## Kiểm kê cần sửa ở M2a/M2b
+## Kiểm kê cần sửa ở M2a/M2b (ĐÃ XỬ LÝ xong ở M2a và M2b, giữ lại làm lịch sử)
 
 - `hotbar`, `held_slot`, `held_changed`, `use_hotbar`, `clear_hotbar`, `get_held_item`, `_holster`: `scripts/inventory.gd`, `scripts/ui/inventory_ui.gd`, `scripts/ui/item_slot.gd` (comment), `scripts/combat/player_combat.gd:60`, `scripts/spell/spell_caster.gd:112-120`, `tests/inventory_test.gd`.
 - Action `hotbar_1..3`: `project.godot`. Action `spell`: `spell_caster.gd:30`.

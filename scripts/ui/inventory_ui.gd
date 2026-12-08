@@ -3,7 +3,8 @@ extends Control
 ## Giao diện túi đồ: bấm T mở bảng giữa màn hình gồm ô trang bị quanh hình nhân (trái) và lưới ba lô (phải).
 ## Mặc đồ vào ô trang bị là đang cầm/dùng món đó. Kéo thả giữa các ô (ô đích có đồ thì đổi chỗ);
 ## Shift+click chuyển nhanh ba lô <-> ô trang bị; chuột phải ô trang bị để tháo về ba lô.
-## Giao diện chỉ gọi Inventory, không tự đổi dữ liệu.
+## Tab "Phép" (SpellbookUI) liệt kê phép đã học và kéo vào 5 ô phím 1-5.
+## Giao diện chỉ gọi Inventory/SkillBar, không tự đổi dữ liệu.
 
 const SLOT := 76.0
 const GAP := 8.0
@@ -22,9 +23,12 @@ const EQUIP_LABELS: Dictionary = {
 signal opened(is_open: bool)
 
 @export var inventory: Inventory
+@export var spell_book: SpellBook
+@export var skill_bar: SkillBar
 
 var _dim: ColorRect
 var _panel_root: CenterContainer
+var _tabs: TabContainer
 var _bag_slots: Array[ItemSlot] = []
 var _equip_slots: Dictionary = {}  # tên socket -> ItemSlot
 
@@ -69,9 +73,12 @@ func _build() -> void:
 	var title := Label.new()
 	title.text = "Túi đồ"
 	box.add_child(title)
+	_tabs = TabContainer.new()
+	box.add_child(_tabs)
 	var columns := HBoxContainer.new()
+	columns.name = "Trang bị"
 	columns.add_theme_constant_override("separation", 24)
-	box.add_child(columns)
+	_tabs.add_child(columns)
 
 	# Trái: hình nhân + ô trang bị.
 	var equip_box := VBoxContainer.new()
@@ -93,6 +100,13 @@ func _build() -> void:
 		var slot := _make_slot(&"bag", i)
 		grid.add_child(slot)
 		_bag_slots.append(slot)
+
+	if spell_book and skill_bar:
+		var spells := SpellbookUI.new()
+		spells.name = "Phép"
+		spells.book = spell_book
+		spells.bar = skill_bar
+		_tabs.add_child(spells)
 
 	box.add_child(_make_label("Kéo thả để di chuyển  ·  Shift+click: mặc / cất nhanh  ·  Chuột phải ô trang bị: tháo  ·  T hoặc Esc: đóng"))
 
