@@ -15,6 +15,8 @@ extends Resource
 @export var sequence: String = ""
 ## Độ khó (data/challenges/*.tres). Đi cùng `sequence`.
 @export var challenge: ChallengeProfile
+## Gõ xong thì chờ ngắm (bấm lại phím phép để bắn). Chỉ phép lớn bật.
+@export var ready_hold: bool = false
 
 @export_group("Thời gian và thể lực")
 @export var stamina_cost: float = 25.0

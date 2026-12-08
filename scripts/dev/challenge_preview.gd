@@ -109,6 +109,7 @@ func _cancel() -> void:
 
 ## Thứ tự quan trọng (M5 phải giữ): lên cấp phát `phase_changed` TRƯỚC `charge_updated`.
 func _on_glyph_hit(index: int, _ratio: float) -> void:
+	_caster.beat.emit()
 	var projected := challenge.projected_level()
 	if projected > _level:
 		_level = projected
@@ -125,6 +126,7 @@ func _on_finished(result: ChallengeResult) -> void:
 		var lock: float = SAMPLES[_sample].profile.fizzle_lock_time
 		_locked_until_usec = Time.get_ticks_usec() + int(lock * USEC_PER_SEC)
 		_busy = false
+		_caster.fizzled.emit()
 		_caster.phase_changed.emit(SpellCaster.Phase.IDLE, _level)
 		return
 	_release(result.level)

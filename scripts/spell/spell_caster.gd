@@ -1,12 +1,13 @@
 class_name SpellCaster
 extends Node
-## Máy trạng thái kỹ năng phép: bấm phím 1-5 (ô trên thanh phép) thi triển, GIỮ để nạp, NHẢ để bắn.
+## Máy trạng thái kỹ năng phép: bấm phím 1-5 (ô trên thanh phép) thi triển.
 ## Cần mặc gậy ở tay (Loadout.can_cast). Hồi chiêu tính riêng từng phép.
-##   IDLE -> CAST -> CHARGE -> RELEASE -> RECOVER -> IDLE
+##   Có mini game:   IDLE -> CAST -> CHALLENGE -> (READY) -> RELEASE -> RECOVER -> IDLE
+##   Nạp kiểu cũ:    IDLE -> CAST -> CHARGE -> RELEASE -> RECOVER -> IDLE (giữ phím để nạp)
 ## Chỉ chứa logic (thời gian, thể lực, sát thương). Hình ảnh nằm ở SpellRig, tư thế ở animator,
 ## rung camera ở CameraRig: tất cả chỉ nghe signal của node này.
 
-enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER }
+enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER, CHALLENGE, READY }
 
 ## Hồi chiêu ngắn của phép vừa bị hủy giữa chừng (giây).
 const CANCEL_COOLDOWN := 0.5
@@ -22,8 +23,14 @@ signal casting_changed(active: bool, speed: float)
 signal shake_requested(strength: float, duration: float)
 ## Bấm Z nhưng không dùng được: lý do bằng tiếng Việt (giao diện hiện lên màn hình).
 signal denied(reason: String)
+## Mỗi chữ gõ đúng trong mini game.
+signal beat
+## Chữ tắt trước khi được bấm: phép hỏng.
+signal fizzled
 
 @export var loadout: Loadout
+## Chạy lượt gõ chuỗi cho phép có `challenge`.
+@export var challenge: CastChallenge
 @export var skill_bar: SkillBar
 @export var stamina: Stamina
 @export var mana: Mana
@@ -53,6 +60,8 @@ var _lock_left: float = 0.0
 var _crouching: bool = false
 var _down: bool = false
 var _yaw: float = 0.0
+## Cấp đã gõ ra, đang chờ vòng mọc đủ `cast_time` (0 = chưa gõ xong).
+var _pending_level: int = 0
 
 
 func _ready() -> void:
@@ -62,6 +71,15 @@ func _ready() -> void:
 		health.damaged.connect(_on_damaged)
 	if loadout:
 		loadout.changed.connect(_on_loadout_changed)
+	if challenge:
+		challenge.glyph_hit.connect(_on_glyph_hit)
+		challenge.finished.connect(_on_challenge_finished)
+
+
+## Menu tạm dừng không dừng đồng hồ thực của mini game, nên phải hủy lượt gõ (và phép đang chờ ngắm).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and (phase == Phase.CHALLENGE or phase == Phase.READY):
+		cancel()
 
 
 # ------------------------------------------------------------ nối từ bên ngoài (signal)
@@ -80,8 +98,11 @@ func set_crouching(value: bool) -> void:
 func cancel(_ignored: Variant = null) -> void:
 	if phase == Phase.IDLE:
 		return
-	var was_charging := phase == Phase.CAST or phase == Phase.CHARGE
+	var was_charging := _is_winding_up()
 	_held = false
+	_pending_level = 0
+	if challenge:
+		challenge.abort()
 	if beam_hitbox:
 		beam_hitbox.deactivate()
 	_hit_left = 0.0
@@ -131,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Bấm ô phép `slot` (0-4). Ô rỗng thì báo lý do; còn lại như `begin`.
 func try_cast_slot(slot: int) -> bool:
+	if phase == Phase.READY and slot == _active_slot:
+		_enter(Phase.RELEASE)
+		return true
 	var skill: SpellSkill = skill_bar.skill_at(slot) if skill_bar else null
 	var started := begin(skill)
 	if started:
@@ -164,6 +188,9 @@ func begin(skill: SpellSkill) -> bool:
 	if stamina and skill.stamina_cost > 0.0 and stamina.current <= 0.0:
 		_deny("Hết thể lực.")
 		return false
+	if skill.challenge and (challenge == null or RuneSequence.error_for(skill.sequence) != ""):
+		_deny("Phép này đang lỗi chuỗi phím.")
+		return false
 	if mana and not mana.try_use(skill.mana_cost):
 		_deny("Hết mana.")
 		return false
@@ -174,7 +201,11 @@ func begin(skill: SpellSkill) -> bool:
 	level = 1
 	charge_time = 0.0
 	_fired = false
+	_pending_level = 0
 	_enter(Phase.CAST)
+	if skill.challenge:
+		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
+		challenge.start(skill.sequence, skill.challenge)
 	return true
 
 
@@ -227,6 +258,14 @@ func tick(delta: float) -> void:
 			charge_updated.emit(skill.progress_for_time(charge_time), level)
 			if not _held or charge_time >= skill.max_hold_time:
 				_enter(Phase.RELEASE)
+		Phase.CHALLENGE:
+			_phase_time += delta
+			if _pending_level > 0 and _phase_time >= skill.cast_time:
+				_finish_challenge()
+		Phase.READY:
+			_phase_time += delta
+			if _phase_time >= skill.max_hold_time:
+				_enter(Phase.RELEASE)
 		Phase.RELEASE:
 			_phase_time += delta
 			if not _fired and _phase_time >= skill.fire_delay:
@@ -249,7 +288,7 @@ func _enter(next: int) -> void:
 	_phase_time = 0.0
 	var skill := active_skill
 	match next:
-		Phase.CAST, Phase.CHARGE:
+		Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY:
 			casting_changed.emit(true, skill.charge_move_speed if skill else 1.5)
 		Phase.RELEASE:
 			casting_changed.emit(true, 0.0)
@@ -258,6 +297,51 @@ func _enter(next: int) -> void:
 		Phase.IDLE:
 			casting_changed.emit(false, 0.0)
 	phase_changed.emit(next, level)
+
+
+# ------------------------------------------------------------ mini game
+## Lên cấp phải phát `phase_changed(CHARGE)` TRƯỚC `charge_updated` thì vòng phép mới xung.
+func _on_glyph_hit(index: int, _ratio: float) -> void:
+	if phase != Phase.CHALLENGE:
+		return
+	beat.emit()
+	var projected := challenge.projected_level()
+	if projected > level:
+		level = projected
+		phase_changed.emit(Phase.CHARGE, level)
+	var total := RuneSequence.normalize(active_skill.sequence).length()
+	charge_updated.emit(float(index + 1) / total, level)
+
+
+func _on_challenge_finished(result: ChallengeResult) -> void:
+	if phase != Phase.CHALLENGE:
+		return  # kết quả đến trễ
+	if result.level <= 0:
+		_fail_spell()
+		return
+	level = result.level
+	_pending_level = result.level
+	if _phase_time >= active_skill.cast_time:
+		_finish_challenge()
+
+
+func _finish_challenge() -> void:
+	_pending_level = 0
+	_enter(Phase.READY if active_skill.ready_hold else Phase.RELEASE)
+
+
+## Hỏng: mana đã tốn không hoàn, hồi chiêu nhân lên và khóa thi triển một lúc.
+func _fail_spell() -> void:
+	var profile := active_skill.challenge
+	_cooldowns[active_skill.id] = active_skill.cooldown * profile.fizzle_cooldown_multiplier
+	_lock_left = maxf(_lock_left, profile.fizzle_lock_time)
+	fizzled.emit()
+	_enter(Phase.IDLE)
+
+
+## Các pha trước khi bắn: bị đánh hay hủy thì tính là bị ngắt.
+func _is_winding_up() -> bool:
+	return phase in [Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY]
 
 
 func _fire(skill: SpellSkill) -> void:
@@ -288,5 +372,5 @@ func _on_yaw_changed(yaw: float) -> void:
 
 
 func _on_damaged(_amount: float, _source: Node) -> void:
-	if phase == Phase.CAST or phase == Phase.CHARGE:
+	if _is_winding_up():
 		cancel()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=49 format=3]
+[gd_scene load_steps=52 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -36,6 +36,9 @@
 [ext_resource type="Script" path="res://scripts/ui/skill_bar_hud.gd" id="38_hud"]
 [ext_resource type="Resource" path="res://data/skills/arcane_barrage.tres" id="39_barrage"]
 [ext_resource type="Resource" path="res://data/skills/arcane_barrage_lite.tres" id="40_lite"]
+[ext_resource type="Script" path="res://scripts/spell/challenge/cast_challenge.gd" id="41_challenge"]
+[ext_resource type="Script" path="res://scripts/ui/challenge_hud.gd" id="42_runehud"]
+[ext_resource type="Script" path="res://scripts/spell/challenge/challenge_audio.gd" id="43_runeaudio"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -305,8 +308,22 @@ source = NodePath("../..")
 [node name="Shape" type="CollisionShape3D" parent="Body/SpellHitbox"]
 shape = SubResource("BoxShape3D_beam")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+[node name="CastChallenge" type="Node" parent="."]
+script = ExtResource("41_challenge")
+
+[node name="ChallengeHud" type="CanvasLayer" parent="." node_paths=PackedStringArray("challenge", "caster", "character")]
+script = ExtResource("42_runehud")
+challenge = NodePath("../CastChallenge")
+caster = NodePath("../Spell")
+character = NodePath("..")
+
+[node name="ChallengeAudio" type="Node" parent="." node_paths=PackedStringArray("challenge")]
+script = ExtResource("43_runeaudio")
+challenge = NodePath("../CastChallenge")
+
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
 script = ExtResource("28_caster")
+challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
 skill_bar = NodePath("../SkillBar")
 stamina = NodePath("../Stamina")
