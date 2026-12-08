@@ -27,6 +27,8 @@ signal denied(reason: String)
 signal beat
 ## Chữ tắt trước khi được bấm: phép hỏng.
 signal fizzled
+## Phép tác dụng lên bản thân gõ xong (không phát `released` nên không có tia).
+signal buff_released(skill: SpellSkill, level: int)
 
 @export var loadout: Loadout
 ## Chạy lượt gõ chuỗi cho phép có `challenge`.
@@ -42,6 +44,8 @@ signal fizzled
 @export var beam_shape: CollisionShape3D
 ## Độ cao (so với chân) và độ lùi của hộp sát thương so với Body.
 @export var beam_height: float = 1.2
+## Phép bay: đang bay thì bấm lại phím để tắt, phép khác bị từ chối.
+@export var flight: FlightController
 
 var blocked: bool = false
 var phase: int = Phase.IDLE
@@ -62,6 +66,8 @@ var _down: bool = false
 var _yaw: float = 0.0
 ## Cấp đã gõ ra, đang chờ vòng mọc đủ `cast_time` (0 = chưa gõ xong).
 var _pending_level: int = 0
+## Phép đã cất cánh: hồi chiêu của nó tính từ lúc bay kết thúc.
+var _flight_skill: SpellSkill
 
 
 func _ready() -> void:
@@ -74,6 +80,8 @@ func _ready() -> void:
 	if challenge:
 		challenge.glyph_hit.connect(_on_glyph_hit)
 		challenge.finished.connect(_on_challenge_finished)
+	if flight:
+		flight.ended.connect(_on_flight_ended)
 
 
 ## Menu tạm dừng không dừng đồng hồ thực của mini game, nên phải hủy lượt gõ (và phép đang chờ ngắm).
@@ -156,6 +164,9 @@ func try_cast_slot(slot: int) -> bool:
 		_enter(Phase.RELEASE)
 		return true
 	var skill: SpellSkill = skill_bar.skill_at(slot) if skill_bar else null
+	if _is_flying() and skill and skill.effect_kind == SpellSkill.EffectKind.SELF_BUFF:
+		flight.stop(FlightController.Reason.TOGGLED)
+		return true
 	var started := begin(skill)
 	if started:
 		_active_slot = slot
@@ -174,6 +185,9 @@ func begin(skill: SpellSkill) -> bool:
 		return false
 	if skill == null:
 		_deny("Ô phép trống.")
+		return false
+	if _is_flying():
+		_deny("Chưa đánh được khi bay.")
 		return false
 	if loadout and not loadout.can_cast():
 		_deny("Cần mặc gậy ở tay (mở túi T) để dùng phép.")
@@ -344,8 +358,23 @@ func _is_winding_up() -> bool:
 	return phase in [Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY]
 
 
+func _is_flying() -> bool:
+	return flight != null and flight.is_flying()
+
+
+func _on_flight_ended(_reason: int) -> void:
+	if _flight_skill:
+		_cooldowns[_flight_skill.id] = _flight_skill.cooldown
+		_flight_skill = null
+
+
 func _fire(skill: SpellSkill) -> void:
 	_fired = true
+	if skill.effect_kind == SpellSkill.EffectKind.SELF_BUFF:
+		_flight_skill = skill
+		_enter(Phase.IDLE)
+		buff_released.emit(skill, level)
+		return
 	if body:
 		body.rotation.y = _yaw
 	var length := skill.length_for(level)

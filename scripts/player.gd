@@ -19,6 +19,10 @@ signal sprint_changed(is_sprinting: bool)
 signal landed(fall_speed: float)
 ## Bật/tắt khung né của lăn (nối tới Health.set_invulnerable).
 signal invulnerable_changed(is_invulnerable: bool)
+## Bắt đầu / kết thúc bay (animator đổi tư thế, PlayerCombat khóa đòn đánh).
+signal flight_changed(is_flying: bool)
+## Mức hiệu ứng tốc độ khi bay: 0 = thường, 1 = bay nhanh, 2 = đang lướt.
+signal flight_speed_changed(level: int)
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
@@ -53,16 +57,34 @@ signal invulnerable_changed(is_invulnerable: bool)
 @export var ragdoll_min_time: float = 1.0
 @export var ragdoll_max_time: float = 6.0
 @export var ragdoll_settle_speed: float = 0.25
+## Bay: vận tốc nhấc lên lúc cất cánh, thời gian một cú lướt, ngưỡng tính là "bay nhanh".
+@export var takeoff_speed: float = 5.0
+@export var dash_duration: float = 0.25
+@export var fast_flight_speed: float = 7.0
 
-enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL, ROLL }
+enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL, ROLL, FLY }
+
+## Độ cao hông trên chân khi nằm (m): viên nang theo thân đang rơi bằng hông trừ đoạn này.
+const LYING_HIP_HEIGHT := 0.2
+## Dưới tốc độ ngang này (m/s) thì giữ nguyên hướng mặt khi bay.
+const FLIGHT_FACE_MIN_SPEED := 0.5
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
 @onready var _collision: CollisionShape3D = $Collision
 @onready var _ragdoll := get_node_or_null("Ragdoll") as RagdollController
 @onready var _stamina := get_node_or_null("Stamina") as Stamina
+@onready var _flight := get_node_or_null("Flight") as FlightController
 
 var _camera_yaw: float = 0.0
+var _camera_pitch: float = FlightMotion.REST_PITCH
+var _dash_left: float = 0.0
+## Đã lướt và còn giữ Q: sau cú lướt chuyển sang tăng tốc.
+var _boost_armed: bool = false
+var _flight_speed_level: int = 0
+var _floor_snap: float = 0.0
+## Ngã khi đang ở trên không: viên nang phải theo cả độ cao của thân.
+var _ragdoll_airborne: bool = false
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _state: State = State.NORMAL
 var _state_timer: float = 0.0
@@ -90,6 +112,7 @@ var _cast_face_lock: bool = false
 func _ready() -> void:
 	# Signal up: camera báo hướng nhìn, player không gọi ngược lên camera.
 	_camera_rig.yaw_changed.connect(_on_camera_yaw_changed)
+	_camera_rig.pitch_changed.connect(_on_camera_pitch_changed)
 	var capsule := _collision.shape as CapsuleShape3D
 	if capsule:
 		_base_radius = capsule.radius
@@ -125,7 +148,7 @@ func _physics_process(delta: float) -> void:
 		_process_ragdoll(delta)
 		return
 
-	if not is_on_floor():
+	if _state != State.FLY and not is_on_floor():
 		velocity.y -= _gravity * delta
 
 	match _state:
@@ -135,6 +158,8 @@ func _physics_process(delta: float) -> void:
 			_process_down(delta)
 		State.ROLL:
 			_process_roll(delta)
+		State.FLY:
+			_process_fly(delta)
 	var fall_speed := -velocity.y
 	move_and_slide()
 	_track_landing(fall_speed)
@@ -156,6 +181,9 @@ func knock_down(auto_recover: bool = true) -> void:
 
 ## Mềm người ra và ngã theo vật lý (phím R, hoặc gọi từ ngoài khi trúng đòn/nổ).
 func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
+	var was_flying := _state == State.FLY
+	if was_flying:
+		_flight.stop(FlightController.Reason.INTERRUPTED)  # tắt bay trước, rồi mới ngã
 	if _state != State.NORMAL or _ragdoll == null:
 		return
 	_set_crouching(false)
@@ -166,6 +194,7 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
 		return
 	_state = State.RAGDOLL
 	_state_timer = 0.0
+	_ragdoll_airborne = was_flying or not is_on_floor()
 	_collision.disabled = true
 	velocity = Vector3.ZERO
 	ragdoll_started.emit(start_velocity)
@@ -173,9 +202,8 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
 
 func _process_ragdoll(delta: float) -> void:
 	_state_timer += delta
-	# Viên nang đi theo hông để camera bám theo thân đang lăn (chỉ x, z; y giữ nguyên).
-	var hips := _ragdoll.get_hips_position()
-	global_position = Vector3(hips.x, global_position.y, hips.z)
+	# Viên nang đi theo hông để camera bám theo thân đang lăn.
+	_follow_hips(_ragdoll.get_hips_position())
 	var settled := _state_timer >= ragdoll_min_time and _ragdoll.get_speed() < ragdoll_settle_speed
 	var skip := _state_timer >= ragdoll_min_time and _action_just_pressed("ragdoll")
 	if settled or skip or _state_timer >= ragdoll_max_time:
@@ -188,12 +216,17 @@ func _end_ragdoll() -> void:
 	var face_down := _ragdoll.is_face_down()
 	_body.rotation.y = _ragdoll.get_lying_yaw()
 	_ragdoll.stop(0.25)
-	# y giữ nguyên (gốc player nằm ở chân, đang trên sàn); chỉ dời ngang về chỗ hông.
-	global_position = Vector3(hips.x, global_position.y, hips.z)
+	_follow_hips(hips)
 	_collision.disabled = false
 	_state = State.GETTING_UP
 	_state_timer = get_up_duration
 	getting_up.emit(face_down)
+
+
+## Ngã trên sàn thì giữ nguyên y (gốc player ở chân); ngã trên không thì rơi theo hông.
+func _follow_hips(hips: Vector3) -> void:
+	var y := hips.y - LYING_HIP_HEIGHT if _ragdoll_airborne else global_position.y
+	global_position = Vector3(hips.x, y, hips.z)
 
 
 func _process_normal(delta: float) -> void:
@@ -369,9 +402,94 @@ func _end_roll() -> void:
 	_state = State.NORMAL
 
 
-## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (chỉ khi đang đứng bình thường).
-func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
+# ------------------------------------------------------------ bay
+func is_flying() -> bool:
+	return _state == State.FLY
+
+
+## Nối với `started` của FlightController.
+func begin_flight(_duration: float = 0.0) -> void:
 	if _state != State.NORMAL:
+		_flight.stop(FlightController.Reason.INTERRUPTED)
+		return
+	_set_crouching(false)
+	_set_sprinting(false)
+	_state = State.FLY
+	_dash_left = 0.0
+	_boost_armed = false
+	_floor_snap = floor_snap_length
+	floor_snap_length = 0.0
+	velocity.y = takeoff_speed
+	_camera_rig.set_flying(true)
+	flight_changed.emit(true)
+
+
+## Nối với `ended` của FlightController. Trọng lực tự kéo xuống từ khung sau.
+func end_flight(_reason: int = 0) -> void:
+	if _state != State.FLY:
+		return
+	_state = State.NORMAL
+	floor_snap_length = _floor_snap
+	_set_flight_speed_level(0)
+	_camera_rig.set_flying(false)
+	flight_changed.emit(false)
+
+
+func _process_fly(delta: float) -> void:
+	if _action_just_pressed("ragdoll"):
+		_flight.stop(FlightController.Reason.INTERRUPTED)  # trên không không ragdoll
+		return
+	if _action_pressed("crouch") and is_on_floor():
+		_flight.stop(FlightController.Reason.LANDED)
+		return
+	_set_aiming(_action_pressed("aim"))
+	var input := Vector2.ZERO
+	if _input_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var vertical := float(_action_pressed("jump")) - float(_action_pressed("crouch"))
+	_move_in_flight(input, vertical, delta)
+	_face_in_flight(delta)
+
+
+## Q: bấm thì lướt, giữ tiếp sau cú lướt thì tăng tốc.
+func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
+	if _action_just_pressed("roll") and _flight.try_dash():
+		velocity = FlightMotion.dash_velocity(input, vertical, _camera_yaw, _camera_pitch)
+		_dash_left = dash_duration
+		_boost_armed = true
+	_boost_armed = _boost_armed and _action_pressed("roll")
+	var dashing := _dash_left > 0.0
+	var boosting := _boost_armed and not dashing
+	_flight.set_boost_held(boosting)
+	if dashing:
+		# Giữ nguyên vận tốc lướt (đòn trúng vẫn đẩy được), chỉ chặn trần.
+		_dash_left -= delta
+		velocity = FlightMotion.limit_ceiling(velocity, global_position.y, delta)
+	else:
+		velocity = FlightMotion.step(velocity, input, vertical, _camera_yaw, _camera_pitch,
+			boosting, global_position.y, delta)
+	var fast := boosting or Vector2(velocity.x, velocity.z).length() >= fast_flight_speed
+	_set_flight_speed_level(2 if dashing else int(fast))
+
+
+func _face_in_flight(delta: float) -> void:
+	if _aiming or _locked:
+		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
+	elif Vector2(velocity.x, velocity.z).length() > FLIGHT_FACE_MIN_SPEED:
+		var target_angle := atan2(-velocity.x, -velocity.z)
+		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-turn_speed * delta))
+
+
+func _set_flight_speed_level(level: int) -> void:
+	if level == _flight_speed_level:
+		return
+	_flight_speed_level = level
+	flight_speed_changed.emit(level)
+
+
+## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (đang đứng bình thường hoặc đang bay).
+func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
+	if _state != State.NORMAL and _state != State.FLY:
 		return
 	velocity.x += impulse.x
 	velocity.z += impulse.z
@@ -379,6 +497,10 @@ func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
 
 func _on_camera_yaw_changed(yaw: float) -> void:
 	_camera_yaw = yaw
+
+
+func _on_camera_pitch_changed(pitch: float) -> void:
+	_camera_pitch = pitch
 
 
 func _on_build_changed(model_scale: Vector3) -> void:

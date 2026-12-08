@@ -33,6 +33,10 @@ extends Node
 @export var lean_accel: float = 0.008
 @export var lean_turn: float = 0.012
 @export var lean_smoothing: float = 8.0
+## Bay: chúi người tối đa khi lao tới, nghiêng tối đa khi đi ngang (rad), ứng với tốc độ này (m/s).
+@export var flight_pitch_max: float = 0.436
+@export var flight_roll_max: float = 0.262
+@export var flight_lean_speed: float = 9.0
 ## Squash/stretch bằng lò xo giảm chấn (có overshoot): đáp đất ép xuống rồi bật lại, lăn nén nhẹ.
 @export var squash_enabled: bool = true
 @export var squash_land_max: float = 0.22  # độ ép tối đa khi đáp đất mạnh
@@ -70,6 +74,7 @@ var _tree: AnimationTree
 var _playback: AnimationNodeStateMachinePlayback
 var _in_air: bool = false
 var _down: bool = false
+var _flying: bool = false
 var _crouching: bool = false
 var _land_time: float = 0.0
 var _prev_yaw: float = 0.0
@@ -437,7 +442,7 @@ func _update_yaw_rate(delta: float) -> void:
 
 func _update_state(speed: float, delta: float) -> void:
 	var current := _playback.get_current_node()
-	if not character.is_on_floor():
+	if _flying or not character.is_on_floor():
 		_land_time = 0.0
 		_turn_dir = 0
 		if not _in_air:
@@ -510,12 +515,21 @@ func _update_lean(speed: float, delta: float) -> void:
 	var target_pitch := -lean_forward * clampf(speed / 8.0, 0.0, 1.0) \
 		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0
 	var target_roll := clampf(_yaw_rate * lean_turn, -0.2, 0.2) if on_floor else 0.0
+	if _flying:
+		var local := pivot.global_basis.inverse() * character.velocity
+		target_pitch = -flight_pitch_max * clampf(-local.z / flight_lean_speed, -1.0, 1.0)
+		target_roll = -flight_roll_max * clampf(local.x / flight_lean_speed, -1.0, 1.0)
 	var weight := 1.0 - exp(-lean_smoothing * delta)
 	model.rotation.x = lerpf(model.rotation.x, target_pitch, weight)
 	model.rotation.z = lerpf(model.rotation.z, target_roll, weight)
 
 
 # ---------------------------------------------------------------- signal từ player
+## Nối với `flight_changed`: chưa có clip bay nên dùng tư thế trên không và nghiêng thân.
+func set_flying(value: bool) -> void:
+	_flying = value
+
+
 func _on_crouch_changed(is_crouching: bool) -> void:
 	_crouching = is_crouching
 
