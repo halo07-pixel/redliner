@@ -3,8 +3,9 @@ extends Node
 ## Ánh sáng động và hậu kỳ cho màn đấu boss. Cấu hình tĩnh (đèn mặt trời, môi trường, SSAO, sương)
 ## nằm trong world.tscn; node này chỉ cấu hình thêm vài thứ lúc chạy và phản ứng qua signal:
 ##   - Boss.glow_changed  -> đèn đỏ quanh thân boss khi báo đòn
-##   - LockOn.target_changed -> làm mờ xa (DoF) rất nhẹ khi khóa mục tiêu
-## Không có _process / _physics_process: mọi thứ chạy theo signal hoặc Tween.
+##   - LockOn.target_changed -> làm mờ xa (DoF) rất nhẹ khi khóa mục tiêu; chỉ mờ phía SAU mục tiêu
+##     để boss, tia và vòng phép luôn nét.
+## _process chỉ chạy khi đang khóa mục tiêu (cập nhật khoảng cách bắt đầu mờ); còn lại chạy theo signal hoặc Tween.
 
 # ---------------------------------------------------------------- hằng số chỉnh nhanh
 const BOSS_LIGHT_ENABLED := true
@@ -14,9 +15,11 @@ const BOSS_LIGHT_RANGE := 9.0
 const BOSS_LIGHT_HEIGHT := 1.6
 
 const DOF_ENABLED := true
-const DOF_FAR_DISTANCE := 14.0
+const DOF_FAR_DISTANCE := 14.0  # chỉ là giá trị đầu; khi khóa mục tiêu dùng far_distance_for
 const DOF_FAR_TRANSITION := 18.0
-const DOF_AMOUNT := 0.04
+const DOF_AMOUNT := 0.02
+## Mờ bắt đầu cách mục tiêu bao nhiêu mét về phía sau (tia phép dài nhất ~28 m vẫn nằm trong vùng nét).
+const DOF_TARGET_MARGIN := 30.0
 const DOF_FADE_TIME := 0.35
 
 const VIGNETTE_ENABLED := true
@@ -45,9 +48,11 @@ const GRADE_SATURATION := 0.9
 var _boss_light: OmniLight3D
 var _attributes: CameraAttributesPractical
 var _tween: Tween
+var _target: Node3D
 
 
 func _ready() -> void:
+	set_process(false)
 	_setup_grade()
 	_setup_vignette()
 	_setup_dof()
@@ -127,7 +132,23 @@ func _on_boss_glow_changed(amount: float) -> void:
 	_boss_light.global_position = boss.global_position + Vector3.UP * BOSS_LIGHT_HEIGHT
 
 
+func _process(_delta: float) -> void:
+	if _attributes == null or not is_instance_valid(_target):
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	_attributes.dof_blur_far_distance = far_distance_for(camera.global_position.distance_to(_target.global_position))
+
+
+## Khoảng cách (m) từ camera mà phía sau đó bắt đầu mờ: sau mục tiêu một đoạn `DOF_TARGET_MARGIN`.
+static func far_distance_for(target_distance: float) -> float:
+	return maxf(target_distance, 0.0) + DOF_TARGET_MARGIN
+
+
 func _on_lock_target_changed(target: Node3D) -> void:
+	_target = target
+	set_process(target != null)
 	var amount := DOF_AMOUNT if target != null else 0.0
 	if _tween:
 		_tween.kill()

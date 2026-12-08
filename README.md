@@ -14,11 +14,10 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Space | Nhảy |
 | Ctrl (giữ) | Ngồi (đi khom) |
 | Q | Lăn né theo hướng đang bấm (không bấm thì bước lùi); có khung bất tử ngắn; tốn thể lực |
-| F hoặc chuột giữa | Khóa / nhả mục tiêu (boss): camera bám theo, nhân vật quay mặt về mục tiêu, đi ngang |
+| Chuột giữa | Khóa / nhả mục tiêu (boss): camera bám theo, nhân vật quay mặt về mục tiêu, đi ngang |
 | Chuột trái | Đánh (cần đang mặc món có sát thương ở tay, vd gậy; sát thương nhân theo chỉ số `MELEE_DAMAGE` của trang bị). Máu người chơi 100; hết máu thì ngã rồi hồi sinh tại chỗ xuất phát |
 | 1 2 3 4 5 (giữ rồi nhả) | Phép ở ô tương ứng trên thanh phép (cần mặc gậy ở tay, tức món `enables_casting`; ô rỗng hoặc thiếu gậy thì báo lý do): bấm để thi triển (các vòng phép mọc ra), GIỮ để nạp (3 cấp, các vòng co lại và quay nhanh dần), NHẢ để bắn tia xuyên qua các vòng. Tốn mana (`SpellSkill.mana_cost`; hết mana thì báo "Hết mana."); hồi chiêu tính riêng từng phép (`SpellSkill.cooldown`); tháo gậy giữa lượt thì phép hủy; sát thương nhân theo `SPELL_DAMAGE` của trang bị; bị đánh, lăn hay ngã giữa chừng thì mất phép |
 | Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
-| C | Nằm sấp xuống, bấm C lần nữa mới đứng dậy |
 | R | Ragdoll: mềm người ngã theo vật lý, tự đứng dậy (bấm R lần nữa để đứng dậy sớm) |
 | T | Mở / đóng túi đồ: ô trang bị (đầu, lưng, tay, hông) + lưới ba lô 6x3. Mặc đồ vào ô trang bị là đang cầm/dùng món đó (không còn ô cầm nhanh 1/2/3). Kéo thả để đổi chỗ / mặc đồ, Shift+click chuyển nhanh, chuột phải ô trang bị để tháo về ba lô. Tab "Phép": danh sách phép đã học, kéo vào 5 ô phím 1-5 (kéo ô sang ô để đổi chỗ, chuột phải ô để bỏ gán) |
 | Tab | Menu: bảng phím và độ nhạy chuột (game tạm dừng) |

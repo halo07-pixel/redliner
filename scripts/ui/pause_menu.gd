@@ -10,7 +10,6 @@ const KEYS := [
 	["Space", "Nhảy"],
 	["Ctrl (giữ)", "Ngồi"],
 	["Chuột phải (giữ)", "Ngắm"],
-	["C", "Nằm xuống / đứng dậy"],
 	["R", "Ragdoll"],
 	["T", "Túi đồ (mặc gậy vào tay để đánh / dùng phép)"],
 	["Tab", "Menu"],
