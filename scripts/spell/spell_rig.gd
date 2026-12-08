@@ -97,6 +97,7 @@ var _fizzle: bool = false
 var _failed: bool = false    # tan vì gõ hỏng: chớp tối thay vì lóe sáng
 var _fz: float = 0.0
 var _yaw: float = 0.0
+var _pitch: float = 0.0
 var _yaw_locked: bool = false
 var _beam_length: float = 14.0
 var _beam_radius: float = 0.5
@@ -386,6 +387,7 @@ func _begin_cast() -> void:
 	_failed = false
 	_fz = 0.0
 	_yaw_locked = false
+	_pitch = 0.0
 	_flash = 0.0
 	_fade_start = 0.4
 	if _skill:
@@ -413,6 +415,7 @@ func _on_beat() -> void:
 func _on_released(level: int, yaw: float) -> void:
 	_f = 0.0
 	_yaw = yaw
+	_pitch = caster.aim_pitch
 	_yaw_locked = true
 	_p_intake.emitting = false
 	var length := _skill.length_for(level) if _skill else 14.0
@@ -435,7 +438,8 @@ func _on_released(level: int, yaw: float) -> void:
 	_p_embers.restart()
 	_p_embers.emitting = true
 	_trigger_burst(_ring_front, 0.55, 0.6, 4.0 + level, 3.0)
-	_trigger_burst(_ring_ground, shockwave_duration, 0.5, 4.0 + 1.5 * level, shockwave_peak)
+	if not caster.aim_airborne:  # trên không thì không có sóng dưới đất
+		_trigger_burst(_ring_ground, shockwave_duration, 0.5, 4.0 + 1.5 * level, shockwave_peak)
 	_flash = 3.0
 	_beam_glow.visible = true
 	_beam_core.visible = true
@@ -513,15 +517,16 @@ func _snap_to_player() -> void:
 func _follow_player(delta: float) -> void:
 	if body and not _yaw_locked:
 		_yaw = lerp_angle(_yaw, body.rotation.y, 1.0 - exp(-yaw_smoothing * delta))
+		_pitch = lerpf(_pitch, caster.aim_pitch if caster else 0.0, 1.0 - exp(-yaw_smoothing * delta))
 	_place()
 
 
 func _place() -> void:
 	if character == null:
 		return
-	var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+	var forward := Basis.from_euler(Vector3(_pitch, _yaw, 0.0)) * Vector3.FORWARD
 	global_position = character.global_position + Vector3.UP * chest_height + forward * forward_offset
-	rotation = Vector3(0.0, _yaw, 0.0)
+	rotation = Vector3(_pitch, _yaw, 0.0)
 
 
 func _update_layer(layer: Layer, delta: float) -> void:

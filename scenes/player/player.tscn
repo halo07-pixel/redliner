@@ -1,4 +1,4 @@
-[gd_scene load_steps=56 format=3]
+[gd_scene load_steps=58 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -43,6 +43,8 @@
 [ext_resource type="Script" path="res://scripts/ui/flight_bar.gd" id="45_flightbar"]
 [ext_resource type="Resource" path="res://data/skills/wind_ascend.tres" id="46_wind"]
 [ext_resource type="Resource" path="res://data/challenges/flight_sustain.tres" id="47_sustain"]
+[ext_resource type="Script" path="res://scripts/flight/flight_aim.gd" id="48_aim"]
+[ext_resource type="Script" path="res://scripts/ui/flight_crosshair.gd" id="49_cross"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -301,6 +303,23 @@ grow_vertical = 0
 script = ExtResource("45_flightbar")
 flight = NodePath("../../Flight")
 
+[node name="FlightAim" type="Node" parent="." node_paths=PackedStringArray("character", "camera", "lock_on")]
+script = ExtResource("48_aim")
+character = NodePath("..")
+camera = NodePath("../CameraRig/SpringArm3D/Camera3D")
+lock_on = NodePath("../LockOn")
+
+[node name="FlightCrosshair" type="Control" parent="UI" node_paths=PackedStringArray("flight", "aim", "caster")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("49_cross")
+flight = NodePath("../../Flight")
+aim = NodePath("../../FlightAim")
+caster = NodePath("../../Spell")
+
 [node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
 script = ExtResource("27_lockon")
 camera_rig = NodePath("../CameraRig")
@@ -362,7 +381,7 @@ character = NodePath("..")
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../CastChallenge")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "air_aim")]
 script = ExtResource("28_caster")
 challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
@@ -375,6 +394,7 @@ camera_rig = NodePath("../CameraRig")
 beam_hitbox = NodePath("../Body/SpellHitbox")
 beam_shape = NodePath("../Body/SpellHitbox/Shape")
 flight = NodePath("../Flight")
+air_aim = NodePath("../FlightAim")
 
 [node name="SpellRig" type="Node3D" parent="." node_paths=PackedStringArray("caster", "character", "body")]
 script = ExtResource("29_rig")
@@ -391,6 +411,7 @@ body = NodePath("../Body")
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
 [connection signal="casting_changed" from="Spell" to="." method="set_casting"]
 [connection signal="casting_changed" from="Spell" to="Combat" method="on_casting_changed"]
+[connection signal="casting_changed" from="Spell" to="Flight" method="on_casting_changed"]
 [connection signal="shake_requested" from="Spell" to="CameraRig" method="shake"]
 [connection signal="phase_changed" from="Spell" to="Animator" method="on_spell_phase"]
 [connection signal="attacked" from="Combat" to="Animator" method="on_attacked"]
