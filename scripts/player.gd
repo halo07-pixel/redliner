@@ -141,7 +141,7 @@ func _physics_process(delta: float) -> void:
 
 
 ## Ngã sấp. auto_recover = true (bị đánh ngã): tự đứng dậy sau down_duration.
-## auto_recover = false (phím C): nằm yên cho tới khi bấm C lần nữa.
+## auto_recover = false: nằm yên cho tới khi được gọi đứng dậy (hiện chưa có phím nào gọi; phím C đã bỏ tạm).
 func knock_down(auto_recover: bool = true) -> void:
 	if _state != State.NORMAL:
 		return
@@ -199,9 +199,6 @@ func _end_ragdoll() -> void:
 func _process_normal(delta: float) -> void:
 	if _action_just_pressed("ragdoll") and is_on_floor():
 		ragdoll()
-		return
-	if _action_just_pressed("fall") and is_on_floor():
-		knock_down(false)
 		return
 
 	if _action_just_pressed("roll") and is_on_floor() and _try_roll():
