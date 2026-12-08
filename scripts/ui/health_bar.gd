@@ -5,6 +5,8 @@ extends Control
 @export var health: Health
 ## Dùng cho thanh thể lực: nếu không gán `health` thì đọc từ đây.
 @export var stamina: Stamina
+## Dùng cho thanh mana: nếu không gán `health` và `stamina` thì đọc từ đây.
+@export var mana: Mana
 @export var title: String = ""
 @export var fill_color: Color = Color(0.78, 0.16, 0.16)
 
@@ -38,6 +40,9 @@ func _ready() -> void:
 	elif stamina:
 		stamina.changed.connect(_on_changed)
 		_on_changed(stamina.current, stamina.max_stamina)
+	elif mana:
+		mana.changed.connect(_on_changed)
+		_on_changed(mana.current, mana.max_mana)
 
 
 func _on_changed(current: float, maximum: float) -> void:

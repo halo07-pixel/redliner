@@ -6,7 +6,8 @@
 script = ExtResource("1_skill")
 id = &"arcane_barrage"
 display_name = "Pháp Trận Xung Kích"
-stamina_cost = 25.0
+stamina_cost = 0.0
+mana_cost = 15.0
 cast_time = 0.6
 level_times = PackedFloat32Array(1.1, 2.3)
 max_hold_time = 5.0

@@ -29,6 +29,7 @@
 [ext_resource type="Script" path="res://scripts/fx/motion_fx.gd" id="31_motionfx"]
 [ext_resource type="Shader" path="res://shaders/swing_arc.gdshader" id="32_swingarc"]
 [ext_resource type="Script" path="res://scripts/fx/melee_fx.gd" id="33_meleefx"]
+[ext_resource type="Script" path="res://scripts/combat/mana.gd" id="34_mana"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -218,6 +219,9 @@ health = NodePath("../../Health")
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("26_stamina")
 
+[node name="Mana" type="Node" parent="."]
+script = ExtResource("34_mana")
+
 [node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
 script = ExtResource("27_lockon")
 camera_rig = NodePath("../CameraRig")
@@ -238,6 +242,21 @@ stamina = NodePath("../../Stamina")
 title = "Thể lực"
 fill_color = Color(0.2, 0.65, 0.3, 1)
 
+[node name="ManaBar" type="Control" parent="UI" node_paths=PackedStringArray("mana")]
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -174.0
+offset_right = 284.0
+offset_bottom = -132.0
+grow_vertical = 0
+script = ExtResource("24_hbar")
+mana = NodePath("../../Mana")
+title = "Mana"
+fill_color = Color(0.2, 0.45, 0.9, 1)
+
 [node name="SpellHitbox" type="Area3D" parent="Body" node_paths=PackedStringArray("source")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -7.6)
 collision_layer = 0
@@ -251,10 +270,11 @@ source = NodePath("../..")
 [node name="Shape" type="CollisionShape3D" parent="Body/SpellHitbox"]
 shape = SubResource("BoxShape3D_beam")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("inventory", "stamina", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("inventory", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
 script = ExtResource("28_caster")
 inventory = NodePath("../Inventory")
 stamina = NodePath("../Stamina")
+mana = NodePath("../Mana")
 health = NodePath("../Health")
 body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
