@@ -9,6 +9,8 @@ extends Resource
 
 @export_group("Thời gian và thể lực")
 @export var stamina_cost: float = 25.0
+## Mana tốn khi bắt đầu thi triển (0 = không tốn).
+@export var mana_cost: float = 0.0
 ## Pha thi triển: các vòng phép mọc ra.
 @export var cast_time: float = 0.6
 ## Số giây giữ phím (tính từ lúc bắt đầu chờ) để lên cấp 2, cấp 3, ...

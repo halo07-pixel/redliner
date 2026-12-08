@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_skill()
 	_test_curves()
 	_test_caster()
+	_test_mana()
 	_test_data_files()
 	print("spell_test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(0 if _failures == 0 else 1)
@@ -53,9 +54,17 @@ func _make_caster() -> SpellCaster:
 	stamina.name = "Stamina"
 	var health := Health.new()
 	health.name = "Health"
+	var mana := Mana.new()
+	mana.name = "Mana"
+	# Node thêm vào root trong _initialize chưa chạy _ready: đặt đầy tay.
+	stamina.current = stamina.max_stamina
+	mana.current = mana.max_mana
+	health.current = health.max_health
 	caster.stamina = stamina
 	caster.health = health
+	caster.mana = mana
 	root.add_child(stamina)
+	root.add_child(mana)
 	root.add_child(health)
 	root.add_child(caster)
 	caster.released.connect(func(level: int, _yaw: float) -> void: _released_level = level)
@@ -138,6 +147,28 @@ func _test_caster() -> void:
 	caster.on_recovered()
 	caster.on_rolled()
 	_check(not caster.begin(skill), "vua lan thi bi khoa ngan")
+
+
+func _test_mana() -> void:
+	var skill := SpellSkill.new()
+	skill.mana_cost = 40.0
+	skill.stamina_cost = 10.0
+	var caster := _make_caster()
+	caster.mana.current = caster.mana.max_mana
+	caster.stamina.current = caster.stamina.max_stamina
+	_denied = 0
+	_check(caster.begin(skill), "du mana thi bat dau")
+	_check(is_equal_approx(caster.mana.current, 60.0), "tru 40 mana")
+	_check(is_equal_approx(caster.stamina.current, 90.0), "tru 10 the luc")
+	caster.cancel()
+	caster.tick(1.0)
+	caster.mana.current = 10.0
+	caster.stamina.current = 100.0
+	_check(not caster.begin(skill), "thieu mana thi khong bat dau")
+	_check(_denied == 1, "thieu mana bao ly do qua denied")
+	_check(caster.mana.current == 10.0, "thieu mana khong bi tru")
+	_check(caster.stamina.current == 100.0, "thieu mana khong mat the luc")
+	_check(caster.phase == SpellCaster.Phase.IDLE, "thieu mana van IDLE")
 
 
 func _test_data_files() -> void:

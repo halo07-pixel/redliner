@@ -21,6 +21,7 @@ signal denied(reason: String)
 
 @export var inventory: Inventory
 @export var stamina: Stamina
+@export var mana: Mana
 @export var health: Health
 ## Node xoay mặt nhân vật (Body).
 @export var body: Node3D
@@ -109,8 +110,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm Z lại.")
 			return
-		var started := begin(_held_skill())
-		print("[Phép] Z: %s (pha %d)" % ["bắt đầu" if started else "không bắt đầu được", phase])
+		begin(_held_skill())
 	elif event.is_action_released(action):
 		set_held(false)
 
@@ -135,9 +135,14 @@ func begin(skill: SpellSkill) -> bool:
 		return false
 	if health and health.is_dead:
 		return false
-	if stamina and not stamina.try_use(skill.stamina_cost):
+	if stamina and skill.stamina_cost > 0.0 and stamina.current <= 0.0:
 		_deny("Hết thể lực.")
 		return false
+	if mana and not mana.try_use(skill.mana_cost):
+		_deny("Hết mana.")
+		return false
+	if stamina:
+		stamina.try_use(skill.stamina_cost)
 	active_skill = skill
 	_held = true
 	level = 1
