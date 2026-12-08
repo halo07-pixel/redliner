@@ -23,6 +23,7 @@ signal attacked
 
 var blocked: bool = false
 var _casting: bool = false
+var _flying: bool = false
 var _yaw: float = 0.0
 var _cooldown_left: float = 0.0
 var _active_left: float = 0.0
@@ -46,6 +47,11 @@ func on_casting_changed(active: bool, _speed: float) -> void:
 	_casting = active
 
 
+## Nối với `flight_changed` của Player: đang bay thì không vung gậy.
+func set_flying(value: bool) -> void:
+	_flying = value
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"attack"):
 		try_attack()
@@ -53,7 +59,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func try_attack() -> bool:
 	# Chuột chưa khóa thì cú click này chỉ để camera bắt lại chuột, không tính là đánh.
-	if blocked or _casting or _cooldown_left > 0.0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if blocked or _casting or _flying or _cooldown_left > 0.0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return false
 	if health and health.is_dead:
 		return false

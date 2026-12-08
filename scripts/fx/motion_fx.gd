@@ -45,6 +45,10 @@ const SHAKE_HIT := Vector2(0.03, 0.25)
 const FOV_ENABLED := true
 const FOV_SPRINT := 8.0
 const FOV_ROLL := 10.0
+const FOV_FLY_FAST := 8.0
+const FOV_FLY_DASH := 14.0
+## Cú lướt trên không: vệt gió rộng hơn từng này lần.
+const DASH_STREAK_SCALE := 2.2
 const FOV_IN_TIME := 0.2
 const FOV_OUT_TIME := 0.35
 
@@ -60,6 +64,7 @@ var _impact_dust: GPUParticles3D
 var _impact_sparks: GPUParticles3D
 var _ghost_material: StandardMaterial3D
 var _sprinting: bool = false
+var _flight_level: int = 0
 
 
 func _ready() -> void:
@@ -76,6 +81,8 @@ func _ready() -> void:
 		player.connect(&"roll_ended", _on_roll_ended)
 	if player.has_signal(&"sprint_changed"):
 		player.connect(&"sprint_changed", _on_sprint_changed)
+	if player.has_signal(&"flight_speed_changed"):
+		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
 		player.connect(&"landed", _on_landed)
 	if health:
@@ -240,8 +247,9 @@ func _on_roll_ended() -> void:
 
 
 func _stop_roll_trails() -> void:
-	for ribbon in _streaks:
-		ribbon.stop()
+	if _flight_level == 0:
+		for ribbon in _streaks:
+			ribbon.stop()
 	if _roll_dust:
 		_roll_dust.emitting = false
 
@@ -289,6 +297,31 @@ func _on_sprint_changed(is_sprinting: bool) -> void:
 			camera_rig.boost_fov(0.0, FOV_OUT_TIME)
 
 
+## 0 = bay thường, 1 = bay nhanh, 2 = đang lướt (FOV rộng hơn, vệt gió đậm hơn).
+func _on_flight_speed_changed(level: int) -> void:
+	var was_dashing := _flight_level == 2
+	_flight_level = level
+	if level == 2 or was_dashing:
+		var dashing := level == 2
+		for ribbon in _streaks:
+			ribbon.max_width = STREAK_WIDTH * (DASH_STREAK_SCALE if dashing else 1.0)
+	if level == 0:
+		_stop_roll_trails()
+	elif level == 2 or not was_dashing:
+		_play_streaks()
+	if FOV_ENABLED and camera_rig:
+		camera_rig.boost_fov(_motion_fov(), FOV_OUT_TIME if level == 0 else FOV_IN_TIME)
+
+
+## FOV cộng thêm đúng với trạng thái đang di chuyển.
+func _motion_fov() -> float:
+	if _flight_level == 2:
+		return FOV_FLY_DASH
+	if _flight_level == 1:
+		return FOV_FLY_FAST
+	return FOV_SPRINT if _sprinting else 0.0
+
+
 func _on_damaged(_amount: float, _source: Node) -> void:
 	if SHAKE_ENABLED and camera_rig:
 		camera_rig.shake(SHAKE_HIT.x, SHAKE_HIT.y)
@@ -298,7 +331,7 @@ func _on_damaged(_amount: float, _source: Node) -> void:
 func _restore_fov() -> void:
 	if camera_rig == null:
 		return
-	camera_rig.boost_fov(FOV_SPRINT if _sprinting else 0.0, FOV_OUT_TIME)
+	camera_rig.boost_fov(_motion_fov(), FOV_OUT_TIME)
 
 
 # ---------------------------------------------------------------- phát hiệu ứng

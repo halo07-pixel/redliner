@@ -1,4 +1,4 @@
-[gd_scene load_steps=52 format=3]
+[gd_scene load_steps=55 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -39,6 +39,9 @@
 [ext_resource type="Script" path="res://scripts/spell/challenge/cast_challenge.gd" id="41_challenge"]
 [ext_resource type="Script" path="res://scripts/ui/challenge_hud.gd" id="42_runehud"]
 [ext_resource type="Script" path="res://scripts/spell/challenge/challenge_audio.gd" id="43_runeaudio"]
+[ext_resource type="Script" path="res://scripts/flight/flight_controller.gd" id="44_flight"]
+[ext_resource type="Script" path="res://scripts/ui/flight_bar.gd" id="45_flightbar"]
+[ext_resource type="Resource" path="res://data/skills/wind_ascend.tres" id="46_wind"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -103,8 +106,8 @@ inventory = NodePath("../Inventory")
 
 [node name="SpellBook" type="Node" parent="."]
 script = ExtResource("36_book")
-catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_lite")])
-starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_lite"])
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_lite"), ExtResource("46_wind")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_lite", &"wind_ascend"])
 
 [node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
 script = ExtResource("37_bar")
@@ -258,7 +261,29 @@ script = ExtResource("26_stamina")
 
 [node name="Mana" type="Node" parent="." node_paths=PackedStringArray("loadout")]
 script = ExtResource("34_mana")
+max_mana = 999.0
 loadout = NodePath("../Loadout")
+
+[node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health")]
+script = ExtResource("44_flight")
+mana = NodePath("../Mana")
+health = NodePath("../Health")
+
+[node name="FlightBar" type="Control" parent="UI" node_paths=PackedStringArray("flight")]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -140.0
+offset_top = -220.0
+offset_right = 140.0
+offset_bottom = -160.0
+grow_horizontal = 2
+grow_vertical = 0
+script = ExtResource("45_flightbar")
+flight = NodePath("../../Flight")
 
 [node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
 script = ExtResource("27_lockon")
@@ -321,7 +346,7 @@ character = NodePath("..")
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../CastChallenge")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight")]
 script = ExtResource("28_caster")
 challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
@@ -333,6 +358,7 @@ body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 beam_hitbox = NodePath("../Body/SpellHitbox")
 beam_shape = NodePath("../Body/SpellHitbox/Shape")
+flight = NodePath("../Flight")
 
 [node name="SpellRig" type="Node3D" parent="." node_paths=PackedStringArray("caster", "character", "body")]
 script = ExtResource("29_rig")
@@ -363,3 +389,10 @@ body = NodePath("../Body")
 [connection signal="recovered" from="." to="Spell" method="on_recovered"]
 [connection signal="opened" from="UI/InventoryUI" to="Spell" method="set_blocked"]
 [connection signal="denied" from="Spell" to="UI/Toast" method="show_message"]
+[connection signal="buff_released" from="Spell" to="Flight" method="on_buff_released"]
+[connection signal="started" from="Flight" to="." method="begin_flight"]
+[connection signal="ended" from="Flight" to="." method="end_flight"]
+[connection signal="dashed" from="Flight" to="Spell" method="on_rolled"]
+[connection signal="denied" from="Flight" to="UI/Toast" method="show_message"]
+[connection signal="flight_changed" from="." to="Animator" method="set_flying"]
+[connection signal="flight_changed" from="." to="Combat" method="set_flying"]

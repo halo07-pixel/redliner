@@ -152,6 +152,36 @@ var average_ratio: float   # 0..1
 - Bị đánh, lăn, ngã, mở túi, tháo gậy hoặc chết trong CHALLENGE/READY thì hủy như thường (gọi `abort()`). Mở menu tạm dừng cũng phải hủy vì đồng hồ thực vẫn chạy.
 - `spell_rig.gd` chỉ sửa tối thiểu ở M5: (a) coi CHALLENGE và READY như CHARGE; (b) nghe `beat` để giật nhịp mỗi chữ đúng; (c) chớp tối khi hỏng. Không cần móc điều khiển vệ tinh.
 
+## Bay (M7, đợt 1)
+
+`SpellSkill` thêm `enum EffectKind { BEAM, SELF_BUFF }` và `@export var effect_kind` (chỉ thêm mục mới ở cuối).
+
+`SpellCaster` thêm `signal buff_released(skill: SpellSkill, level: int)` (phép SELF_BUFF, không phát `released`) và `@export var flight`.
+
+```gdscript
+# FlightController (Node, scripts/flight/flight_controller.gd): không đụng vật lý
+enum Reason { TIMEOUT, NO_MANA, LANDED, TOGGLED, INTERRUPTED, DEAD }
+signal started(duration: float)
+signal time_changed(left: float, total: float)
+signal ended(reason: int)
+signal dashed
+signal heat_changed(stacks: float)
+signal denied(reason: String)
+func start(level: int) -> bool
+func stop(reason: int) -> void
+func tick(delta: float) -> void
+func is_flying() -> bool
+func try_dash() -> bool
+func set_boost_held(held: bool) -> void
+```
+
+`FlightMotion` (hàm tĩnh): `fly_angle`, `direction`, `step`, `dash_velocity`, `limit_ceiling`.
+
+`Player` thêm `begin_flight`, `end_flight`, `is_flying`, signal `flight_changed(bool)`, `flight_speed_changed(int)`.
+`CameraRig` thêm signal `pitch_changed(float)`, `set_flying(bool)`, `pitch()`, `look(Vector2)`.
+
+Gia hạn (`sustain_requested`, `extended`) làm ở đợt 2.
+
 ## Hiển thị mini game (phiên B)
 
 - Mỗi lần một chữ lớn, viền tối, màu `color_main`, vẽ trên màn hình (không cộng sáng), mờ dần theo thời gian sống.

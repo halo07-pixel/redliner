@@ -3,6 +3,7 @@ extends Node3D
 ## Camera góc nhìn thứ 3: xoay bằng chuột, zoom bằng con lăn.
 
 signal yaw_changed(yaw: float)
+signal pitch_changed(pitch: float)
 
 ## Rung kiểu "trauma": trauma 0..1 cộng dồn, tự giảm, độ lệch = MAX_OFFSET * trauma².
 const SHAKE_MAX_OFFSET := 0.12  # mét, khi trauma = 1
@@ -15,6 +16,9 @@ const SHAKE_FREQUENCY := 32.0  # tốc độ lấy mẫu nhiễu (Hz); nhiễu m
 @export var height_smoothing: float = 10.0
 @export var min_pitch: float = -1.2
 @export var max_pitch: float = 0.3
+## Khi bay được ngẩng cao hơn; rời bay thì trượt về `max_pitch` với tốc độ `pitch_return_speed` (rad/s).
+@export var fly_max_pitch: float = 0.9
+@export var pitch_return_speed: float = 1.5
 @export var min_distance: float = 2.0
 @export var max_distance: float = 10.0
 @export var zoom_step: float = 0.5
@@ -31,6 +35,7 @@ var _yaw: float = 0.0
 var _pitch: float = -0.3
 var _target_height: float = 1.5
 var _lock_target: Node3D
+var _flying: bool = false
 var _trauma: float = 0.0
 var _trauma_decay: float = 0.0  # trauma giảm mỗi giây
 var _shake_clock: float = 0.0
@@ -61,6 +66,40 @@ func _ready() -> void:
 	_noise.frequency = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	yaw_changed.emit(_yaw)
+	pitch_changed.emit(_pitch)
+
+
+## Player gọi khi cất cánh / kết thúc bay.
+func set_flying(value: bool) -> void:
+	_flying = value
+
+
+func pitch() -> float:
+	return _pitch
+
+
+## Xoay camera theo độ dời chuột đã nhân độ nhạy (radian).
+func look(motion: Vector2) -> void:
+	_yaw -= motion.x
+	# Vừa rời bay còn đang ngẩng quá `max_pitch`: không cho ngẩng thêm nhưng cũng không giật xuống.
+	var upper := fly_max_pitch if _flying else maxf(max_pitch, _pitch)
+	rotation.y = _yaw
+	_set_pitch(clampf(_pitch - motion.y, min_pitch, upper))
+	yaw_changed.emit(_yaw)
+
+
+func _set_pitch(value: float) -> void:
+	_pitch = value
+	$SpringArm3D.rotation.x = value
+	pitch_changed.emit(value)
+
+
+## Độ nghiêng khi khóa mục tiêu: dưới đất cố định; khi bay ngắm theo độ cao mục tiêu.
+func _locked_pitch(to_target: Vector3) -> float:
+	if not _flying:
+		return lock_pitch
+	var elevation := atan2(to_target.y, Vector2(to_target.x, to_target.z).length())
+	return clampf(elevation + lock_pitch, min_pitch, fly_max_pitch)
 
 
 ## Rung camera (độ lệch đỉnh tính bằng mét, thời gian tính bằng giây) kèm giật FOV nhẹ.
@@ -158,21 +197,18 @@ func _process(delta: float) -> void:
 		var to := lock_point_of(_lock_target) - global_position
 		var weight := 1.0 - exp(-lock_turn_speed * delta)
 		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), weight)
-		_pitch = lerpf(_pitch, lock_pitch, weight)
 		rotation.y = _yaw
-		_arm.rotation.x = _pitch
+		_set_pitch(lerpf(_pitch, _locked_pitch(to), weight))
 		yaw_changed.emit(_yaw)
+	elif not _flying and _pitch > max_pitch:
+		_set_pitch(move_toward(_pitch, max_pitch, pitch_return_speed * delta))
 	_update_shake(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not _is_locked():  # đang khóa mục tiêu thì bỏ qua chuột
-			_yaw -= event.relative.x * mouse_sensitivity
-			_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, min_pitch, max_pitch)
-			rotation.y = _yaw
-			_arm.rotation.x = _pitch
-			yaw_changed.emit(_yaw)
+			look(event.relative * mouse_sensitivity)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -10,6 +10,10 @@ extends Resource
 ## Tầng độ hoành tráng 1-3 (phép càng lớn càng nhiều nốt khi có mini game).
 @export_range(1, 3) var tier: int = 1
 
+## BEAM bắn tia; SELF_BUFF tác dụng lên chính mình (phép bay). Chỉ thêm mục mới ở cuối.
+enum EffectKind { BEAM, SELF_BUFF }
+@export var effect_kind: EffectKind = EffectKind.BEAM
+
 @export_group("Mini game")
 ## Chuỗi phím phải gõ khi thi triển (2-8 ký tự trong Z X V B G, được lặp). Rỗng = nạp kiểu cũ.
 @export var sequence: String = ""
