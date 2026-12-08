@@ -30,6 +30,7 @@
 [ext_resource type="Shader" path="res://shaders/swing_arc.gdshader" id="32_swingarc"]
 [ext_resource type="Script" path="res://scripts/fx/melee_fx.gd" id="33_meleefx"]
 [ext_resource type="Script" path="res://scripts/combat/mana.gd" id="34_mana"]
+[ext_resource type="Script" path="res://scripts/loadout/loadout.gd" id="35_loadout"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -85,8 +86,12 @@ model = NodePath("../Body/Model")
 [node name="Inventory" type="Node" parent="." node_paths=PackedStringArray("attachments")]
 script = ExtResource("12_inv")
 attachments = NodePath("../Attachments")
-worn_items = [ExtResource("17_pack")]
-starting_items = [ExtResource("15_baton"), ExtResource("16_flash"), ExtResource("18_hat")]
+worn_items = [ExtResource("17_pack"), ExtResource("15_baton")]
+starting_items = [ExtResource("16_flash"), ExtResource("18_hat")]
+
+[node name="Loadout" type="Node" parent="." node_paths=PackedStringArray("inventory")]
+script = ExtResource("35_loadout")
+inventory = NodePath("../Inventory")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_rig")
@@ -153,10 +158,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 visible = false
 mesh = SubResource("BoxMesh_swing")
 
-[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "inventory", "health", "stamina", "body", "camera_rig", "swing")]
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
 script = ExtResource("22_combat")
 hitbox = NodePath("../Body/Hitbox")
-inventory = NodePath("../Inventory")
+loadout = NodePath("../Loadout")
 health = NodePath("../Health")
 stamina = NodePath("../Stamina")
 body = NodePath("../Body")
@@ -219,8 +224,9 @@ health = NodePath("../../Health")
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("26_stamina")
 
-[node name="Mana" type="Node" parent="."]
+[node name="Mana" type="Node" parent="." node_paths=PackedStringArray("loadout")]
 script = ExtResource("34_mana")
+loadout = NodePath("../Loadout")
 
 [node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
 script = ExtResource("27_lockon")
@@ -270,9 +276,9 @@ source = NodePath("../..")
 [node name="Shape" type="CollisionShape3D" parent="Body/SpellHitbox"]
 shape = SubResource("BoxShape3D_beam")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("inventory", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("loadout", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape")]
 script = ExtResource("28_caster")
-inventory = NodePath("../Inventory")
+loadout = NodePath("../Loadout")
 stamina = NodePath("../Stamina")
 mana = NodePath("../Mana")
 health = NodePath("../Health")

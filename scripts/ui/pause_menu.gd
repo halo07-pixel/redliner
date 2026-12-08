@@ -12,8 +12,7 @@ const KEYS := [
 	["Chuột phải (giữ)", "Ngắm"],
 	["C", "Nằm xuống / đứng dậy"],
 	["R", "Ragdoll"],
-	["1 2 3", "Cầm / cất đồ ở ô nhanh"],
-	["T", "Túi đồ"],
+	["T", "Túi đồ (mặc gậy vào tay để đánh / dùng phép)"],
 	["Tab", "Menu"],
 ]
 

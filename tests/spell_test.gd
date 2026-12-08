@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_curves()
 	_test_caster()
 	_test_mana()
+	await _test_loadout()
 	_test_data_files()
 	print("spell_test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(0 if _failures == 0 else 1)
@@ -169,6 +170,66 @@ func _test_mana() -> void:
 	_check(caster.mana.current == 10.0, "thieu mana khong bi tru")
 	_check(caster.stamina.current == 100.0, "thieu mana khong mat the luc")
 	_check(caster.phase == SpellCaster.Phase.IDLE, "thieu mana van IDLE")
+
+
+func _test_loadout() -> void:
+	var skill := SpellSkill.new()
+	var baton := ItemData.new()
+	baton.id = &"baton"
+	baton.socket = &"hand_right"
+	baton.damage = 10.0
+	baton.enables_casting = true
+	baton.equip_slots = [&"hand_right", &"hand_left"]
+	baton.skill = skill
+	var amulet := ItemData.new()
+	amulet.id = &"amulet"
+	amulet.socket = &"head"
+	var boost := StatModifier.new()
+	boost.stat = StatModifier.Stat.SPELL_DAMAGE
+	boost.op = StatModifier.Op.MULTIPLY
+	boost.value = 2.0
+	amulet.modifiers = [boost]
+	var inv := Inventory.new()
+	inv.starting_items = [baton, amulet]
+	root.add_child(inv)
+	var loadout := Loadout.new()
+	loadout.inventory = inv
+	root.add_child(loadout)
+	var hitbox := Hitbox.new()
+	root.add_child(hitbox)
+	await process_frame
+
+	var caster := _make_caster()
+	caster.loadout = loadout
+	caster.beam_hitbox = hitbox
+	_check(caster.equipped_skill() == null, "chua mac gay: khong co ky nang")
+	_denied = 0
+	_check(not caster.begin(caster.equipped_skill()), "chua mac gay: khong niem duoc")
+	_check(_denied == 1, "chua mac gay: bao ly do")
+
+	_check(inv.move(&"bag", 0, &"equip", &"hand_right"), "mac gay")
+	_check(caster.equipped_skill() == skill, "mac gay: co ky nang cua gay")
+	_fire_once(caster, skill)
+	_check(is_equal_approx(hitbox.damage, 30.0), "sat thuong phep cap 1 khong co chi so: 30")
+
+	_check(inv.move(&"bag", 1, &"equip", &"head"), "mac bua tang sat thuong phep x2")
+	_fire_once(caster, skill)
+	_check(is_equal_approx(hitbox.damage, 60.0), "SPELL_DAMAGE nhan vao sat thuong phep: 60")
+
+	_check(inv.move(&"equip", &"hand_right", &"bag", 0), "thao gay")
+	_check(caster.equipped_skill() == null, "thao gay: het ky nang")
+
+
+func _fire_once(caster: SpellCaster, skill: SpellSkill) -> void:
+	caster.stamina.current = caster.stamina.max_stamina
+	caster.mana.current = caster.mana.max_mana
+	caster.tick(2.0)
+	caster.begin(skill)
+	caster.set_held(false)
+	caster.tick(0.7)
+	caster.tick(0.2)
+	caster.cancel()
+	caster.tick(1.0)
 
 
 func _test_data_files() -> void:

@@ -1,13 +1,13 @@
 class_name PlayerCombat
 extends Node
-## Người chơi đánh (chuột trái): cần đang cầm món có `damage` > 0 ở ô cầm nhanh.
+## Người chơi đánh (chuột trái): cần đang mặc món có `damage` > 0 ở tay (xem Loadout.main_weapon).
 ## Chỉ bật Hitbox trong `active_time` rồi chờ hết `cooldown`; animation vung gậy do Animator phát khi nhận signal `attacked`, kèm một
 ## vệt cung sáng (swing, shader swing_arc) báo vùng đánh.
 
 signal attacked
 
 @export var hitbox: Hitbox
-@export var inventory: Inventory
+@export var loadout: Loadout
 @export var health: Health
 @export var stamina: Stamina
 @export var attack_stamina_cost: float = 20.0
@@ -57,12 +57,12 @@ func try_attack() -> bool:
 		return false
 	if health and health.is_dead:
 		return false
-	var item: ItemData = inventory.get_held_item() if inventory else null
-	if item == null or item.damage <= 0.0 or hitbox == null:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	if item == null or hitbox == null:
 		return false
 	if stamina and not stamina.try_use(attack_stamina_cost):
 		return false
-	hitbox.damage = item.damage
+	hitbox.damage = loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage)
 	if body:
 		body.rotation.y = _yaw
 	hitbox.activate()

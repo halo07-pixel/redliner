@@ -12,6 +12,10 @@ extends Resource
 @export var scene: PackedScene
 ## Kỹ năng phép đi kèm món này: cầm món này thì bấm Z để dùng (xem SpellCaster).
 @export var skill: SpellSkill
+## Gậy/vũ khí phép: mặc ở tay thì niệm phép được (xem Loadout.can_cast).
+@export var enables_casting: bool = false
+## Chỉ số cộng/nhân khi MẶC món này ở bất kỳ ô trang bị nào (xem Loadout.stat).
+@export var modifiers: Array[StatModifier] = []
 ## Màu nhận diện, hiện thành vạch ở đáy ô đồ (khi chưa có icon).
 @export var color: Color = Color(0.6, 0.65, 0.75)
 ## Socket mặc định khi cầm bằng phím nhanh: head, back, hand_right, hand_left, hip_right, hip_left.
