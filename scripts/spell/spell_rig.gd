@@ -94,6 +94,7 @@ var _charge_target: float = 0.0
 var _level: int = 1
 var _pulse_t: float = 99.0
 var _fizzle: bool = false
+var _failed: bool = false    # tan vì gõ hỏng: chớp tối thay vì lóe sáng
 var _fz: float = 0.0
 var _yaw: float = 0.0
 var _yaw_locked: bool = false
@@ -129,6 +130,8 @@ func _ready() -> void:
 	caster.charge_updated.connect(_on_charge_updated)
 	caster.released.connect(_on_released)
 	caster.interrupted.connect(_on_interrupted)
+	caster.beat.connect(_on_beat)
+	caster.fizzled.connect(func() -> void: _failed = true)
 
 
 # ------------------------------------------------------------------ dựng node
@@ -344,6 +347,9 @@ func _make_burst(art: Texture2D, flat: bool) -> Burst:
 
 # ------------------------------------------------------------------ signal từ SpellCaster
 func _on_phase_changed(phase: int, level: int) -> void:
+	# Mini game và chờ ngắm trông như đang gồng.
+	if phase == SpellCaster.Phase.CHALLENGE or phase == SpellCaster.Phase.READY:
+		phase = SpellCaster.Phase.CHARGE
 	var previous := _phase
 	_phase = phase
 	if phase == SpellCaster.Phase.CAST:
@@ -377,6 +383,7 @@ func _begin_cast() -> void:
 	_level = 1
 	_pulse_t = 99.0
 	_fizzle = false
+	_failed = false
 	_fz = 0.0
 	_yaw_locked = false
 	_flash = 0.0
@@ -395,6 +402,12 @@ func _begin_cast() -> void:
 func _on_charge_updated(progress: float, level: int) -> void:
 	_charge_target = progress
 	_level = maxi(_level, level)
+
+
+## Giật nhịp mỗi chữ gõ đúng.
+func _on_beat() -> void:
+	_pulse_t = 0.0
+	_flash = maxf(_flash, 0.5)
 
 
 func _on_released(level: int, yaw: float) -> void:
@@ -543,7 +556,7 @@ func _update_layer(layer: Layer, delta: float) -> void:
 		z_t -= 8.0 * SpellCurves.ease_out_cubic(SpellCurves.segment(_f, 0.0, 0.6)) if layer.kind == Kind.SATELLITE else 0.0
 	if _fizzle:
 		dissolve = SpellCurves.ease_in_out(SpellCurves.segment(_fz, float(layer.order) * 0.03, 0.25))
-		intensity_t *= 1.0 + 0.8 * SpellCurves.decay_pulse(_fz, 8.0)
+		intensity_t *= 1.0 + (-0.75 if _failed else 0.8) * SpellCurves.decay_pulse(_fz, 8.0)
 		spin_t *= 3.0
 		scale_t *= 1.0 - 0.15 * SpellCurves.ease_out_cubic(SpellCurves.segment(_fz, 0.0, 0.3))
 
