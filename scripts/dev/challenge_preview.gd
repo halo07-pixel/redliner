@@ -1,34 +1,37 @@
 extends Node3D
-## Cảnh thử mini game (M4): chơi bằng bàn phím thật trên vòng phép thật, không cần player.tscn.
+## Cảnh thử mini game RUNE: chơi bằng bàn phím thật trên vòng phép thật, không cần player.tscn.
 ## SpellCaster ở đây chỉ để phát signal cho SpellRig; không chạy logic của nó.
 
 const MODEL := preload("res://assets/characters/player.glb")
-const SKILL := preload("res://data/skills/arcane_barrage.tres")
-const TIERS: Array[ChallengeProfile] = [
-	preload("res://data/challenges/tier1_small.tres"),
-	preload("res://data/challenges/tier2_medium.tres"),
-	preload("res://data/challenges/tier3_grand.tres"),
+const SMALL := preload("res://data/skills/arcane_barrage_lite.tres")
+const BIG := preload("res://data/skills/arcane_barrage.tres")
+## Ba mẫu cho ba tầng (phím 1 2 3).
+const SAMPLES: Array[Dictionary] = [
+	{"name": "Xung Kích Nhỏ", "sequence": "ZXV", "skill": SMALL,
+		"profile": preload("res://data/challenges/tier1_small.tres")},
+	{"name": "Pháp Trận Xung Kích", "sequence": "ZZXVXB", "skill": BIG,
+		"profile": preload("res://data/challenges/tier2_medium.tres")},
+	{"name": "Mẫu tầng 3", "sequence": "ZXBGZVBX", "skill": BIG,
+		"profile": preload("res://data/challenges/tier3_grand.tres")},
 ]
-const LEFT_KEYS: Array[int] = [KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G]
-const RIGHT_KEYS: Array[int] = [KEY_H, KEY_J, KEY_K, KEY_L, KEY_U, KEY_I, KEY_O, KEY_P]
-const KEY_SET_NAMES: Array[String] = ["16 phím", "tay trái (Z X V B G)", "tay phải (HJKL UIOP)"]
 ## Khớp camera trong game (CameraRig).
 const CAMERA_HEIGHT := 1.5
 const CAMERA_PITCH := -0.3
 const CAMERA_DISTANCE := 5.0
+const USEC_PER_SEC := 1_000_000.0
 
 var challenge: CastChallenge
 var _caster: SpellCaster
-var _rig: SpellChallengeRig
+var _hud: ChallengeHud
 var _info: Label
-var _tier: int = 0
-var _key_set: int = 0
+var _sample: int = 0
 var _seed: int = 1
 var _level: int = 1
-var _note_total: int = 1
 var _busy: bool = false
+var _cast_usec: int = 0
+var _locked_until_usec: int = 0
 ## Tăng mỗi lần thi triển hoặc hủy, để các bước hẹn giờ cũ tự bỏ.
-var _sequence: int = 0
+var _sequence_id: int = 0
 var _last_result: String = ""
 
 
@@ -44,7 +47,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		handle_key(key_event.physical_keycode)
 
 
-## Phím điều khiển cảnh thử (không trùng bộ phím mini game).
+## Phím điều khiển cảnh thử (không trùng Z X V B G).
 func handle_key(key: int) -> void:
 	match key:
 		KEY_ENTER, KEY_KP_ENTER:
@@ -54,89 +57,98 @@ func handle_key(key: int) -> void:
 			_cancel()
 		KEY_1, KEY_2, KEY_3:
 			_cancel()
-			_tier = key - KEY_1
+			_sample = key - KEY_1
 		KEY_4:
-			_cancel()
-			_rig.show_notes = not _rig.show_notes
+			_hud.show_glyph = not _hud.show_glyph
 		KEY_5:
 			_cancel()
 			_seed += 1
-		KEY_6:
-			_cancel()
-			_key_set = (_key_set + 1) % KEY_SET_NAMES.size()
+			_hud.placement_seed = _seed
 		_:
 			return
 	_refresh_info()
 
 
-func key_set_size() -> int:
-	return _pool().size()
+func current_sequence() -> String:
+	return SAMPLES[_sample].sequence
 
 
-func build_pattern() -> ChallengePattern:
-	return ChallengeGenerator.build(TIERS[_tier], _seed, _pool())
+func placement_seed() -> int:
+	return _hud.placement_seed
 
 
-func _pool() -> KeyPool:
-	match _key_set:
-		1:
-			return KeyPool.new(LEFT_KEYS)
-		2:
-			return KeyPool.new(RIGHT_KEYS)
-	return KeyPool.new()
+func hint_visible() -> bool:
+	return _hud.show_glyph
+
+
+func is_busy() -> bool:
+	return _busy
 
 
 # ------------------------------------------------------------ giả lập luồng của SpellCaster
+## Gõ được ngay khi bắt đầu; vòng phép mọc song song.
 func _cast() -> void:
-	if _busy:
+	if _busy or Time.get_ticks_usec() < _locked_until_usec:
 		return
 	_busy = true
-	_sequence += 1
-	var run := _sequence
+	_sequence_id += 1
 	_level = 1
-	_caster.active_skill = SKILL
+	_cast_usec = Time.get_ticks_usec()
+	_caster.active_skill = SAMPLES[_sample].skill
 	_caster.phase_changed.emit(SpellCaster.Phase.CAST, _level)
-	await get_tree().create_timer(SKILL.cast_time).timeout
-	if run != _sequence:
-		return
 	_caster.phase_changed.emit(SpellCaster.Phase.CHARGE, _level)
-	var pattern := build_pattern()
-	_note_total = pattern.notes.size()
-	challenge.start(pattern)
+	challenge.start(SAMPLES[_sample].sequence, SAMPLES[_sample].profile)
 
 
 func _cancel() -> void:
-	_sequence += 1
+	_sequence_id += 1
 	_busy = false
 	challenge.abort()
 	_caster.phase_changed.emit(SpellCaster.Phase.IDLE, _level)
 
 
 ## Thứ tự quan trọng (M5 phải giữ): lên cấp phát `phase_changed` TRƯỚC `charge_updated`.
-func _on_note_judged(index: int, _grade: int, _error_ms: float) -> void:
+func _on_glyph_hit(index: int, _ratio: float) -> void:
 	var projected := challenge.projected_level()
 	if projected > _level:
 		_level = projected
 		_caster.phase_changed.emit(SpellCaster.Phase.CHARGE, _level)
-	_caster.charge_updated.emit(float(index + 1) / _note_total, _level)
+	_caster.charge_updated.emit(float(index + 1) / current_sequence().length(), _level)
 
 
 func _on_finished(result: ChallengeResult) -> void:
-	_last_result = "Chính xác %d%% · Perfect %d · Good %d · Miss %d · combo %d · cấp %d" % [
-		roundi(result.accuracy * 100.0), result.perfect, result.good, result.miss, result.max_combo, result.level]
+	_last_result = "%d/%d phím · lỗi %d · tốc độ %d%% thời gian sống · %s" % [
+		result.typed, result.total, result.mistakes, roundi(result.average_ratio * 100.0),
+		"HỎNG" if result.level == 0 else "cấp %d" % result.level]
 	_refresh_info()
-	var run := _sequence
-	if result.level > 0:
-		_caster.phase_changed.emit(SpellCaster.Phase.RELEASE, result.level)
-		await get_tree().create_timer(SKILL.fire_delay).timeout
-		if run != _sequence:
-			return
-		_caster.released.emit(result.level, 0.0)
-		await get_tree().create_timer(SKILL.release_time).timeout
-		if run != _sequence:
-			return
+	if result.level == 0:
+		var lock: float = SAMPLES[_sample].profile.fizzle_lock_time
+		_locked_until_usec = Time.get_ticks_usec() + int(lock * USEC_PER_SEC)
+		_busy = false
+		_caster.phase_changed.emit(SpellCaster.Phase.IDLE, _level)
+		return
+	_release(result.level)
+
+
+## Gõ xong sớm thì đợi vòng mọc đủ `cast_time` rồi mới bắn.
+func _release(level: int) -> void:
+	var run := _sequence_id
+	var skill := _caster.active_skill
+	var grown := (Time.get_ticks_usec() - _cast_usec) / USEC_PER_SEC
+	if grown < skill.cast_time:
+		await get_tree().create_timer(skill.cast_time - grown).timeout
+	if run != _sequence_id:
+		return
+	_caster.phase_changed.emit(SpellCaster.Phase.RELEASE, level)
+	await get_tree().create_timer(skill.fire_delay).timeout
+	if run != _sequence_id:
+		return
+	_caster.released.emit(level, 0.0)
+	await get_tree().create_timer(skill.release_time).timeout
+	if run != _sequence_id:
+		return
 	_busy = false
-	_caster.phase_changed.emit(SpellCaster.Phase.IDLE, _level)
+	_caster.phase_changed.emit(SpellCaster.Phase.IDLE, level)
 
 
 # ------------------------------------------------------------ dựng cảnh
@@ -185,19 +197,16 @@ func _build_challenge() -> void:
 	add_child(spell_rig)
 	challenge = CastChallenge.new()
 	add_child(challenge)
-	_rig = SpellChallengeRig.new()
-	_rig.challenge = challenge
-	_rig.spell_rig = spell_rig
-	_rig.caster = _caster
-	add_child(_rig)
-	var hud := ChallengeHud.new()
-	hud.challenge = challenge
-	hud.caster = _caster
-	add_child(hud)
+	_hud = ChallengeHud.new()
+	_hud.challenge = challenge
+	_hud.caster = _caster
+	_hud.character = character
+	_hud.placement_seed = _seed
+	add_child(_hud)
 	var audio := ChallengeAudio.new()
 	audio.challenge = challenge
 	add_child(audio)
-	challenge.note_judged.connect(_on_note_judged)
+	challenge.glyph_hit.connect(_on_glyph_hit)
 	challenge.finished.connect(_on_finished)
 
 
@@ -213,10 +222,13 @@ func _build_info() -> void:
 
 
 func _refresh_info() -> void:
+	var sample := SAMPLES[_sample]
+	var hint := _hud.show_glyph
 	_info.text = "\n".join([
-		"CẢNH THỬ MINI GAME (giữ chuột như khi chơi thật)",
+		"CẢNH THỬ RUNE",
 		"Enter: thi triển    Esc: hủy",
-		"1 2 3: tầng (đang: %d)    4: chỉ HUD (%s)" % [_tier + 1, "bật" if not _rig.show_notes else "tắt"],
-		"5: đổi mẫu nốt (mẫu %d)    6: bộ phím (%s)" % [_seed, KEY_SET_NAMES[_key_set]],
+		"1 2 3: phép/tầng    4: ẩn gợi ý (%s)    5: đổi vị trí chữ (seed %d)" % ["tắt" if hint else "bật", _seed],
+		"Tầng %d: %s    chuỗi: %s    mỗi chữ %.1f s" % [_sample + 1, sample.name,
+			sample.sequence if hint else "• ".repeat(sample.sequence.length()), sample.profile.glyph_lifetime],
 		_last_result,
 	])

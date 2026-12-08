@@ -1,33 +1,43 @@
 class_name ChallengeHud
 extends CanvasLayer
-## Thanh nốt, PERFECT/GOOD/MISS và combo. Chỉ nghe signal của CastChallenge.
-## Đặt giữa màn hình, hơi thấp, để không đè thanh phép ở đáy.
+## Kiểu hiển thị RUNE: mỗi lần một chữ lớn ở chỗ ngẫu nhiên quanh nhân vật, mờ dần theo thời gian sống.
+## Chỉ nghe signal của CastChallenge, không chấm điểm.
 
-const CENTER_Y_RATIO := 0.66
-const BAR_MAX_WIDTH := 620.0
-const BAR_WIDTH_RATIO := 0.6
-const BAR_HEIGHT := 56.0
-const HIT_OFFSET := 90.0
-const PIXELS_PER_SEC := 280.0
-const NOTE_RADIUS := 22.0
-const FEEDBACK_TIME := 0.7
-const STRAY_TIME := 0.15
-const DARK := Color(0.02, 0.03, 0.05, 0.82)
-const GRADE_TEXT: Array[String] = ["PERFECT", "GOOD", "MISS"]
-const GRADE_COLOR: Array[Color] = [Color(1.0, 0.85, 0.35), Color(0.45, 0.85, 1.0), Color(1.0, 0.35, 0.3)]
+const FONT_SIZE := 108
+const OUTLINE_SIZE := 18
+const DARK := Color(0.02, 0.03, 0.05)
+const WRONG := Color(1.0, 0.25, 0.2)
+## Mũ < 1: chữ giữ rõ lâu, mờ nhanh ở cuối.
+const FADE_POWER := 0.6
+const SHAKE_TIME := 0.18
+const SHAKE_PIXELS := 14.0
+const FEEDBACK_TIME := 0.6
+const FEEDBACK_Y_RATIO := 0.66
+const DOT_RADIUS := 8.0
+const DOT_GAP := 26.0
+const CHEST_HEIGHT := 1.3
 
 @export var challenge: CastChallenge
+## Tùy chọn: lấy màu theo phép đang thi triển.
 @export var caster: SpellCaster
+## Nhân vật làm tâm vành chữ; không gán thì lấy giữa màn hình.
+@export var character: Node3D
 @export var color_main: Color = Color(0.25, 1.0, 0.7)
+## Tắt = ẩn gợi ý (bấm theo trí nhớ), chỉ còn chấm tiến độ.
+@export var show_glyph: bool = true
+## 0 = ngẫu nhiên; khác 0 = vị trí lặp lại được.
+@export var placement_seed: int = 0
 
-var _state := ChallengeViewState.new()
 var _canvas: Control
+var _placer: RunePlacer
+var _position := Vector2.INF
+var _text: String = ""
+var _total: int = 0
+var _typed: int = 0
+var _active: bool = false
+var _shake_left: float = 0.0
 var _feedback: String = ""
-var _feedback_color: Color = Color.WHITE
 var _feedback_left: float = 0.0
-var _stray_left: float = 0.0
-var _combo: int = 0
-var _mash_ratio: float = 0.0
 
 
 func _ready() -> void:
@@ -41,9 +51,9 @@ func _ready() -> void:
 		push_warning("ChallengeHud: chưa gán challenge.")
 		return
 	challenge.started.connect(_on_started)
-	challenge.note_judged.connect(_on_note_judged)
-	challenge.note_progress.connect(func(_i: int, ratio: float) -> void: _mash_ratio = ratio)
-	challenge.strayed.connect(func(_key: int) -> void: _stray_left = STRAY_TIME)
+	challenge.glyph_shown.connect(_on_glyph_shown)
+	challenge.glyph_hit.connect(func(i: int, _ratio: float) -> void: _typed = i + 1)
+	challenge.mistake.connect(func(_key: int, _count: int) -> void: _shake_left = SHAKE_TIME)
 	challenge.finished.connect(_on_finished)
 	challenge.aborted.connect(_on_aborted)
 
@@ -52,108 +62,115 @@ func is_showing() -> bool:
 	return _canvas.visible
 
 
+func glyph_visible() -> bool:
+	return _active and show_glyph
+
+
+func dots_visible() -> bool:
+	return _active and not show_glyph
+
+
+func glyph_text() -> String:
+	return _text
+
+
+func glyph_position() -> Vector2:
+	return _position
+
+
+func glyph_alpha() -> float:
+	return pow(challenge.life_left(), FADE_POWER) if challenge else 0.0
+
+
+func is_shaking() -> bool:
+	return _shake_left > 0.0
+
+
 func feedback_text() -> String:
 	return _feedback
 
 
-func combo() -> int:
-	return _combo
-
-
-func _on_started(pattern: ChallengePattern) -> void:
-	_state.begin(pattern)
-	_combo = 0
-	_mash_ratio = 0.0
-	_stray_left = 0.0
-	_show_feedback("", Color.WHITE)
+# ------------------------------------------------------------ signal
+func _on_started(keys: PackedInt32Array) -> void:
+	_placer = RunePlacer.new(placement_seed)
+	_position = Vector2.INF
+	_total = keys.size()
+	_typed = 0
+	_active = true
+	_shake_left = 0.0
+	_feedback = ""
+	_feedback_left = 0.0
 	if caster and caster.active_skill:
 		color_main = caster.active_skill.color_main
 	_canvas.visible = true
 
 
-func _on_note_judged(index: int, grade: int, _error_ms: float) -> void:
-	_state.advance(index)
-	_mash_ratio = 0.0
-	_combo = 0 if grade == CastChallenge.Grade.MISS else _combo + 1
-	_show_feedback(GRADE_TEXT[grade], GRADE_COLOR[grade])
+func _on_glyph_shown(_index: int, key: int) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	_position = _placer.next_position(screen, _anchor(screen), _position, RunePlacer.hud_rects(screen))
+	_text = KeyPool.label_for(key)
+	_shake_left = 0.0
+	_canvas.queue_redraw()
 
 
 func _on_finished(result: ChallengeResult) -> void:
-	_state.clear()
-	if result.level == 0:
-		_show_feedback("TỊT PHÉP", GRADE_COLOR[CastChallenge.Grade.MISS])
-	elif result.miss == 0:
-		_show_feedback("HOÀN HẢO", GRADE_COLOR[CastChallenge.Grade.PERFECT])
-	else:
-		_show_feedback("CẤP %d" % result.level, Color.WHITE)
-
-
-func _on_aborted() -> void:
-	_state.clear()
-	_show_feedback("", Color.WHITE)
-	_canvas.visible = false
-
-
-func _show_feedback(text: String, color: Color) -> void:
-	_feedback = text
-	_feedback_color = color
+	_active = false
+	_feedback = "HỎNG" if result.level == 0 else "CẤP %d" % result.level
 	_feedback_left = FEEDBACK_TIME
 
 
+func _on_aborted() -> void:
+	_active = false
+	_feedback = ""
+	_feedback_left = 0.0
+	_canvas.visible = false
+
+
+func _anchor(screen: Vector2) -> Vector2:
+	var camera := get_viewport().get_camera_3d()
+	if character == null or camera == null:
+		return screen * 0.5
+	return camera.unproject_position(character.global_position + Vector3.UP * CHEST_HEIGHT)
+
+
+# ------------------------------------------------------------ vẽ
 func _process(delta: float) -> void:
 	if not _canvas.visible:
 		return
+	_shake_left = maxf(_shake_left - delta, 0.0)
 	_feedback_left = maxf(_feedback_left - delta, 0.0)
-	_stray_left = maxf(_stray_left - delta, 0.0)
-	if _state.pattern == null and _feedback_left <= 0.0:
+	if not _active and _feedback_left <= 0.0:
 		_canvas.visible = false
 	_canvas.queue_redraw()
 
 
-# ------------------------------------------------------------ vẽ
 func _draw_hud() -> void:
-	var size := _canvas.size
-	var width := minf(BAR_MAX_WIDTH, size.x * BAR_WIDTH_RATIO)
-	var bar := Rect2((size.x - width) * 0.5, size.y * CENTER_Y_RATIO - BAR_HEIGHT * 0.5, width, BAR_HEIGHT)
-	if _state.pattern:
-		_draw_bar(bar)
-	if _feedback_left > 0.0 and not _feedback.is_empty():
-		_draw_text(_feedback, Vector2(size.x * 0.5, bar.position.y - 18.0), 34, _feedback_color)
-	if _combo > 1:
-		_draw_text("x%d" % _combo, Vector2(bar.end.x + 36.0, bar.get_center().y + 10.0), 28, Color.WHITE)
+	var screen := _canvas.size
+	var wrong := _shake_left > 0.0
+	var shake := Vector2(sin(_shake_left * 120.0) * SHAKE_PIXELS, 0.0) if wrong else Vector2.ZERO
+	if glyph_visible():
+		_draw_text(_text, _position + shake, FONT_SIZE, WRONG if wrong else color_main, glyph_alpha())
+	elif dots_visible():
+		_draw_dots(Vector2(screen.x * 0.5, screen.y * FEEDBACK_Y_RATIO) + shake, wrong)
+	if not _active and _feedback_left > 0.0:
+		var color := WRONG if _feedback == "HỎNG" else Color.WHITE
+		_draw_text(_feedback, Vector2(screen.x * 0.5, screen.y * FEEDBACK_Y_RATIO), 40, color, 1.0)
 
 
-func _draw_bar(bar: Rect2) -> void:
-	var hit := Vector2(bar.position.x + HIT_OFFSET, bar.get_center().y)
-	var hit_color := GRADE_COLOR[CastChallenge.Grade.MISS] if _stray_left > 0.0 else Color.WHITE
-	_canvas.draw_rect(bar, DARK)
-	_canvas.draw_arc(hit, NOTE_RADIUS + 5.0, 0.0, TAU, 40, hit_color, 3.0, true)
-	var elapsed := challenge.elapsed()
-	var indices := _state.visible_indices(elapsed)
-	indices.reverse()  # nốt gần nhất vẽ trên cùng
-	for index in indices:
-		_draw_note(_state.pattern.notes[index], hit, elapsed, bar.end.x - NOTE_RADIUS)
+func _draw_dots(center: Vector2, wrong: bool) -> void:
+	for i in _total:
+		var at := center + Vector2((i - (_total - 1) * 0.5) * DOT_GAP, 0.0)
+		var color := color_main if i < _typed else (WRONG if wrong else Color(0.55, 0.6, 0.65))
+		_canvas.draw_circle(at, DOT_RADIUS + 3.0, DARK)
+		_canvas.draw_circle(at, DOT_RADIUS, color)
 
 
-func _draw_note(note: ChallengeNote, hit: Vector2, elapsed: float, limit_x: float) -> void:
-	var x := minf(hit.x + (note.time - elapsed) * PIXELS_PER_SEC, limit_x)
-	var head := Vector2(maxf(x, hit.x) if note.duration > 0.0 else x, hit.y)
-	var text := KeyPool.label_for(note.key)
-	if note.duration > 0.0:
-		var tail_x := clampf(hit.x + (note.end_time() - elapsed) * PIXELS_PER_SEC, head.x, limit_x)
-		_canvas.draw_line(head, Vector2(tail_x, hit.y), Color(color_main, 0.55), NOTE_RADIUS)
-	_canvas.draw_circle(head, NOTE_RADIUS, color_main)
-	_canvas.draw_circle(head, NOTE_RADIUS - 4.0, DARK)
-	if note.type == ChallengeNote.Type.MASH:
-		text = "%s %s" % [text, KeyPool.label_for(note.alt_key)]
-		var done := roundi(_mash_ratio * note.press_count) if note == _state.pattern.notes[_state.next_index] else 0
-		_draw_text("%d/%d" % [done, note.press_count], head + Vector2(0.0, NOTE_RADIUS + 20.0), 18, Color.WHITE)
-	_draw_text(text, head + Vector2(0.0, 8.0), 22, Color.WHITE)
-
-
-## Chữ canh giữa theo `at`, có viền tối.
-func _draw_text(text: String, at: Vector2, font_size: int, color: Color) -> void:
+## Chữ canh giữa tại `at`, viền tối, vẽ thường (không cộng sáng).
+func _draw_text(text: String, at: Vector2, font_size: int, color: Color, alpha: float) -> void:
 	var font := ThemeDB.fallback_font
-	var origin := at - Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * 0.5, 0.0)
-	_canvas.draw_string_outline(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, DARK)
-	_canvas.draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var rise := (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
+	var origin := at + Vector2(-width * 0.5, rise)
+	_canvas.draw_string_outline(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		OUTLINE_SIZE, Color(DARK, alpha))
+	_canvas.draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, alpha))

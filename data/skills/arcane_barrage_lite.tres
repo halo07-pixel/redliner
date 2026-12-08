@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SpellSkill" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SpellSkill" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/spell/spell_skill.gd" id="1_skill"]
+[ext_resource type="Resource" path="res://data/challenges/tier1_small.tres" id="2_tier"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -8,6 +9,8 @@ id = &"arcane_barrage_lite"
 display_name = "Xung Kích Nhỏ"
 description = "Bản thử nhẹ của Pháp Trận Xung Kích: rẻ mana, tia ngắn, hồi chiêu lâu hơn. Phép thử, sẽ xóa."
 tier = 1
+sequence = "ZXV"
+challenge = ExtResource("2_tier")
 stamina_cost = 0.0
 mana_cost = 10.0
 cast_time = 0.6
