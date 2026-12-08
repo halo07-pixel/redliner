@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChallengeProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/spell/challenge/challenge_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+note_count_min = 2
+note_count_max = 3
+interval_start = 0.7
+interval_end = 0.7
+ring_count = 1
+perfect_window = 0.08
+good_window = 0.15
+miss_window = 0.2

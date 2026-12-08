@@ -9,6 +9,13 @@ enum Grade { PERFECT = 0, GOOD = 1, MISS = 2 }
 signal note_judged(index: int, grade: int, error_ms: float)
 ## Phát đúng một lần mỗi lượt (không phát khi `abort`).
 signal finished(result: ChallengeResult)
+## Các signal dưới đây phục vụ phần hiển thị.
+signal started(pattern: ChallengePattern)
+## Lượt đang chạy bị hủy (không có `finished`).
+signal aborted
+## HOLD: 0 khi bắt đầu giữ đúng. MASH: tỉ lệ số lần đã bấm.
+signal note_progress(index: int, ratio: float)
+signal strayed(keycode: int)
 
 const USEC_PER_SEC := 1_000_000.0
 ## Bù sai số số thực ở đúng biên khung chấm.
@@ -41,6 +48,7 @@ var _grace_until: float = 0.0
 func start(pattern: ChallengePattern) -> void:
 	abort()
 	_result = ChallengeResult.new()
+	_pattern = null
 	if pattern == null or pattern.notes.is_empty():
 		push_error("CastChallenge: pattern rỗng.")
 		finished.emit(_result)  # cấp 0, để bên gọi không chờ mãi
@@ -54,11 +62,20 @@ func start(pattern: ChallengePattern) -> void:
 	_reset_note_state()
 	_start_usec = clock.call()
 	_running = true
+	started.emit(pattern)
 
 
 func abort() -> void:
+	var was_running := _running
 	_run_id += 1
 	_running = false
+	if was_running:
+		aborted.emit()
+
+
+## Cấp đạt được nếu tính điểm đã có tới lúc này (0..3), chỉ tăng thêm khi chấm thêm nốt đúng.
+func projected_level() -> int:
+	return _level_for(_accuracy()) if _pattern and _result else 0
 
 
 func is_running() -> bool:
@@ -137,6 +154,7 @@ func _press(keycode: int, t: float) -> void:
 	if note.type == ChallengeNote.Type.HOLD and grade != Grade.MISS:
 		_holding = true
 		_press_error = error
+		note_progress.emit(_index, 0.0)
 		return
 	_judge(grade, error)
 
@@ -164,7 +182,9 @@ func _press_mash(note: ChallengeNote, keycode: int, t: float) -> void:
 		return  # phải luân phiên: lặp cùng phím thì không tính
 	_mash_last = keycode
 	_mash_count += 1
-	if _mash_count >= note.press_count:
+	var run := _run_id
+	note_progress.emit(_index, float(_mash_count) / maxi(note.press_count, 1))
+	if run == _run_id and _mash_count >= note.press_count:
 		_end_mash(note)
 
 
@@ -183,6 +203,7 @@ func _stray(keycode: int, t: float) -> void:
 	if keycode in _grace_keys and t <= _grace_until + EPSILON:
 		return
 	_strays += 1
+	strayed.emit(keycode)
 
 
 func _grade_for(error: float) -> Grade:
@@ -221,11 +242,14 @@ func _judge(grade: Grade, error: float) -> void:
 
 func _finish() -> void:
 	_running = false
-	var score := _result.perfect + _result.good * GOOD_WEIGHT
-	var accuracy := score / _pattern.notes.size() - _strays * _pattern.stray_penalty
-	_result.accuracy = clampf(accuracy, 0.0, 1.0)
+	_result.accuracy = _accuracy()
 	_result.level = _level_for(_result.accuracy)
 	finished.emit(_result)
+
+
+func _accuracy() -> float:
+	var score := _result.perfect + _result.good * GOOD_WEIGHT
+	return clampf(score / _pattern.notes.size() - _strays * _pattern.stray_penalty, 0.0, 1.0)
 
 
 func _level_for(accuracy: float) -> int:
