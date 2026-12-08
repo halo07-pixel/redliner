@@ -187,7 +187,7 @@ func begin(skill: SpellSkill) -> bool:
 		_deny("Ô phép trống.")
 		return false
 	if _is_flying():
-		_deny("Chưa đánh được khi bay.")
+		_deny("Đang gia hạn bay." if flight.is_sustaining() else "Chưa đánh được khi bay.")
 		return false
 	if loadout and not loadout.can_cast():
 		_deny("Cần mặc gậy ở tay (mở túi T) để dùng phép.")

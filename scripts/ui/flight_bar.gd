@@ -67,7 +67,8 @@ func _on_started(_duration: float) -> void:
 func _on_time_changed(left: float, total: float) -> void:
 	_bar.max_value = total
 	_bar.value = left
-	_label.text = "Phong Thăng  %.1f s" % left
+	var title := "GÕ ĐỂ GIA HẠN" if flight.is_sustaining() else "Phong Thăng"
+	_label.text = "%s  %.1f s" % [title, left]
 
 
 ## Vạch đang nguội mờ dần theo phần còn lại.

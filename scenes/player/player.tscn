@@ -1,4 +1,4 @@
-[gd_scene load_steps=55 format=3]
+[gd_scene load_steps=56 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -42,6 +42,7 @@
 [ext_resource type="Script" path="res://scripts/flight/flight_controller.gd" id="44_flight"]
 [ext_resource type="Script" path="res://scripts/ui/flight_bar.gd" id="45_flightbar"]
 [ext_resource type="Resource" path="res://data/skills/wind_ascend.tres" id="46_wind"]
+[ext_resource type="Resource" path="res://data/challenges/flight_sustain.tres" id="47_sustain"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -264,10 +265,25 @@ script = ExtResource("34_mana")
 max_mana = 999.0
 loadout = NodePath("../Loadout")
 
-[node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health")]
+[node name="SustainChallenge" type="Node" parent="."]
+script = ExtResource("41_challenge")
+
+[node name="SustainHud" type="CanvasLayer" parent="." node_paths=PackedStringArray("challenge", "character")]
+script = ExtResource("42_runehud")
+challenge = NodePath("../SustainChallenge")
+character = NodePath("..")
+color_main = Color(0.55, 0.85, 1, 1)
+
+[node name="SustainAudio" type="Node" parent="." node_paths=PackedStringArray("challenge")]
+script = ExtResource("43_runeaudio")
+challenge = NodePath("../SustainChallenge")
+
+[node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health", "sustain")]
 script = ExtResource("44_flight")
 mana = NodePath("../Mana")
 health = NodePath("../Health")
+sustain = NodePath("../SustainChallenge")
+sustain_profile = ExtResource("47_sustain")
 
 [node name="FlightBar" type="Control" parent="UI" node_paths=PackedStringArray("flight")]
 layout_mode = 3
@@ -393,6 +409,7 @@ body = NodePath("../Body")
 [connection signal="started" from="Flight" to="." method="begin_flight"]
 [connection signal="ended" from="Flight" to="." method="end_flight"]
 [connection signal="dashed" from="Flight" to="Spell" method="on_rolled"]
+[connection signal="opened" from="UI/InventoryUI" to="Flight" method="set_blocked"]
 [connection signal="denied" from="Flight" to="UI/Toast" method="show_message"]
 [connection signal="flight_changed" from="." to="Animator" method="set_flying"]
 [connection signal="flight_changed" from="." to="Combat" method="set_flying"]
