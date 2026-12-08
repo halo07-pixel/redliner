@@ -10,6 +10,12 @@ extends Resource
 ## Tầng độ hoành tráng 1-3 (phép càng lớn càng nhiều nốt khi có mini game).
 @export_range(1, 3) var tier: int = 1
 
+@export_group("Mini game")
+## Chuỗi phím phải gõ khi thi triển (2-8 ký tự trong Z X V B G, được lặp). Rỗng = nạp kiểu cũ.
+@export var sequence: String = ""
+## Độ khó (data/challenges/*.tres). Đi cùng `sequence`.
+@export var challenge: ChallengeProfile
+
 @export_group("Thời gian và thể lực")
 @export var stamina_cost: float = 25.0
 ## Mana tốn khi bắt đầu thi triển (0 = không tốn).

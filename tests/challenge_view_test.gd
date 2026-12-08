@@ -1,6 +1,5 @@
 extends SceneTree
-## Smoke test phần hiển thị mini game. Chạy: godot --headless -s tests/challenge_view_test.gd
-## Không kiểm tra chấm điểm (đã có cast_challenge_test).
+## Smoke test hiển thị mini game RUNE. Chạy: godot --headless -s tests/challenge_view_test.gd
 
 const START := 1_000_000
 const PREVIEW := "res://scenes/dev/challenge_preview.tscn"
@@ -11,121 +10,133 @@ var _now: int = START
 
 func _initialize() -> void:
 	await process_frame
-	_test_view_state()
-	_test_audio_helpers()
-	await _test_rig_and_hud()
-	await _test_preview_scene()
+	_test_placer()
+	_test_audio()
+	await _test_hud()
+	await _test_preview()
 	print("ChallengeView test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
 
 
-func _test_view_state() -> void:
-	var state := ChallengeViewState.new()
-	state.begin(_pattern(6, 0.2))
-	_check(state.visible_indices(0.0).size() <= 1, "chua toi luc thi chua hien")
-	_check(state.visible_indices(1.0) == [0, 1, 2], "chi hien toi da 3 not sap toi")
-	state.advance(0)
-	_check(state.visible_indices(1.0) == [1, 2, 3], "cham xong thi an not do")
-	_check(is_equal_approx(state.approach_ratio(1, 1.1 - 0.45), 0.5), "vong co duoc mot nua")
-	_check(is_equal_approx(state.approach_ratio(1, 1.1), 1.0), "dung thoi diem thi vong co het")
-	state.clear()
-	_check(state.visible_indices(1.0).is_empty(), "clear thi khong con not")
-	for angle in range(0, 360, 5):
-		var shown := ChallengeViewState.display_angle(angle)
-		_check(shown >= -30.0 and shown <= 210.0, "goc hien thi nam tren cung -30..210")
-	var arc := ChallengeViewState.hold_arc(-30.0)
-	_check(arc.x == -30.0 and arc.y > 0.0, "cung HOLD ben phai quet len tren")
-	arc = ChallengeViewState.hold_arc(200.0)
-	_check(arc.y < 0.0, "cung HOLD ben trai quet len tren")
+func _test_placer() -> void:
+	for screen: Vector2 in [Vector2(1152, 648), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var anchor: Vector2 = screen * Vector2(0.5, 0.48)
+		var blocked := RunePlacer.hud_rects(screen)
+		var placer := RunePlacer.new(7)
+		var previous := Vector2.INF
+		var bad := 0
+		for i in 300:
+			var point := placer.next_position(screen, anchor, previous, blocked)
+			var distance := point.distance_to(anchor) / screen.y
+			var inside := Rect2(Vector2.ZERO, screen).grow(-RunePlacer.EDGE_MARGIN).has_point(point)
+			var clear := blocked.all(func(r: Rect2) -> bool: return not r.grow(RunePlacer.GLYPH_HALF).has_point(point))
+			var moved := previous == Vector2.INF or point.distance_to(previous) >= RunePlacer.MIN_STEP_RATIO * screen.y - 0.5
+			if not (inside and clear and moved and distance >= RunePlacer.INNER_RATIO - 0.001 and distance <= RunePlacer.OUTER_RATIO + 0.001):
+				bad += 1
+			previous = point
+		_check(bad == 0, "vi tri hop le o %s (sai %d)" % [screen, bad])
+	var a := RunePlacer.new(3)
+	var b := RunePlacer.new(3)
+	var size := Vector2(1280, 720)
+	_check(a.next_position(size, size * 0.5, Vector2.INF, []) == b.next_position(size, size * 0.5, Vector2.INF, []), "cung seed cung vi tri")
+	var covered := RunePlacer.new(1).next_position(size, size * 0.5, Vector2.INF, [Rect2(Vector2.ZERO, size)])
+	_check(covered.is_finite(), "het cho van tra ve mot vi tri")
+	var tiny := Vector2(64, 64)
+	_check(RunePlacer.new(1).next_position(tiny, tiny * 0.5, Vector2.INF, []).is_finite(), "cua so rat nho khong loi")
 
 
-func _test_audio_helpers() -> void:
-	var tone := ChallengeAudio.make_tone(880.0, 0.05)
-	_check(tone.format == AudioStreamWAV.FORMAT_16_BITS and tone.data.size() == int(0.05 * 44100) * 2, "tieng sinh bang code")
-	var pattern := _pattern(2, 1.0)
-	pattern.notes[1].type = ChallengeNote.Type.HOLD
-	pattern.notes[1].duration = 0.5
-	_check(ChallengeAudio.cue_times(pattern) == PackedFloat32Array([0.9, 1.9, 2.4]), "tick dung not va luc nha HOLD")
+func _test_audio() -> void:
+	_check(ChallengeAudio.hit_frequency(1) > ChallengeAudio.hit_frequency(0), "tieng dung cao dan")
+	_check(ChallengeAudio.hit_frequency(7) > ChallengeAudio.hit_frequency(6), "cao dan toi cuoi chuoi")
+	var tone := ChallengeAudio.make_tone(440.0, 0.05)
+	_check(tone.data.size() == int(0.05 * ChallengeAudio.MIX_RATE) * 2, "tieng sinh bang code")
 
 
-func _test_rig_and_hud() -> void:
+func _test_hud() -> void:
 	var challenge := CastChallenge.new()
 	challenge.clock = func() -> int: return _now
-	var spell_rig := SpellRig.new()
-	spell_rig.brightness = 0.8
-	var rig := SpellChallengeRig.new()
-	rig.challenge = challenge
-	rig.spell_rig = spell_rig
 	var hud := ChallengeHud.new()
 	hud.challenge = challenge
-	for node in [challenge, spell_rig, rig, hud]:
-		root.add_child(node)
+	hud.placement_seed = 5
+	# Cửa sổ gốc ở headless chỉ 64x64: đặt HUD vào một viewport cỡ thật.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280, 720)
+	root.add_child(viewport)
+	viewport.add_child(challenge)
+	viewport.add_child(hud)
 	await process_frame
+	_check(not hud.is_showing(), "chua chay thi an")
 
-	_check(not rig.visible and not hud.is_showing(), "chua chay thi an")
-	challenge.start(_pattern(4, 0.2))
-	_now = START + 1_000_000
+	challenge.start("ZXV", ChallengeProfile.new())
 	await process_frame
-	_check(rig.visible and rig.shown_note_count() == 3 and hud.is_showing(), "dang chay thi hien 3 not")
-	_check(is_equal_approx(spell_rig.brightness, 0.8 * 0.85), "ha sang vong 15%")
+	var first := hud.glyph_position()
+	_check(hud.glyph_visible() and hud.glyph_text() == "Z" and not hud.dots_visible(), "hien mot chu")
+	var bright := hud.glyph_alpha()
+	_now = START + 1_200_000
+	_check(hud.glyph_alpha() < bright, "chu mo dan")
+	challenge.feed(KEY_G, true, START + 100_000)
+	_check(hud.is_shaking(), "bam sai thi rung va chop do")
+	_now = START + 200_000
+	challenge.feed(KEY_Z, true, _now)
+	_check(hud.glyph_text() == "X" and hud.glyph_position() != first and not hud.is_shaking(), "chu ke o cho khac")
 	challenge.abort()
-	_check(is_equal_approx(spell_rig.brightness, 0.8), "bi huy thi tra lai do sang")
-	_check(not rig.visible and not hud.is_showing(), "bi huy thi an")
+	_check(not hud.is_showing(), "bi huy thi an")
 
 	_now = START
-	challenge.start(_pattern(1, 0.5))
-	challenge.start(_pattern(1, 0.5))
-	_check(is_equal_approx(spell_rig.brightness, 0.8 * 0.85), "start chong khong ha sang hai lan")
-	challenge.feed(KEY_H, true, START + 900_000)
-	_check(is_equal_approx(spell_rig.brightness, 0.8), "finished thi tra lai do sang")
-	_check(hud.feedback_text() == "HOÀN HẢO", "khong Miss thi co nhip vang")
+	challenge.start("ZXV", ChallengeProfile.new())
+	_check(hud.glyph_position() == first, "cung seed thi cung vi tri")
+	challenge.tick(START + 2_000_000)
+	_check(hud.feedback_text() == "HỎNG" and not hud.glyph_visible(), "bao hong")
 
-	rig.show_notes = false
+	hud.show_glyph = false
 	_now = START
-	challenge.start(_pattern(2, 0.5))
-	await process_frame
-	_check(not rig.visible and is_equal_approx(spell_rig.brightness, 0.8), "che do chi HUD")
-	challenge.feed(KEY_J, true, START + 900_000)
-	_check(hud.feedback_text() == "MISS" and hud.combo() == 0, "hien MISS")
-	challenge.abort()
-	for node in [hud, rig, spell_rig, challenge]:
-		node.queue_free()
+	challenge.start("ZX", ChallengeProfile.new())
+	_check(not hud.glyph_visible() and hud.dots_visible(), "an goi y: chi con cham tien do")
+	challenge.feed(KEY_Z, true, START)
+	challenge.feed(KEY_X, true, START)
+	_check(hud.feedback_text() == "CẤP 3", "bao cap")
+	viewport.queue_free()
 	await process_frame
 
 
-func _test_preview_scene() -> void:
-	_check(ResourceLoader.exists(PREVIEW), "co canh thu")
+func _test_preview() -> void:
 	var preview: Node = load(PREVIEW).instantiate()
 	root.add_child(preview)
 	await process_frame
-	await process_frame
-	var sizes: Array = []
-	for i in 3:
-		sizes.append(preview.key_set_size())
-		preview.handle_key(KEY_6)
-	_check(sizes == [16, 5, 8], "phim 6 xoay ba bo phim")
-	for tier_key in [KEY_1, KEY_2, KEY_3]:
-		preview.handle_key(tier_key)
-		_check(preview.build_pattern() != null, "ba tang deu sinh duoc pattern")
-	preview.handle_key(KEY_6)
-	_check(preview.build_pattern() != null, "bo 5 phim sinh duoc tang 3")
+	var sequences: Array = []
+	for key in [KEY_1, KEY_2, KEY_3]:
+		preview.handle_key(key)
+		sequences.append(preview.current_sequence())
+	_check(sequences == ["ZXV", "ZZXVXB", "ZXBGZVBX"], "phim 1 2 3 chon phep/tang")
+	var seed_before: int = preview.placement_seed()
+	preview.handle_key(KEY_5)
+	_check(preview.placement_seed() != seed_before, "phim 5 doi seed vi tri")
+	preview.handle_key(KEY_4)
+	_check(not preview.hint_visible(), "phim 4 an goi y")
+	preview.handle_key(KEY_4)
+
+	preview.handle_key(KEY_1)
 	preview.handle_key(KEY_ENTER)
-	await create_timer(1.0).timeout
-	_check(preview.challenge.is_running(), "Enter: thi trien roi vao luot nhap")
+	_check(preview.challenge.is_running(), "Enter: go duoc ngay, khong cho vong moc")
 	preview.handle_key(KEY_ESCAPE)
-	_check(not preview.challenge.is_running(), "Esc huy luot")
+	_check(not preview.challenge.is_running() and not preview.is_busy(), "Esc huy")
+
+	preview.handle_key(KEY_ENTER)
+	for key in [KEY_Z, KEY_X, KEY_V]:
+		preview.challenge.feed(key, true, Time.get_ticks_usec())
+	_check(preview.is_busy(), "go xong som thi doi vong moc roi ban")
+	await create_timer(2.6).timeout
+	_check(not preview.is_busy(), "ban xong thi ranh")
+
+	preview.handle_key(KEY_ENTER)
+	preview.challenge.tick(Time.get_ticks_usec() + 5_000_000)
+	preview.handle_key(KEY_ENTER)
+	_check(not preview.challenge.is_running(), "hong thi khoa thi trien")
+	OS.delay_msec(600)  # khóa tính theo giờ thật, không theo khung hình giả lập
+	preview.handle_key(KEY_ENTER)
+	_check(preview.challenge.is_running(), "het khoa thi thi trien lai duoc")
 	preview.queue_free()
 	await process_frame
-
-
-func _pattern(count: int, spacing: float) -> ChallengePattern:
-	var pattern := ChallengePattern.new()
-	for i in count:
-		var note := ChallengeNote.new()
-		note.key = KEY_H
-		note.time = 0.9 + spacing * i
-		pattern.notes.append(note)
-	return pattern
 
 
 func _check(ok: bool, label: String) -> void:

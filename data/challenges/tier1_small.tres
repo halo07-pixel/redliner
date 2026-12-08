@@ -4,11 +4,6 @@
 
 [resource]
 script = ExtResource("1")
-note_count_min = 2
-note_count_max = 3
-interval_start = 0.7
-interval_end = 0.7
-ring_count = 1
-perfect_window = 0.08
-good_window = 0.15
-miss_window = 0.2
+glyph_lifetime = 1.6
+level3_ratio = 0.35
+level2_ratio = 0.65

@@ -1,0 +1,61 @@
+extends SceneTree
+## Test chuỗi phím của phép và dữ liệu. Chạy: godot --headless -s tests/rune_sequence_test.gd
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	_test_rules()
+	_test_catalog()
+	_test_real_data()
+	print("RuneSequence test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
+	quit(1 if _failures > 0 else 0)
+
+
+func _test_rules() -> void:
+	var pool := KeyPool.new()
+	_check(pool.keys() == PackedInt32Array([KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G]), "bo mac dinh Z X V B G")
+	_check(RuneSequence.error_for("ZZ") == "" and RuneSequence.error_for("ZXVBGZXV") == "", "dai 2 va 8 hop le")
+	for bad in ["", "Z", "ZXVBGZXVB", "ZQ", "Z X", "ZC", "Z1"]:
+		_check(RuneSequence.error_for(bad) != "" and RuneSequence.keys_for(bad).is_empty(), "tu choi '%s'" % bad)
+	_check(RuneSequence.keys_for(" zzx ") == PackedInt32Array([KEY_Z, KEY_Z, KEY_X]), "chu thuong va lap phim")
+
+
+func _test_catalog() -> void:
+	var profile := ChallengeProfile.new()
+	_check(RuneSequence.catalog_errors([_skill(&"a", "ZX", profile), _skill(&"b", "ZXV", profile)]).is_empty(), "khac chuoi thi on")
+	_check(RuneSequence.catalog_errors([_skill(&"a", "ZX", profile), _skill(&"b", "zx", profile)]).size() == 1, "trung chuoi bi bao")
+	_check(RuneSequence.catalog_errors([_skill(&"a", "", profile)]).size() == 1, "co challenge ma thieu chuoi")
+	_check(RuneSequence.catalog_errors([_skill(&"a", "ZX", null)]).size() == 1, "co chuoi ma thieu challenge")
+	_check(RuneSequence.catalog_errors([_skill(&"a", "", null), null]).is_empty(), "phep kieu cu bo qua")
+
+
+func _test_real_data() -> void:
+	var skills: Array = []
+	for file in DirAccess.get_files_at("res://data/skills"):
+		if file.ends_with(".tres"):
+			skills.append(load("res://data/skills/" + file))
+	_check(skills.size() >= 2, "doc duoc phep")
+	var errors := RuneSequence.catalog_errors(skills)
+	_check(errors.is_empty(), "du lieu phep hop le: %s" % ", ".join(errors))
+	_check(skills.all(func(s: SpellSkill) -> bool: return s.challenge != null), "phep nao cung co chuoi")
+	var lifetimes: Array = []
+	for name in ["tier1_small", "tier2_medium", "tier3_grand"]:
+		var profile: ChallengeProfile = load("res://data/challenges/%s.tres" % name)
+		lifetimes.append(profile.glyph_lifetime)
+		_check(profile.level3_ratio == 0.35 and profile.level2_ratio == 0.65, "nguong cap trong du lieu")
+	_check(lifetimes == [1.6, 1.3, 1.0], "thoi gian song theo tang: %s" % [lifetimes])
+
+
+func _skill(id: StringName, sequence: String, profile: ChallengeProfile) -> SpellSkill:
+	var skill := SpellSkill.new()
+	skill.id = id
+	skill.sequence = sequence
+	skill.challenge = profile
+	return skill
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		_failures += 1
+		printerr("FAIL: ", label)
