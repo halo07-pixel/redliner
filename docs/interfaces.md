@@ -180,7 +180,7 @@ func set_boost_held(held: bool) -> void
 `Player` thêm `begin_flight`, `end_flight`, `is_flying`, signal `flight_changed(bool)`, `flight_speed_changed(int)`.
 `CameraRig` thêm signal `pitch_changed(float)`, `set_flying(bool)`, `pitch()`, `look(Vector2)`.
 
-Gia hạn (`sustain_requested`, `extended`) làm ở đợt 2.
+Gia hạn (đợt 2): `FlightController` thêm `signal sustain_requested` (đúng một lần mỗi chu kỳ), `signal extended(seconds)`, `is_sustaining()`, `set_blocked(bool)`, `@export sustain: CastChallenge` (node riêng) và `sustain_profile`. Chuỗi `VBG`, `data/challenges/flight_sustain.tres`.
 
 ## Hiển thị mini game (phiên B)
 

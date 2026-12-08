@@ -1,6 +1,6 @@
 class_name FlightController
 extends Node
-## Luật của phép bay: thời gian, hút mana, nhiệt và giá lướt, lý do kết thúc.
+## Luật của phép bay: thời gian, hút mana, nhiệt và giá lướt, gia hạn, lý do kết thúc.
 ## Không đụng vật lý (player.gd + FlightMotion lo) và không biết giao diện (chỉ phát signal).
 
 enum Reason { TIMEOUT, NO_MANA, LANDED, TOGGLED, INTERRUPTED, DEAD }
@@ -15,6 +15,13 @@ const BOOST_DRAIN_RAMP := 2.0
 const DASH_BASE_COST := 8.0
 const DASH_COST_PER_HEAT := 4.0
 const DASH_MIN_INTERVAL := 0.3
+## Gia hạn: còn từng này phần thời gian thì phải gõ chuỗi; cấp 3 cộng nhiều hơn.
+const SUSTAIN_THRESHOLD := 0.35
+const SUSTAIN_SEQUENCE := "VBG"
+const SUSTAIN_BONUS_TOP := 8.0
+const SUSTAIN_BONUS := 5.0
+const SUSTAIN_RETRY := 1.0
+const MAX_TIME := 10.0
 const MAX_HEAT := 4.0
 const HEAT_COOL_TIME := 1.5
 const _EPSILON := 0.001
@@ -22,6 +29,9 @@ const _EPSILON := 0.001
 signal started(duration: float)
 signal time_changed(left: float, total: float)
 signal ended(reason: int)
+## Tới ngưỡng gia hạn (đúng một lần mỗi chu kỳ), và vừa được cộng `seconds` giây.
+signal sustain_requested
+signal extended(seconds: float)
 signal dashed
 ## Số vạch nhiệt còn lại (có phần lẻ đang nguội).
 signal heat_changed(stacks: float)
@@ -30,6 +40,9 @@ signal denied(reason: String)
 
 @export var mana: Mana
 @export var health: Health
+## Lượt gõ gia hạn riêng (không dùng chung với SpellCaster). Không gán thì không gia hạn.
+@export var sustain: CastChallenge
+@export var sustain_profile: ChallengeProfile
 
 var time_left: float = 0.0
 var duration: float = 0.0
@@ -39,11 +52,36 @@ var _flying: bool = false
 var _dash_wait: float = 0.0
 var _boosting: bool = false
 var _boost_time: float = 0.0
+var _sustaining: bool = false
+var _sustain_requested: bool = false
+var _retry_left: float = 0.0
+## Túi đồ đang mở: không cho gõ gia hạn.
+var _blocked: bool = false
 
 
 func _ready() -> void:
 	if health:
 		health.died.connect(func() -> void: stop(Reason.DEAD))
+		health.damaged.connect(func(_amount: float, _source: Node) -> void: _interrupt_sustain())
+	if sustain:
+		sustain.finished.connect(_on_sustain_finished)
+
+
+## Menu tạm dừng không dừng đồng hồ thực của mini game, nên phải hủy lượt gõ.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_interrupt_sustain()
+
+
+## Nối với `opened` của InventoryUI.
+func set_blocked(value: bool) -> void:
+	_blocked = value
+	if value:
+		_interrupt_sustain()
+
+
+func is_sustaining() -> bool:
+	return _sustaining
 
 
 ## Nối với `buff_released` của SpellCaster: phép bay gõ xong thì cất cánh.
@@ -63,6 +101,8 @@ func start(level: int) -> bool:
 	time_left = duration
 	_dash_wait = 0.0
 	_boosting = false
+	_sustain_requested = false
+	_retry_left = 0.0
 	_set_heat(0.0)
 	started.emit(duration)
 	time_changed.emit(time_left, duration)
@@ -74,6 +114,9 @@ func stop(reason: int) -> void:
 		return
 	_flying = false
 	_boosting = false
+	_sustaining = false
+	if sustain:
+		sustain.abort()
 	time_left = 0.0
 	_set_heat(0.0)
 	ended.emit(Reason.DEAD if health and health.is_dead else reason)
@@ -117,7 +160,53 @@ func tick(delta: float) -> void:
 	if _boosting:
 		_boost_time += delta
 	time_left = maxf(time_left - delta, 0.0)
+	_update_sustain(delta)
 	time_changed.emit(time_left, duration)
+	# Đang gõ gia hạn thì chưa rơi vì hết giờ.
+	if time_left <= 0.0 and not _sustaining:
+		stop(Reason.TIMEOUT)
+
+
+func _update_sustain(delta: float) -> void:
+	_retry_left = maxf(_retry_left - delta, 0.0)
+	if sustain == null or _sustaining or _blocked or _retry_left > 0.0:
+		return
+	if time_left <= 0.0 or time_left > duration * SUSTAIN_THRESHOLD:
+		return
+	_sustaining = true
+	if not _sustain_requested:
+		_sustain_requested = true
+		sustain_requested.emit()
+	sustain.start(SUSTAIN_SEQUENCE, sustain_profile)
+
+
+func _on_sustain_finished(result: ChallengeResult) -> void:
+	if not _sustaining:
+		return
+	_sustaining = false
+	if result.level <= 0:
+		_retry_later()
+		return
+	var bonus := SUSTAIN_BONUS_TOP if result.level >= 3 else SUSTAIN_BONUS
+	time_left = minf(time_left + bonus, MAX_TIME)
+	duration = maxf(duration, time_left)
+	_sustain_requested = false
+	extended.emit(bonus)
+	time_changed.emit(time_left, duration)
+
+
+## Bị đánh, mở túi, tạm dừng: bỏ lượt đang gõ, vẫn bay.
+func _interrupt_sustain() -> void:
+	if not _sustaining:
+		return
+	_sustaining = false
+	sustain.abort()
+	_retry_later()
+
+
+## Hỏng hoặc bị ngắt: thử lại sau 1 s; đã hết giờ thì rơi luôn.
+func _retry_later() -> void:
+	_retry_left = SUSTAIN_RETRY
 	if time_left <= 0.0:
 		stop(Reason.TIMEOUT)
 

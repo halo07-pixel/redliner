@@ -14,6 +14,10 @@ var _dashes: int = 0
 var _denied: Array = []
 var _player: CharacterBody3D
 var _caster: SpellCaster
+var _sustain: CastChallenge
+var _requests: int = 0
+var _extensions: Array = []
+var _now: int = 1_000_000
 
 
 func _initialize() -> void:
@@ -22,6 +26,11 @@ func _initialize() -> void:
 	await _test_mana_drain()
 	await _test_dash_heat()
 	await _test_boost_drain()
+	await _test_sustain_request()
+	await _test_sustain_bonus()
+	await _test_sustain_fail()
+	await _test_sustain_interrupts()
+	await _test_sustain_scene()
 	await _test_takeoff()
 	await _test_move_and_dash()
 	await _test_toggle_and_rules()
@@ -112,6 +121,108 @@ func _test_boost_drain() -> void:
 	var before := _mana.current
 	_flight.tick(1.0)
 	_check(is_equal_approx(before - _mana.current, 4.0), "tha Q thi ve 4/s")
+
+
+# ------------------------------------------------------------ gia hạn
+func _test_sustain_request() -> void:
+	await _setup_sustain()
+	_flight.start(1)  # 6 s, ngưỡng 35% = 2,1 s
+	_flight.tick(3.8)
+	_check(_requests == 0 and not _flight.is_sustaining(), "chua toi nguong")
+	_flight.tick(0.2)
+	_check(_requests == 1 and _flight.is_sustaining() and _sustain.is_running(), "toi nguong thi phai go")
+	var before := _mana.current
+	_flight.tick(1.0)
+	_flight.tick(3.0)
+	_check(_requests == 1, "dung mot lan moi chu ky")
+	_check(_flight.is_flying() and _flight.time_left == 0.0, "dang go thi chua roi vi het gio")
+	_check(is_equal_approx(before - _mana.current, 16.0), "van hut mana khi go")
+	_mana.current = 0.01
+	_flight.tick(0.1)
+	_check(_ended == [Reason.NO_MANA] and not _sustain.is_running(), "het mana thi van roi, huy luot go")
+
+
+func _test_sustain_bonus() -> void:
+	# [thời gian mỗi phím (µs), giây được cộng]
+	for case in [[100_000, 8.0], [600_000, 5.0], [1_000_000, 5.0]]:
+		await _setup_sustain()
+		_flight.start(1)
+		_flight.tick(4.0)
+		var before := _mana.current
+		_type_sustain(case[0])
+		_check(_extensions == [case[1]] and is_equal_approx(_flight.time_left, 2.0 + case[1]), "cong gio: %s %s" % [case, _flight.time_left])
+		_check(_mana.current == before and not _flight.is_sustaining(), "gia han khong ton mana")
+	await _setup_sustain()
+	_flight.start(3)
+	_flight.tick(6.6)
+	_type_sustain(100_000)
+	_check(_flight.time_left == 10.0 and _flight.duration == 10.0, "toi da 10 s")
+	_flight.tick(6.6)
+	_check(_requests == 2, "chu ky moi thi phai go lai")
+	_flight.tick(9.0)
+	_type_sustain(100_000)
+	_check(_flight.is_flying() and _flight.time_left == 8.0, "go xong luc het gio van duoc cong")
+
+
+func _test_sustain_fail() -> void:
+	await _setup_sustain()
+	_flight.start(3)
+	_flight.tick(6.6)  # còn 3,4 s
+	var before := _mana.current
+	_fail_sustain()
+	_check(not _flight.is_sustaining() and _flight.is_flying() and _mana.current == before, "hong: khong mat them mana, van bay")
+	_flight.tick(0.9)
+	_check(not _sustain.is_running(), "cho 1 s moi thu lai")
+	_flight.tick(0.2)
+	_check(_sustain.is_running() and _requests == 1, "thu lai sau 1 s")
+	_flight.tick(5.0)
+	_fail_sustain()
+	_check(_ended == [Reason.TIMEOUT] and _extensions.is_empty(), "hong khi het gio thi roi")
+
+
+func _test_sustain_interrupts() -> void:
+	await _setup_sustain()
+	_flight.start(3)
+	_flight.tick(6.6)
+	_health.take_damage(5.0)
+	_check(_flight.is_flying() and not _sustain.is_running(), "bi danh: ngat luot go, van bay")
+	_flight.tick(1.1)
+	_check(_sustain.is_running(), "bi ngat thi thu lai")
+	_flight.set_blocked(true)
+	_check(not _sustain.is_running(), "mo tui thi huy luot go")
+	_flight.tick(1.1)
+	_check(not _sustain.is_running() and _flight.is_flying(), "con mo tui thi chua cho go")
+	_flight.set_blocked(false)
+	_flight.tick(0.05)
+	_check(_sustain.is_running(), "dong tui thi go lai")
+	paused = true
+	paused = false
+	_check(not _sustain.is_running(), "menu tam dung huy luot go")
+	_flight.tick(1.1)
+	_flight.stop(Reason.TOGGLED)
+	_check(not _sustain.is_running() and not _flight.is_sustaining(), "tat bay thi huy luot go")
+	_flight.start(3)
+	_flight.tick(6.4)
+	_check(not _sustain.is_running(), "chuyen bay moi tinh lai tu dau")
+
+
+func _test_sustain_scene() -> void:
+	await _spawn()
+	var sustain: CastChallenge = _flight.sustain
+	_check(sustain != null and sustain != _caster.challenge, "player.tscn co CastChallenge rieng")
+	var hud: ChallengeHud = _player.get_node("SustainHud")
+	_flight.start(3)
+	_flight.tick(6.6)
+	_check(sustain.is_running() and hud.is_showing(), "HUD hien chu gia han")
+	_check(not _caster.try_cast_slot(0) and _denied.back() == "Đang gia hạn bay.", "bam phep khac bi tu choi")
+	_check(_flight.try_dash() and sustain.is_running(), "luot khong huy gia han")
+	for key in RuneSequence.keys_for("VBG"):
+		sustain.feed(key, true, Time.get_ticks_usec())
+		sustain.feed(key, false, Time.get_ticks_usec())
+	_check(_flight.time_left == 10.0, "go VBG thi duoc cong gio")
+	_flight.tick(6.6)
+	_player.get_node("UI/InventoryUI").opened.emit(true)
+	_check(not sustain.is_running(), "InventoryUI da noi toi Flight")
 
 
 # ------------------------------------------------------------ nối trong player.tscn
@@ -266,6 +377,42 @@ func _setup() -> void:
 		node.set_physics_process(false)
 	_mana.current = 100.0
 	_watch()
+
+
+func _setup_sustain() -> void:
+	await _setup()
+	_sustain = CastChallenge.new()
+	_sustain.clock = func() -> int: return _now
+	root.add_child(_sustain)
+	_sustain.set_process(false)
+	var flight := FlightController.new()
+	flight.mana = _mana
+	flight.health = _health
+	flight.sustain = _sustain
+	flight.sustain_profile = load("res://data/challenges/flight_sustain.tres")
+	_flight.free()
+	_flight = flight
+	root.add_child(_flight)
+	await process_frame
+	_flight.set_physics_process(false)
+	_mana.current = 100.0
+	_requests = 0
+	_extensions = []
+	_flight.sustain_requested.connect(func() -> void: _requests += 1)
+	_flight.extended.connect(func(seconds: float) -> void: _extensions.append(seconds))
+	_watch()
+
+
+func _type_sustain(step: int) -> void:
+	for key in RuneSequence.keys_for("VBG"):
+		_now += step
+		_sustain.feed(key, true, _now)
+		_sustain.feed(key, false, _now)
+
+
+func _fail_sustain() -> void:
+	_now += 2_000_000
+	_sustain.tick(_now)
 
 
 func _spawn() -> void:

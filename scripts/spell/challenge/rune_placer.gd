@@ -40,7 +40,7 @@ func next_position(screen: Vector2, anchor: Vector2, previous: Vector2, blocked:
 	return fallback
 
 
-## Vùng HUD trong game (px): thanh boss, ba thanh máu/thể lực/mana, toast, thanh phép.
+## Vùng HUD trong game (px): thanh boss, ba thanh máu/thể lực/mana, toast, thanh phép, thanh bay.
 static func hud_rects(screen: Vector2) -> Array[Rect2]:
 	var middle := screen.x * 0.5
 	return [
@@ -48,6 +48,7 @@ static func hud_rects(screen: Vector2) -> Array[Rect2]:
 		Rect2(24.0, screen.y - 174.0, 260.0, 150.0),
 		Rect2(middle - 320.0, screen.y - 150.0, 640.0, 40.0),
 		Rect2(middle - 256.0, screen.y - 84.0, 512.0, 64.0),
+		Rect2(middle - 140.0, screen.y - 220.0, 280.0, 60.0),
 	]
 
 
