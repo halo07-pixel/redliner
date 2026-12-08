@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_mash()
 	_test_formula_and_levels()
 	_test_lifecycle()
+	_test_view_signals()
 	await _test_input()
 	print("CastChallenge test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -223,6 +224,46 @@ func _test_input() -> void:
 	_check(_judged.size() == 1 and _grade(0) == CastChallenge.Grade.PERFECT, "nhan phim qua _input theo physical_keycode")
 	_check(root.is_input_handled(), "chan phim cua mini game")
 	c.queue_free()
+
+
+func _test_view_signals() -> void:
+	var log: Array = []
+	var c := _run([_hold(K1, 1.0, 0.6), _mash(K1, K2, 3.0, 1.0, 4), _tap(K3, 6.0)])
+	c.started.connect(func(p: ChallengePattern) -> void: log.append(["started", p.notes.size()]))
+	c.aborted.connect(func() -> void: log.append(["aborted"]))
+	c.note_progress.connect(func(i: int, r: float) -> void: log.append(["progress", i, r]))
+	c.strayed.connect(func(k: int) -> void: log.append(["stray", k]))
+
+	_press(c, K3, 0.2)
+	_check(log == [["stray", K3]], "strayed khi bam phim lac")
+	log.clear()
+	_press(c, K1, 1.0)
+	_check(log == [["progress", 0, 0.0]], "note_progress khi bat dau giu HOLD")
+	_release(c, K1, 1.6)
+	log.clear()
+	_press(c, K1, 3.0)
+	_press(c, K2, 3.1)
+	_check(log == [["progress", 1, 0.25], ["progress", 1, 0.5]], "note_progress theo so lan MASH")
+	_check(c.projected_level() == 0, "1/3 not tru phim lac con duoi nguong fizzle")
+	_press(c, K1, 3.2)
+	_press(c, K2, 3.3)
+	_check(c.projected_level() == 2, "cap du kien tang theo diem da co")
+
+	log.clear()
+	c.abort()
+	c.abort()
+	_check(log == [["aborted"]], "aborted phat dung mot lan, chi khi dang chay")
+	var pattern := ChallengePattern.new()
+	pattern.notes.assign([_tap(K1, 1.0)])
+	log.clear()
+	c.start(pattern)
+	_check(log == [["started", 1]], "started mang theo pattern")
+	_check(c.projected_level() == 0, "luot moi bat dau tu cap 0")
+	_press(c, K1, 1.0)
+	log.clear()
+	c.abort()
+	_check(log.is_empty(), "da xong thi abort khong phat aborted")
+	c.free()
 
 
 # ------------------------------------------------------------ tiện ích

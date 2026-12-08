@@ -75,7 +75,17 @@ signal finished(result: ChallengeResult)                      # phát đúng M�
 func start(pattern: ChallengePattern) -> void
 func abort() -> void                                          # không phát finished
 func feed(keycode: int, pressed: bool, t_usec: int) -> void   # để test với thời gian chỉ định
+
+# Bổ sung ở M4 cho phần hiển thị (chữ ký cũ giữ nguyên)
+signal started(pattern: ChallengePattern)
+signal aborted                                                # lượt đang chạy bị hủy
+signal note_progress(index: int, ratio: float)                # HOLD: 0 khi bắt đầu giữ; MASH: tỉ lệ đã bấm
+signal strayed(keycode: int)
+func projected_level() -> int                                 # cấp theo điểm đã có (0..3)
+func elapsed() -> float
 ```
+
+**Ghi chú cho M5:** vòng phép chỉ xung lên cấp khi `phase_changed(CHARGE, cấp_mới)` được phát lại, và phải phát **trước** `charge_updated` (vì `charge_updated` cũng ghi cấp trong rig). Cảnh thử `scripts/dev/challenge_preview.gd` làm đúng thứ tự này.
 
 Đồng hồ dùng `Time.get_ticks_usec()`, không dùng `delta` (hit-stop đổi `Engine.time_scale`).
 
