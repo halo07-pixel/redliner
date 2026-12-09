@@ -44,6 +44,13 @@ static func step(velocity: Vector3, input: Vector2, vertical: float, yaw: float,
 	return limit_ceiling(velocity.move_toward(target, rate * delta), height, delta)
 
 
+## Đang thi triển trên không: vẫn nhích được nhưng không quá `max_speed` (0 = đứng yên).
+static func casting_step(velocity: Vector3, input: Vector2, vertical: float, yaw: float,
+		camera_pitch: float, max_speed: float, height: float, delta: float) -> Vector3:
+	var target := direction(input, vertical, yaw, camera_pitch) * max_speed
+	return limit_ceiling(velocity.move_toward(target, ACCELERATION * delta), height, delta)
+
+
 ## Vận tốc một cú lướt: đổi hướng ngay, không bấm gì thì lướt tới.
 static func dash_velocity(input: Vector2, vertical: float, yaw: float, camera_pitch: float) -> Vector3:
 	var wanted := direction(input, vertical, yaw, camera_pitch)

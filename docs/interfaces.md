@@ -182,6 +182,8 @@ func set_boost_held(held: bool) -> void
 
 Gia hạn (đợt 2): `FlightController` thêm `signal sustain_requested` (đúng một lần mỗi chu kỳ), `signal extended(seconds)`, `is_sustaining()`, `set_blocked(bool)`, `@export sustain: CastChallenge` (node riêng) và `sustain_profile`. Chuỗi `VBG`, `data/challenges/flight_sustain.tres`.
 
+Bắn trên không (đợt 3): `released(level, yaw)` giữ nguyên chữ ký. `SpellCaster` thêm biến chỉ đọc `aim_pitch`, `aim_airborne` và `@export air_aim`. `FlightAim` (`angles_to`, `solve(chest_height)`, `on_floor()`). `FlightController.on_casting_changed` hoãn gia hạn khi đang thi triển.
+
 ## Hiển thị mini game (phiên B)
 
 - Mỗi lần một chữ lớn, viền tối, màu `color_main`, vẽ trên màn hình (không cộng sáng), mờ dần theo thời gian sống.

@@ -279,7 +279,6 @@ func _test_toggle_and_rules() -> void:
 	_caster.try_cast_slot(WIND_SLOT)
 	_type_sequence()
 	await _frames(60)
-	_check(not _caster.try_cast_slot(0) and _denied.back() == "Chưa đánh được khi bay.", "chua danh duoc khi bay")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var combat: PlayerCombat = _player.get_node("Combat")
 	_check(not combat.try_attack(), "chuot trai khong danh khi bay")
