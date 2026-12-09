@@ -2,7 +2,8 @@ extends SceneTree
 ## Test bắn phép khi bay: hướng hitbox theo pitch, tâm ngắm, hết giờ giữa lượt, hoãn gia hạn.
 ## Chạy: godot --headless --fixed-fps 60 -s tests/flight_cast_test.gd
 
-const LITE_SLOT := 1
+## Ô 0 là Pháp Trận Xung Kích (tia). Ô 1 là Vạn Pháp Trận (BARRAGE, không bắn tia) nên không dùng ở đây.
+const BEAM_SLOT := 0
 
 var _failures: int = 0
 var _player: CharacterBody3D
@@ -95,7 +96,7 @@ func _test_movement_while_casting() -> void:
 	await _fly(8.0)
 	Input.action_press("move_forward")
 	await _frames(40)
-	_check(_caster.try_cast_slot(LITE_SLOT), "go chuoi tren khong")
+	_check(_caster.try_cast_slot(BEAM_SLOT), "go chuoi tren khong")
 	await _frames(40)
 	_check(absf(_player.velocity.length() - _caster.active_skill.charge_move_speed) < 0.05, "toc do bi gioi han: %s" % _player.velocity.length())
 	var height := _player.global_position.y
@@ -112,7 +113,7 @@ func _test_timeout_mid_cast() -> void:
 	await _fly(10.0)
 	_rig.look(Vector2(0.0, 0.5))
 	await _frames(10)
-	_caster.try_cast_slot(LITE_SLOT)
+	_caster.try_cast_slot(BEAM_SLOT)
 	_flight.stop(FlightController.Reason.TIMEOUT)
 	await _frames(10)
 	_check(_caster.phase == SpellCaster.Phase.CHALLENGE and _player.velocity.y < -1.0, "het gio: roi, van dang go")
@@ -124,10 +125,10 @@ func _test_timeout_mid_cast() -> void:
 func _test_interrupts() -> void:
 	await _spawn()
 	await _fly(8.0)
-	_caster.try_cast_slot(LITE_SLOT)
+	_caster.try_cast_slot(BEAM_SLOT)
 	_check(_flight.try_dash() and _caster.phase == SpellCaster.Phase.IDLE, "Q huy luot go")
 	await _frames(60)
-	_caster.try_cast_slot(0)
+	_caster.try_cast_slot(BEAM_SLOT)
 	_player.get_node("Health").take_damage(5.0)
 	_check(_caster.phase == SpellCaster.Phase.IDLE and _flight.is_flying(), "bi danh: ngat, van bay")
 
@@ -136,7 +137,7 @@ func _test_sustain_waits() -> void:
 	await _spawn()
 	await _fly(8.0)
 	_flight.time_left = 3.6  # ngưỡng của cấp 3 là 3,5 s
-	_caster.try_cast_slot(LITE_SLOT)
+	_caster.try_cast_slot(BEAM_SLOT)
 	await _frames(30)
 	_check(not _flight.is_sustaining(), "dang thi trien thi hoan gia han")
 	_type()
@@ -198,7 +199,7 @@ func _fly(height: float) -> void:
 
 
 func _cast() -> void:
-	_check(_caster.try_cast_slot(LITE_SLOT), "bat dau phep")
+	_check(_caster.try_cast_slot(BEAM_SLOT), "bat dau phep")
 	_type()
 	var guard := 0
 	while _shots.is_empty() and guard < 120:

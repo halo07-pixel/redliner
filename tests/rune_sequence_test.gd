@@ -14,9 +14,14 @@ func _initialize() -> void:
 
 func _test_rules() -> void:
 	var pool := KeyPool.new()
-	_check(pool.keys() == PackedInt32Array([KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G]), "bo mac dinh Z X V B G")
-	_check(RuneSequence.error_for("ZZ") == "" and RuneSequence.error_for("ZXVBGZXV") == "", "dai 2 va 8 hop le")
-	for bad in ["", "Z", "ZXVBGZXVB", "ZQ", "Z X", "ZC", "Z1"]:
+	_check(pool.keys() == PackedInt32Array([KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G, KEY_C]), "bo mac dinh Z X V B G C")
+	_check(RuneSequence.error_for("ZZ") == "" and RuneSequence.error_for("ZXVBGCZX") == "", "dai 2 va 8 hop le")
+	_check(RuneSequence.error_for("ZC") == "" and RuneSequence.error_for("CCX") == "", "phim C hop le")
+	_check(not pool.has(KEY_F), "F khong nam trong bo")
+	_check(not KeyPool.new([KEY_Z, KEY_F]).has(KEY_F), "F bi chan du duoc dua vao")
+	_check(KeyPool.FORBIDDEN_KEYS.has(KEY_F), "F nam trong FORBIDDEN_KEYS")
+	_check(RuneSequence.error_for("ZF") != "", "chuoi co F bi tu choi")
+	for bad in ["", "Z", "ZXVBGCZXV", "ZQ", "Z X", "ZF", "Z1"]:
 		_check(RuneSequence.error_for(bad) != "" and RuneSequence.keys_for(bad).is_empty(), "tu choi '%s'" % bad)
 	_check(RuneSequence.keys_for(" zzx ") == PackedInt32Array([KEY_Z, KEY_Z, KEY_X]), "chu thuong va lap phim")
 

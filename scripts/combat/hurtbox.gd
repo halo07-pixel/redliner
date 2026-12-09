@@ -7,6 +7,8 @@ extends Area3D
 signal hit_received(damage: float, impulse: Vector3, source: Node)
 
 @export var health: Health
+## Kết giới chắn đòn trước khi trừ máu (chỉ người chơi gán; boss để trống).
+@export var barrier: Barrier
 
 
 func _ready() -> void:
@@ -16,6 +18,9 @@ func _ready() -> void:
 func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
 	if health and health.invulnerable:
 		return  # né được: không trừ máu, không bị đẩy lùi
+	if barrier:
+		var origin := (source as Node3D).global_position if source is Node3D else Vector3.INF
+		damage = barrier.intercept(damage, origin, Vector3.ZERO, impulse)
 	if health:
 		health.take_damage(damage, source)
 	hit_received.emit(damage, impulse, source)

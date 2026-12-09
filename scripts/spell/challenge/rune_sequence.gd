@@ -18,7 +18,7 @@ static func error_for(text: String) -> String:
 	var pool := KeyPool.new()
 	for character in sequence:
 		if not pool.has(OS.find_keycode_from_string(character)):
-			return "Ký tự '%s' không thuộc bộ phím Z X V B G." % character
+			return "Ký tự '%s' không thuộc bộ phím Z X V B G C." % character
 	return ""
 
 

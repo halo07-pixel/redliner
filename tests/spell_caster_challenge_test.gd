@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await _test_cancel()
 	await _test_denied()
 	await _test_rig()
+	await _test_barrage()
 	await _test_player_scene()
 	print("SpellCaster challenge test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -156,6 +157,72 @@ func _test_rig() -> void:
 	_check(not rig._failed, "luot moi het chop toi")
 
 
+func _test_barrage() -> void:
+	var skill := _skill(&"b", "ZX")
+	skill.effect_kind = SpellSkill.EffectKind.BARRAGE
+	skill.ready_hold = true
+	await _setup(skill)
+	var rig := BarrageRig.new()
+	_caster.barrage = rig
+	_caster.get_parent().add_child(rig)
+	await process_frame
+	_check(_caster.try_cast_slot(0) and rig.is_busy(), "BARRAGE: vao mini game thi dung vong")
+	_check(rig.circle_total() == BarragePlan.COUNTS[0], "BARRAGE: cap 1 co %d vong" % BarragePlan.COUNTS[0])
+	_type([KEY_Z, KEY_X])
+	_caster.tick(0.7)
+	_check(_caster.phase == SpellCaster.Phase.READY, "BARRAGE: ready_hold cho ngam")
+	var level := _caster.level
+	_check(rig.circle_total() == BarragePlan.COUNTS[level - 1], "BARRAGE: so vong khop cap %d: %d" % [level, rig.circle_total()])
+	_log.clear()
+	_check(_caster.try_cast_slot(0) and _caster.phase == SpellCaster.Phase.RELEASE, "BARRAGE: bam lai thi xa")
+	_caster.tick(0.2)
+	_check(_count("released") == 0 and not _caster.beam_hitbox, "BARRAGE: khong ban tia")
+	_check(_caster.phase == SpellCaster.Phase.RELEASE, "BARRAGE: van RELEASE den release_time")
+	var target := Health.new()
+	target.max_health = 100.0
+	var hurtbox := Hurtbox.new()
+	hurtbox.health = target
+	_caster.get_parent().add_child(target)
+	_caster.get_parent().add_child(hurtbox)
+	await process_frame
+	rig.bolt_hit.emit(0, Vector3.ZERO, BarragePlan.damage_per_bolt(level), hurtbox)
+	_check(is_equal_approx(target.current, 100.0 - BarragePlan.damage_per_bolt(level)), "BARRAGE: moi bolt_hit tru dung sat thuong: %s" % target.current)
+	rig.bolt_hit.emit(1, Vector3.ZERO, 8.0, null)
+	rig.bolt_hit.emit(2, Vector3.ZERO, 8.0, self)
+	_check(target.current > 90.0, "BARRAGE: collider khong phai Hurtbox bi bo qua")
+
+	await _setup(skill)
+	rig = BarrageRig.new()
+	_caster.barrage = rig
+	_caster.get_parent().add_child(rig)
+	await process_frame
+	_caster.try_cast_slot(0)
+	_caster.health.damaged.emit(5.0, null)
+	rig._process(BarrageRig.FADE_OUT_TIME + 0.1)
+	_check(_caster.phase == SpellCaster.Phase.IDLE and not rig.is_busy(), "BARRAGE: bi danh thi vong tan")
+
+	await _setup(skill)
+	rig = BarrageRig.new()
+	_caster.barrage = rig
+	_caster.get_parent().add_child(rig)
+	await process_frame
+	_caster.try_cast_slot(0)
+	_challenge.tick(START + 2_000_000)
+	rig._process(BarrageRig.FADE_OUT_TIME + 0.1)
+	_check(_count("fizzled") == 1 and not rig.is_busy(), "BARRAGE: hong thi vong tan")
+
+	await _setup(skill)
+	var spell_rig := SpellRig.new()
+	spell_rig.caster = _caster
+	_caster.get_parent().add_child(spell_rig)
+	await process_frame
+	_caster.begin(skill)
+	_check(not spell_rig._active and not spell_rig.visible, "BARRAGE: SpellRig khong ve vong tia")
+	_caster.tick(0.7)
+	_caster.begin(_skill(&"c", "ZX"))
+	_check(not spell_rig._active, "BARRAGE: dang niem thi khong bat dau phep khac")
+
+
 ## Nối dây thật trong player.tscn: bấm ô 1, gõ chuỗi, phép bắn ra.
 func _test_player_scene() -> void:
 	var player: Node = load("res://scenes/player/player.tscn").instantiate()
@@ -166,6 +233,8 @@ func _test_player_scene() -> void:
 	_check(caster.challenge != null and player.has_node("ChallengeHud") and player.has_node("ChallengeAudio"), "player.tscn da noi mini game")
 	if caster.challenge == null:
 		return
+	_check(caster.barrage != null and caster.lock_on != null, "player.tscn noi BarrageRig va LockOn vao Spell")
+	_check(caster.skill_bar.book.skill_for(&"arcane_barrage_grand") != null, "catalog co Van Phap Tran")
 	var shots: Array = []
 	caster.released.connect(func(level: int, _yaw: float) -> void: shots.append(level))
 	_check(caster.try_cast_slot(0) and caster.phase == SpellCaster.Phase.CHALLENGE, "o 1 vao mini game")

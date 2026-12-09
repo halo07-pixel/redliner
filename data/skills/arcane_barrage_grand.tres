@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SpellSkill" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/spell/spell_skill.gd" id="1_skill"]
+[ext_resource type="Resource" path="res://data/challenges/tier3_grand.tres" id="2_tier"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"arcane_barrage_grand"
+display_name = "Vạn Pháp Trận"
+description = "Vòng phép khổng lồ mọc sau lưng, đàn vòng nhỏ (8 / 16 / 28 theo cấp) bay truy đuổi rồi bắn từng mũi tia. Không chắc trúng hết: cấp càng cao càng chuẩn. Gõ xong thì ngắm, bấm lại phím để xả."
+tier = 3
+effect_kind = 2
+sequence = "ZXVBGCZX"
+challenge = ExtResource("2_tier")
+ready_hold = true
+stamina_cost = 0.0
+mana_cost = 60.0
+cast_time = 0.6
+max_hold_time = 5.0
+fire_delay = 0.14
+release_time = 0.6
+recover_time = 0.35
+cooldown = 12.0
+charge_move_speed = 1.6
+damage_levels = PackedFloat32Array(7, 8, 8)
+color_main = Color(0.45, 0.8, 1, 1)
+color_accent = Color(0.95, 1, 1, 1)
+color_far = Color(0.8, 0.92, 1, 1)

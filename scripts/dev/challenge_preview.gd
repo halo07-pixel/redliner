@@ -3,11 +3,10 @@ extends Node3D
 ## SpellCaster ở đây chỉ để phát signal cho SpellRig; không chạy logic của nó.
 
 const MODEL := preload("res://assets/characters/player.glb")
-const SMALL := preload("res://data/skills/arcane_barrage_lite.tres")
 const BIG := preload("res://data/skills/arcane_barrage.tres")
 ## Ba mẫu cho ba tầng (phím 1 2 3).
 const SAMPLES: Array[Dictionary] = [
-	{"name": "Xung Kích Nhỏ", "sequence": "ZXV", "skill": SMALL,
+	{"name": "Mẫu tầng 1", "sequence": "ZXV", "skill": BIG,
 		"profile": preload("res://data/challenges/tier1_small.tres")},
 	{"name": "Pháp Trận Xung Kích", "sequence": "ZZXVXB", "skill": BIG,
 		"profile": preload("res://data/challenges/tier2_medium.tres")},
