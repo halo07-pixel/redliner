@@ -1,4 +1,4 @@
-[gd_scene load_steps=64 format=3]
+[gd_scene load_steps=66 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -49,6 +49,8 @@
 [ext_resource type="Script" path="res://scripts/spell/ward/barrier.gd" id="55_barrier"]
 [ext_resource type="Script" path="res://scripts/spell/ward/ward_rig.gd" id="56_wardrig"]
 [ext_resource type="Script" path="res://scripts/spell/ward/ward_caster.gd" id="57_ward"]
+[ext_resource type="Script" path="res://scripts/fx/flight_fx.gd" id="60_flightfx"]
+[ext_resource type="Script" path="res://scripts/fx/flight_audio.gd" id="61_flightaudio"]
 [ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="58_wardhud"]
 [ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="59_wardprofile"]
 
@@ -172,6 +174,15 @@ script = ExtResource("31_motionfx")
 player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 health = NodePath("../Health")
+
+[node name="FlightFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "flight")]
+script = ExtResource("60_flightfx")
+player = NodePath("..")
+camera_rig = NodePath("../CameraRig")
+flight = NodePath("../Flight")
+
+[node name="FlightAudio" type="Node" parent="."]
+script = ExtResource("61_flightaudio")
 
 [node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier")]
 collision_layer = 2
@@ -481,6 +492,11 @@ body = NodePath("../Body")
 [connection signal="started" from="Flight" to="." method="begin_flight"]
 [connection signal="ended" from="Flight" to="." method="end_flight"]
 [connection signal="dashed" from="Flight" to="Spell" method="on_rolled"]
+[connection signal="dashed" from="Flight" to="MotionFx" method="on_dashed"]
+[connection signal="dashed" from="Flight" to="FlightAudio" method="on_dashed"]
+[connection signal="flight_changed" from="." to="FlightAudio" method="on_flight_changed"]
+[connection signal="speed_changed" from="FlightFx" to="FlightAudio" method="on_speed_changed"]
+[connection signal="hard_landing" from="FlightFx" to="Animator" method="on_landed"]
 [connection signal="opened" from="UI/InventoryUI" to="Flight" method="set_blocked"]
 [connection signal="denied" from="Flight" to="UI/Toast" method="show_message"]
 [connection signal="flight_changed" from="." to="Animator" method="set_flying"]

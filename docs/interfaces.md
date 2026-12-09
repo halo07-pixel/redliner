@@ -182,6 +182,11 @@ func set_boost_held(held: bool) -> void
 
 Gia hạn (đợt 2): `FlightController` thêm `signal sustain_requested` (đúng một lần mỗi chu kỳ), `signal extended(seconds)`, `is_sustaining()`, `set_blocked(bool)`, `@export sustain: CastChallenge` (node riêng) và `sustain_profile`. Chuỗi `VBG`, `data/challenges/flight_sustain.tres`.
 
+Cảm giác tốc độ (nhánh `flight-speed-feel`): `Player.flight_speed_changed` thêm mức **3 = tăng tốc** (giữ Q sau cú lướt; trước đây tính là 1). Mức 0/1/2 giữ nguyên nghĩa.
+`FlightFeel` (RefCounted, hàm tĩnh, `scripts/flight/flight_feel.gd`): `fov_for_speed`, `total_fov` (trần 100°), `lag_for_speed`, `camera_back`, `decay_kick`, `intensity_for_speed`, `follow`, `flicker_alpha`, `spiral_offset`.
+`CameraRig` thêm biến công khai `fov_speed` (độ), `back_offset` (m, cộng vào tay đòn, tách khỏi con lăn) và `rumble` (0..1, rung liên tục). `fov_boost`/`fov_zoom` giữ nguyên; tổng FOV đi qua `FlightFeel.total_fov`.
+`FlightFx` (Node, `scripts/fx/flight_fx.gd`): signal `speed_changed(intensity)` (nối `LightingRig.set_speed_vignette` và `FlightAudio.on_speed_changed`), `hard_landing(fall_speed)` (nối `Animator.on_landed`). `MotionFx.on_dashed`, `FlightAudio.on_dashed`, `FlightFx.on_dashed` nối từ `FlightController.dashed`; `Player.rolled` không phát khi lướt.
+
 Bắn trên không (đợt 3): `released(level, yaw)` giữ nguyên chữ ký. `SpellCaster` thêm biến chỉ đọc `aim_pitch`, `aim_airborne` và `@export air_aim`. `FlightAim` (`angles_to`, `solve(chest_height)`, `on_floor()`). `FlightController.on_casting_changed` hoãn gia hạn khi đang thi triển.
 
 ## Hiển thị mini game (phiên B)

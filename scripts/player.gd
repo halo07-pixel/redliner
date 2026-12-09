@@ -21,7 +21,7 @@ signal landed(fall_speed: float)
 signal invulnerable_changed(is_invulnerable: bool)
 ## Bắt đầu / kết thúc bay (animator đổi tư thế, PlayerCombat khóa đòn đánh).
 signal flight_changed(is_flying: bool)
-## Mức hiệu ứng tốc độ khi bay: 0 = thường, 1 = bay nhanh, 2 = đang lướt.
+## Mức hiệu ứng tốc độ khi bay: 0 = thường, 1 = bay nhanh, 2 = đang lướt, 3 = tăng tốc (giữ Q sau cú lướt).
 signal flight_speed_changed(level: int)
 
 @export var walk_speed: float = 5.0
@@ -478,7 +478,7 @@ func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
 		velocity = FlightMotion.step(velocity, input, vertical, _camera_yaw, _camera_pitch,
 			boosting, global_position.y, delta)
 	var fast := boosting or Vector2(velocity.x, velocity.z).length() >= fast_flight_speed
-	_set_flight_speed_level(2 if dashing else int(fast))
+	_set_flight_speed_level(2 if dashing else (3 if boosting else int(fast)))
 
 
 func _face_in_flight(delta: float) -> void:

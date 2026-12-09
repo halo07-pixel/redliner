@@ -26,6 +26,9 @@ const VIGNETTE_ENABLED := true
 const VIGNETTE_STRENGTH := 0.4
 const VIGNETTE_INNER := 0.3  # bán kính (tính từ tâm màn hình) bắt đầu tối dần
 const VIGNETTE_OUTER := 0.8  # bán kính tối nhất
+## Bay nhanh: vignette đậm thêm và lấn vào gần tâm hơn (cường độ tốc độ 0..1 từ FlightFx).
+const VIGNETTE_SPEED_EXTRA := 0.3
+const VIGNETTE_SPEED_INNER := 0.18
 const VIGNETTE_SHADER := """shader_type canvas_item;
 uniform float strength = 0.5;
 uniform float inner = 0.3;
@@ -46,6 +49,7 @@ const GRADE_SATURATION := 0.9
 @export var lock_on: LockOn
 
 var _boss_light: OmniLight3D
+var _vignette_material: ShaderMaterial
 var _attributes: CameraAttributesPractical
 var _tween: Tween
 var _target: Node3D
@@ -85,8 +89,24 @@ func _setup_vignette() -> void:
 	mat.set_shader_parameter("inner", VIGNETTE_INNER)
 	mat.set_shader_parameter("outer", VIGNETTE_OUTER)
 	rect.material = mat
+	_vignette_material = mat
 	layer.add_child(rect)
 	add_child(layer)
+
+
+## (độ đậm, bán kính bắt đầu tối) của vignette theo cường độ tốc độ 0..1.
+static func vignette_for_speed(intensity: float) -> Vector2:
+	var k := clampf(intensity, 0.0, 1.0)
+	return Vector2(VIGNETTE_STRENGTH + VIGNETTE_SPEED_EXTRA * k, lerpf(VIGNETTE_INNER, VIGNETTE_SPEED_INNER, k))
+
+
+## Nối với signal `speed_changed` của FlightFx.
+func set_speed_vignette(intensity: float) -> void:
+	if _vignette_material == null:
+		return
+	var v := vignette_for_speed(intensity)
+	_vignette_material.set_shader_parameter("strength", v.x)
+	_vignette_material.set_shader_parameter("inner", v.y)
 
 
 func _setup_dof() -> void:

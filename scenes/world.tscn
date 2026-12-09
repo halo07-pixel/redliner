@@ -148,6 +148,7 @@ boss = NodePath("../../Boss")
 
 [connection signal="ground_impact" from="Boss" to="Player/MotionFx" method="on_ground_impact"]
 [connection signal="damaged" from="Boss/Health" to="Player/MotionFx" method="on_boss_damaged"]
+[connection signal="speed_changed" from="Player/FlightFx" to="LightingRig" method="set_speed_vignette"]
 [connection signal="ground_impact" from="Boss" to="BossFX" method="on_ground_impact"]
 [connection signal="phase_changed" from="Boss" to="BossFX" method="on_phase_changed"]
 [connection signal="defeated" from="Boss" to="BossFX" method="on_defeated"]

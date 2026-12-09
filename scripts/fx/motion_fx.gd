@@ -45,10 +45,12 @@ const SHAKE_HIT := Vector2(0.03, 0.25)
 const FOV_ENABLED := true
 const FOV_SPRINT := 8.0
 const FOV_ROLL := 10.0
-const FOV_FLY_FAST := 8.0
-const FOV_FLY_DASH := 14.0
-## Cú lướt trên không: vệt gió rộng hơn từng này lần.
+## Cú lướt trên không: vệt gió rộng hơn từng này lần. FOV khi bay do FlightFx lo theo tốc độ thật.
 const DASH_STREAK_SCALE := 2.2
+## Mỗi cú lướt: số ảnh mờ, khoảng cách giữa chúng (s) và rung camera nhẹ (độ lệch m, thời gian s).
+const DASH_AFTERIMAGES := 4
+const DASH_AFTERIMAGE_INTERVAL := 0.06
+const DASH_SHAKE := Vector2(0.04, 0.2)
 const FOV_IN_TIME := 0.2
 const FOV_OUT_TIME := 0.35
 
@@ -241,6 +243,14 @@ func _on_rolled() -> void:
 		get_tree().create_timer(0.55).timeout.connect(_restore_fov)
 
 
+## Nối với `dashed` của FlightController: ảnh mờ và rung nhẹ mỗi cú lướt (không phát `rolled` giả).
+func on_dashed() -> void:
+	if AFTERIMAGE_ENABLED:
+		_play_afterimages(DASH_AFTERIMAGES, DASH_AFTERIMAGE_INTERVAL)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(DASH_SHAKE.x, DASH_SHAKE.y)
+
+
 func _on_roll_ended() -> void:
 	_stop_roll_trails()
 	_play_dust(player.global_position)
@@ -297,7 +307,7 @@ func _on_sprint_changed(is_sprinting: bool) -> void:
 			camera_rig.boost_fov(0.0, FOV_OUT_TIME)
 
 
-## 0 = bay thường, 1 = bay nhanh, 2 = đang lướt (FOV rộng hơn, vệt gió đậm hơn).
+## 0 = bay thường, 1 = bay nhanh, 2 = đang lướt (vệt gió đậm hơn), 3 = tăng tốc (giữ Q sau cú lướt).
 func _on_flight_speed_changed(level: int) -> void:
 	var was_dashing := _flight_level == 2
 	_flight_level = level
@@ -315,10 +325,6 @@ func _on_flight_speed_changed(level: int) -> void:
 
 ## FOV cộng thêm đúng với trạng thái đang di chuyển.
 func _motion_fov() -> float:
-	if _flight_level == 2:
-		return FOV_FLY_DASH
-	if _flight_level == 1:
-		return FOV_FLY_FAST
 	return FOV_SPRINT if _sprinting else 0.0
 
 
@@ -348,10 +354,10 @@ func _play_dust(at: Vector3) -> void:
 	_dust.emitting = true
 
 
-func _play_afterimages() -> void:
-	for i in AFTERIMAGE_COUNT:
+func _play_afterimages(count: int = AFTERIMAGE_COUNT, interval: float = AFTERIMAGE_INTERVAL) -> void:
+	for i in count:
 		if i > 0:
-			await get_tree().create_timer(AFTERIMAGE_INTERVAL).timeout
+			await get_tree().create_timer(interval).timeout
 		if not is_instance_valid(player):
 			return
 		_spawn_ghost(player.global_position + Vector3.UP * 0.85)
