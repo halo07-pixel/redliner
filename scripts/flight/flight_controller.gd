@@ -57,6 +57,8 @@ var _sustain_requested: bool = false
 var _retry_left: float = 0.0
 ## Túi đồ đang mở: không cho gõ gia hạn.
 var _blocked: bool = false
+## Đang thi triển phép khác: hoãn chuỗi gia hạn.
+var _casting: bool = false
 
 
 func _ready() -> void:
@@ -78,6 +80,11 @@ func set_blocked(value: bool) -> void:
 	_blocked = value
 	if value:
 		_interrupt_sustain()
+
+
+## Nối với `casting_changed` của SpellCaster.
+func on_casting_changed(active: bool, _speed: float) -> void:
+	_casting = active
 
 
 func is_sustaining() -> bool:
@@ -169,7 +176,7 @@ func tick(delta: float) -> void:
 
 func _update_sustain(delta: float) -> void:
 	_retry_left = maxf(_retry_left - delta, 0.0)
-	if sustain == null or _sustaining or _blocked or _retry_left > 0.0:
+	if sustain == null or _sustaining or _blocked or _casting or _retry_left > 0.0:
 		return
 	if time_left <= 0.0 or time_left > duration * SUSTAIN_THRESHOLD:
 		return

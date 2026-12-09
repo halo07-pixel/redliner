@@ -465,12 +465,15 @@ func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
 		_boost_armed = true
 	_boost_armed = _boost_armed and _action_pressed("roll")
 	var dashing := _dash_left > 0.0
-	var boosting := _boost_armed and not dashing
+	var boosting := _boost_armed and not dashing and not _casting
 	_flight.set_boost_held(boosting)
 	if dashing:
 		# Giữ nguyên vận tốc lướt (đòn trúng vẫn đẩy được), chỉ chặn trần.
 		_dash_left -= delta
 		velocity = FlightMotion.limit_ceiling(velocity, global_position.y, delta)
+	elif _casting:
+		velocity = FlightMotion.casting_step(velocity, input, vertical, _camera_yaw, _camera_pitch,
+			_cast_speed, global_position.y, delta)
 	else:
 		velocity = FlightMotion.step(velocity, input, vertical, _camera_yaw, _camera_pitch,
 			boosting, global_position.y, delta)
@@ -479,7 +482,9 @@ func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
 
 
 func _face_in_flight(delta: float) -> void:
-	if _aiming or _locked:
+	if _cast_face_lock:
+		return
+	if _aiming or _locked or _casting:
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif Vector2(velocity.x, velocity.z).length() > FLIGHT_FACE_MIN_SPEED:
 		var target_angle := atan2(-velocity.x, -velocity.z)

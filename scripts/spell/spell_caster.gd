@@ -49,6 +49,8 @@ signal buff_released(skill: SpellSkill, level: int)
 @export var beam_height: float = 1.2
 ## Phép bay: đang bay thì bấm lại phím để tắt, phép khác bị từ chối.
 @export var flight: FlightController
+## Ngắm chéo khi ở trên không. Không gán thì luôn bắn ngang.
+@export var air_aim: FlightAim
 ## Khóa mục tiêu: Vạn Pháp Trận bay về mục tiêu đang khóa (không khóa thì ngắm thẳng phía trước).
 @export var lock_on: LockOn
 ## Đàn vòng phép của phép BARRAGE. Mỗi `bolt_hit` gây sát thương qua Hurtbox.
@@ -66,6 +68,9 @@ var level: int = 1
 var charge_time: float = 0.0
 ## Kỹ năng đang dùng (null khi IDLE).
 var active_skill: SpellSkill
+## Chỉ đọc: góc chúc của phép (radian, dương = lên) và phép có đang ngắm trên không không.
+var aim_pitch: float = 0.0
+var aim_airborne: bool = false
 
 var _held: bool = false
 var _phase_time: float = 0.0
@@ -81,6 +86,9 @@ var _yaw: float = 0.0
 var _pending_level: int = 0
 ## Phép đã cất cánh: hồi chiêu của nó tính từ lúc bay kết thúc.
 var _flight_skill: SpellSkill
+var _aim_yaw: float = 0.0
+## Lượt này bắt đầu lúc đang bay: hết giờ giữa chừng vẫn ngắm được khi đang rơi.
+var _cast_in_air: bool = false
 ## Cấp đàn vòng đang dựng (0 = chưa dựng), để chỉ dựng lại khi lên cấp.
 var _barrage_level: int = 0
 
@@ -202,8 +210,8 @@ func begin(skill: SpellSkill) -> bool:
 	if skill == null:
 		_deny("Ô phép trống.")
 		return false
-	if _is_flying():
-		_deny("Đang gia hạn bay." if flight.is_sustaining() else "Chưa đánh được khi bay.")
+	if _is_flying() and flight.is_sustaining():
+		_deny("Đang gia hạn bay.")
 		return false
 	if loadout and not loadout.can_cast():
 		_deny("Cần mặc gậy ở tay (mở túi T) để dùng phép.")
@@ -234,6 +242,9 @@ func begin(skill: SpellSkill) -> bool:
 	charge_time = 0.0
 	_fired = false
 	_pending_level = 0
+	_cast_in_air = _is_flying()
+	aim_pitch = 0.0
+	aim_airborne = false
 	_enter(Phase.CAST)
 	if skill.challenge:
 		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
@@ -278,6 +289,8 @@ func tick(delta: float) -> void:
 	if phase == Phase.IDLE or active_skill == null:
 		return
 	var skill := active_skill
+	if not _fired:
+		_update_aim()
 	match phase:
 		Phase.CAST:
 			_phase_time += delta
@@ -376,11 +389,23 @@ func _fail_spell() -> void:
 	_enter(Phase.IDLE)
 
 
+## Trên không: đang bay, hoặc lượt bắt đầu khi bay và còn đang rơi.
+func _update_aim() -> void:
+	aim_airborne = air_aim != null and (_is_flying() or (_cast_in_air and not air_aim.on_floor()))
+	if not aim_airborne:
+		aim_pitch = 0.0
+		return
+	var solution := air_aim.solve(beam_height)
+	_aim_yaw = solution["yaw"]
+	aim_pitch = solution["pitch"]
+
+
 ## Đang thi triển, gõ chuỗi hoặc chờ ngắm (chưa bắn): bị đánh hay hủy thì tính là bị ngắt.
 func is_winding_up() -> bool:
 	return _is_winding_up()
 
 
+## Các pha trước khi bắn: bị đánh hay hủy thì tính là bị ngắt.
 func _is_winding_up() -> bool:
 	return phase in [Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY]
 
@@ -405,19 +430,23 @@ func _fire(skill: SpellSkill) -> void:
 	if skill.effect_kind == SpellSkill.EffectKind.BARRAGE:
 		_fire_barrage()
 		return
+	_update_aim()
+	var yaw := _aim_yaw if aim_airborne else _yaw
 	if body:
-		body.rotation.y = _yaw
+		body.rotation.y = yaw
 	var length := skill.length_for(level)
 	var width := skill.width_for(level)
 	if beam_hitbox:
 		beam_hitbox.damage = _spell_damage(skill)
 		beam_hitbox.knockback = skill.knockback_for(level)
-		beam_hitbox.position = Vector3(0.0, beam_height, -length * 0.5 - 0.6)
+		var along := Basis(Vector3.RIGHT, aim_pitch) * Vector3(0.0, 0.0, -length * 0.5 - 0.6)
+		beam_hitbox.position = Vector3(0.0, beam_height, 0.0) + along
+		beam_hitbox.rotation = Vector3(aim_pitch, 0.0, 0.0)
 		if beam_shape and beam_shape.shape is BoxShape3D:
 			(beam_shape.shape as BoxShape3D).size = Vector3(width, 2.4, length)
 		beam_hitbox.activate()
 		_hit_left = skill.hit_time
-	released.emit(level, _yaw)
+	released.emit(level, yaw)
 	shake_requested.emit(0.03 + 0.025 * level, 0.35 + 0.1 * level)
 
 

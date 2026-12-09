@@ -49,11 +49,11 @@ func _test_repeat_needs_release() -> void:
 
 func _test_other_keys_and_mistakes() -> void:
 	var c := _run("ZX")
-	for key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_F, KEY_C, KEY_SHIFT]:
+	for key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_F, KEY_N, KEY_SHIFT]:
 		_tap(c, key, 0.1)
-	_check(_count("mistake") == 0 and c.index() == 0, "phim ngoai ZXVBG di qua, khong tinh sai")
+	_check(_count("mistake") == 0 and c.index() == 0, "phim ngoai ZXVBGC di qua, khong tinh sai")
 	_tap(c, KEY_G, 0.2)
-	_check(_log.back() == ["mistake", KEY_G, 1] and c.index() == 0, "bam nham trong 5 phim tinh mot loi")
+	_check(_log.back() == ["mistake", KEY_G, 1] and c.index() == 0, "bam nham trong 6 phim tinh mot loi")
 	# 1.6 s, tru 30% thoi gian goc (0.48 s): han con 1.12 s
 	c.tick(_at(1.11))
 	_check(c.is_running(), "chua toi han da rut")
