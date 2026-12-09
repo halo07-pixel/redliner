@@ -293,7 +293,7 @@ func _test_data_files() -> void:
 	_check(baton != null, "doc duoc data/items/baton.tres")
 	if baton != null:
 		_check(baton.enables_casting, "gay cho phep niem phep")
-	for path in ["res://data/skills/arcane_barrage.tres", "res://data/skills/arcane_barrage_lite.tres"]:
+	for path in ["res://data/skills/arcane_barrage.tres", "res://data/skills/arcane_barrage_grand.tres"]:
 		var skill := load(path) as SpellSkill
 		_check(skill != null, "doc duoc " + path)
 		if skill == null:
@@ -305,9 +305,9 @@ func _test_data_files() -> void:
 		_check(skill.knockback_levels.size() == skill.level_count(), "so cap day lui khop: " + path)
 		_check(skill.release_time > skill.fire_delay, "release_time lon hon fire_delay: " + path)
 	var main_skill := load("res://data/skills/arcane_barrage.tres") as SpellSkill
-	var lite := load("res://data/skills/arcane_barrage_lite.tres") as SpellSkill
-	if main_skill and lite:
-		_check(main_skill.id != lite.id, "hai phep co id khac nhau")
+	var grand := load("res://data/skills/arcane_barrage_grand.tres") as SpellSkill
+	if main_skill and grand:
+		_check(main_skill.id != grand.id, "hai phep co id khac nhau")
 
 
 func _check(ok: bool, message: String) -> void:

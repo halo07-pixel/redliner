@@ -1,12 +1,12 @@
 class_name KeyPool
 extends RefCounted
-## Bộ phím của mini game (theo `physical_keycode`): mặc định năm phím tay trái.
+## Bộ phím của mini game (theo `physical_keycode`): mặc định sáu phím tay trái.
 
-const DEFAULT_KEYS: Array[int] = [KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G]
+const DEFAULT_KEYS: Array[int] = [KEY_Z, KEY_X, KEY_V, KEY_B, KEY_G, KEY_C]
 ## Phím đã dùng cho điều khiển, không đưa vào bộ được.
 const FORBIDDEN_KEYS: Array[int] = [
 	KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT, KEY_SPACE, KEY_CTRL, KEY_Q,
-	KEY_R, KEY_T, KEY_TAB, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_E, KEY_ESCAPE,
+	KEY_R, KEY_T, KEY_TAB, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_E, KEY_ESCAPE, KEY_F,
 ]
 
 var _keys: PackedInt32Array = PackedInt32Array()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=56 format=3]
+[gd_scene load_steps=63 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -35,7 +35,7 @@
 [ext_resource type="Script" path="res://scripts/spell/skill_bar.gd" id="37_bar"]
 [ext_resource type="Script" path="res://scripts/ui/skill_bar_hud.gd" id="38_hud"]
 [ext_resource type="Resource" path="res://data/skills/arcane_barrage.tres" id="39_barrage"]
-[ext_resource type="Resource" path="res://data/skills/arcane_barrage_lite.tres" id="40_lite"]
+[ext_resource type="Resource" path="res://data/skills/arcane_barrage_grand.tres" id="40_grand"]
 [ext_resource type="Script" path="res://scripts/spell/challenge/cast_challenge.gd" id="41_challenge"]
 [ext_resource type="Script" path="res://scripts/ui/challenge_hud.gd" id="42_runehud"]
 [ext_resource type="Script" path="res://scripts/spell/challenge/challenge_audio.gd" id="43_runeaudio"]
@@ -43,6 +43,12 @@
 [ext_resource type="Script" path="res://scripts/ui/flight_bar.gd" id="45_flightbar"]
 [ext_resource type="Resource" path="res://data/skills/wind_ascend.tres" id="46_wind"]
 [ext_resource type="Resource" path="res://data/challenges/flight_sustain.tres" id="47_sustain"]
+[ext_resource type="Script" path="res://scripts/spell/barrage/barrage_rig.gd" id="48_barrage"]
+[ext_resource type="Script" path="res://scripts/spell/ward/barrier.gd" id="49_barrier"]
+[ext_resource type="Script" path="res://scripts/spell/ward/ward_rig.gd" id="50_wardrig"]
+[ext_resource type="Script" path="res://scripts/spell/ward/ward_caster.gd" id="51_ward"]
+[ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="52_wardhud"]
+[ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="53_wardprofile"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -107,8 +113,8 @@ inventory = NodePath("../Inventory")
 
 [node name="SpellBook" type="Node" parent="."]
 script = ExtResource("36_book")
-catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_lite"), ExtResource("46_wind")])
-starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_lite", &"wind_ascend"])
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("46_wind")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"wind_ascend"])
 
 [node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
 script = ExtResource("37_bar")
@@ -165,12 +171,13 @@ player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 health = NodePath("../Health")
 
-[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier")]
 collision_layer = 2
 collision_mask = 0
 monitoring = false
 script = ExtResource("20_hurtbox")
 health = NodePath("../Health")
+barrier = NodePath("../Barrier")
 
 [node name="Shape" type="CollisionShape3D" parent="Hurtbox"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -278,6 +285,45 @@ color_main = Color(0.55, 0.85, 1, 1)
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../SustainChallenge")
 
+[node name="Barrier" type="Node3D" parent="."]
+script = ExtResource("49_barrier")
+
+[node name="WardRig" type="Node3D" parent="."]
+script = ExtResource("50_wardrig")
+
+[node name="WardChallenge" type="Node" parent="."]
+script = ExtResource("41_challenge")
+
+[node name="WardHud" type="CanvasLayer" parent="." node_paths=PackedStringArray("challenge", "character")]
+script = ExtResource("42_runehud")
+challenge = NodePath("../WardChallenge")
+character = NodePath("..")
+color_main = Color(1, 0.78, 0.3, 1)
+
+[node name="WardAudio" type="Node" parent="." node_paths=PackedStringArray("challenge")]
+script = ExtResource("43_runeaudio")
+challenge = NodePath("../WardChallenge")
+
+[node name="Ward" type="Node" parent="." node_paths=PackedStringArray("barrier", "mana", "health", "challenge", "spell_caster")]
+script = ExtResource("51_ward")
+barrier = NodePath("../Barrier")
+mana = NodePath("../Mana")
+health = NodePath("../Health")
+challenge = NodePath("../WardChallenge")
+spell_caster = NodePath("../Spell")
+profile = ExtResource("53_wardprofile")
+
+[node name="WardSlotHud" type="Control" parent="UI" node_paths=PackedStringArray("ward", "mana")]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+script = ExtResource("52_wardhud")
+ward = NodePath("../../Ward")
+mana = NodePath("../../Mana")
+
 [node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health", "sustain")]
 script = ExtResource("44_flight")
 mana = NodePath("../Mana")
@@ -362,7 +408,7 @@ character = NodePath("..")
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../CastChallenge")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "lock_on", "barrage")]
 script = ExtResource("28_caster")
 challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
@@ -375,6 +421,11 @@ camera_rig = NodePath("../CameraRig")
 beam_hitbox = NodePath("../Body/SpellHitbox")
 beam_shape = NodePath("../Body/SpellHitbox/Shape")
 flight = NodePath("../Flight")
+lock_on = NodePath("../LockOn")
+barrage = NodePath("../Body/BarrageRig")
+
+[node name="BarrageRig" type="Node3D" parent="Body"]
+script = ExtResource("48_barrage")
 
 [node name="SpellRig" type="Node3D" parent="." node_paths=PackedStringArray("caster", "character", "body")]
 script = ExtResource("29_rig")
@@ -413,3 +464,9 @@ body = NodePath("../Body")
 [connection signal="denied" from="Flight" to="UI/Toast" method="show_message"]
 [connection signal="flight_changed" from="." to="Animator" method="set_flying"]
 [connection signal="flight_changed" from="." to="Combat" method="set_flying"]
+[connection signal="rolled" from="." to="Ward" method="on_rolled"]
+[connection signal="knocked_down" from="." to="Ward" method="on_knocked_down"]
+[connection signal="ragdoll_started" from="." to="Ward" method="on_ragdoll"]
+[connection signal="recovered" from="." to="Ward" method="on_recovered"]
+[connection signal="opened" from="UI/InventoryUI" to="Ward" method="set_blocked"]
+[connection signal="denied" from="Ward" to="UI/Toast" method="show_message"]

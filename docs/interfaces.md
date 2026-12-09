@@ -154,7 +154,7 @@ var average_ratio: float   # 0..1
 
 ## Bay (M7, đợt 1)
 
-`SpellSkill` thêm `enum EffectKind { BEAM, SELF_BUFF }` và `@export var effect_kind` (chỉ thêm mục mới ở cuối).
+`SpellSkill` thêm `enum EffectKind { BEAM, SELF_BUFF, BARRAGE }` và `@export var effect_kind` (chỉ thêm mục mới ở cuối). BARRAGE: xem mục Vạn Pháp Trận.
 
 `SpellCaster` thêm `signal buff_released(skill: SpellSkill, level: int)` (phép SELF_BUFF, không phát `released`) và `@export var flight`.
 
@@ -204,6 +204,45 @@ Tiếng của mini game (bấm đúng, bấm sai, hỏng) **sinh bằng code** (
 
 ## Phím mini game và phím phòng thủ (cập nhật theo yêu cầu người dùng)
 
-- Phím C đã trống (bỏ ở M-key-rebind) nên **thêm vào bộ phím mini game**: bộ mặc định thành Z X V B G C (6 phím tay trái). Phần code (`KeyPool.DEFAULT_KEYS`, thông báo trong `rune_sequence.gd`, comment `spell_skill.gd`, test) do phiên B đổi ở M5; tài liệu này chỉ chốt hợp đồng.
-- Phím **F** dành cho ô phòng thủ (Thất Tinh Kết Giới, phiên A). F phải nằm trong `KeyPool.FORBIDDEN_KEYS`, không dùng cho mini game chính.
+- Phím C đã trống (bỏ ở M-key-rebind) nên **thêm vào bộ phím mini game**: bộ mặc định thành Z X V B G C (6 phím tay trái). Đã làm ở giai đoạn 2: `KeyPool.DEFAULT_KEYS`, thông báo trong `rune_sequence.gd`, comment `spell_skill.gd`, `tests/rune_sequence_test.gd`.
+- Phím **F** dành cho ô phòng thủ (Thất Tinh Kết Giới, phiên A), action `defense` trong `project.godot`. F nằm trong `KeyPool.FORBIDDEN_KEYS`, không dùng cho mini game chính (xong ở giai đoạn 2).
 - Ô phòng thủ có thể mở một lượt gõ RUNE ngắn (2-3 chữ) để gia cố kết giới; dùng `CastChallenge` công khai, không sửa lõi.
+
+## Vạn Pháp Trận (BARRAGE) và Thất Tinh Kết Giới: A (giai đoạn 2, đã nối vào game)
+
+```gdscript
+# BarrageRig (Node3D, scripts/spell/barrage/barrage_rig.gd): chỉ vẽ, hẹn giờ và raycast
+signal bolt_hit(index: int, position: Vector3, damage: float, hurtbox: Object)   # damage = BarragePlan.damage_per_bolt (7/8/8)
+signal bolt_missed(index: int, position: Vector3)
+signal all_fired
+signal dismissed
+func summon(level: int, seed_value: int) -> void     # dựng lại nếu gọi lại
+func unleash(target_getter: Callable) -> void        # trả điểm đích toàn cục, hỏi mỗi khung
+func dismiss() -> void
+func clear() -> void
+func is_busy() -> bool
+
+# Barrier (Node3D, scripts/spell/ward/barrier.gd): con của người chơi
+signal raised(level: int); signal upgraded(level: int); signal broken; signal expired
+signal hit_absorbed(absorbed: float, overflow: float, direction: Vector3)
+func raise(level: int = 1) -> void
+func upgrade(level: int) -> void
+func set_facing(direction: Vector3) -> void
+func intercept(damage: float, from_position := Vector3.INF, facing := Vector3.ZERO, impulse := Vector3.ZERO) -> float  # trả phần dư
+func knockback_blocked() -> bool
+
+# WardCaster (Node, scripts/spell/ward/ward_caster.gd): phím F
+const MANA_COST := 25.0; const COOLDOWN := 8.0; const ROLL_LOCK := 0.6
+signal denied(reason: String)
+func try_use() -> bool            # dựng cấp 1 ngay, hủy phép đang niệm, mở lượt gõ gia cố
+func cooldown_left() -> float     # tính từ lúc kết giới hết giờ hoặc vỡ
+func is_reinforcing() -> bool
+func abort_reinforce() -> void
+func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on_ragdoll(velocity); func on_recovered()
+```
+
+- `SpellCaster` thêm `@export var barrage: BarrageRig` (nối `bolt_hit`), `@export var lock_on: LockOn` và `is_winding_up() -> bool`. Phép BARRAGE: dựng đàn vòng lúc vào CHALLENGE và dựng lại khi lên cấp (cùng một lượt gõ), xả ở RELEASE bằng `unleash`, **không phát `released`** (không có tia, không bật hitbox) nên `SpellRig` bỏ qua phép BARRAGE (`spell_rig.gd` chỉ thêm một điều kiện ở `_on_phase_changed`). Bị ngắt (đánh, lăn, ngã, mở túi, tháo gậy, tạm dừng) hoặc gõ hỏng thì `dismiss()`. `begin` im lặng từ chối khi đàn vòng trước còn bay. Mỗi `bolt_hit` gọi `Hurtbox.hit(damage × SPELL_DAMAGE, ZERO, body)`; collider không phải Hurtbox thì bỏ qua. Đích: mục tiêu đang khóa (cao 1,5 m), không khóa thì 12 m phía trước theo hướng ngắm.
+- `Hurtbox` thêm `@export var barrier: Barrier` (người chơi gán, boss để trống). Thứ tự trong `hit`: khung bất tử (thoát sớm) -> `Barrier.intercept(damage, source.global_position hoặc INF, ZERO, impulse)` -> `Health.take_damage(phần dư)` -> `hit_received(phần dư, impulse, source)`. Đòn bị hút hết thì `hit_received` vẫn phát với 0 và `Health.damaged` không phát.
+- `Player.apply_hit` bỏ đẩy lùi khi `Barrier.knockback_blocked()`; `Player` gọi `Barrier.set_facing(-Body.basis.z)` mỗi khung vật lý; `Player._ready` gọi `WardRig.bind(Barrier)`.
+- Ô F dùng node `WardChallenge` (CastChallenge) riêng, cùng `WardHud`, `WardAudio` (mẫu giống `SustainChallenge`). Kết quả `finished` cấp 2/3 thì `Barrier.upgrade`, cấp 0/1 giữ cấp 1; gõ hỏng không phạt thêm, mana không hoàn. Vỡ hoặc hết giờ thì hủy lượt gõ đang chạy.
+- `player.tscn`: nodes `Barrier`, `WardRig`, `WardChallenge`, `WardHud`, `WardAudio`, `Ward` (WardCaster), `UI/WardSlotHud`, `Body/BarrageRig`.

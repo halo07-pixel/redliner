@@ -11,6 +11,9 @@ enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER, CHALLENGE, READY }
 
 ## Hồi chiêu ngắn của phép vừa bị hủy giữa chừng (giây).
 const CANCEL_COOLDOWN := 0.5
+## Điểm ngắm của Vạn Pháp Trận: cao so với chân mục tiêu, và khoảng cách phía trước khi chưa khóa ai (m).
+const BARRAGE_TARGET_HEIGHT := 1.5
+const BARRAGE_AIM_DISTANCE := 12.0
 
 signal phase_changed(phase: int, level: int)
 ## Mỗi khung vật lý lúc đang nạp: tiến độ 0..1 và cấp hiện tại.
@@ -46,6 +49,16 @@ signal buff_released(skill: SpellSkill, level: int)
 @export var beam_height: float = 1.2
 ## Phép bay: đang bay thì bấm lại phím để tắt, phép khác bị từ chối.
 @export var flight: FlightController
+## Khóa mục tiêu: Vạn Pháp Trận bay về mục tiêu đang khóa (không khóa thì ngắm thẳng phía trước).
+@export var lock_on: LockOn
+## Đàn vòng phép của phép BARRAGE. Mỗi `bolt_hit` gây sát thương qua Hurtbox.
+@export var barrage: BarrageRig:
+	set(value):
+		if barrage and barrage.bolt_hit.is_connected(_on_bolt_hit):
+			barrage.bolt_hit.disconnect(_on_bolt_hit)
+		barrage = value
+		if barrage:
+			barrage.bolt_hit.connect(_on_bolt_hit)
 
 var blocked: bool = false
 var phase: int = Phase.IDLE
@@ -68,6 +81,8 @@ var _yaw: float = 0.0
 var _pending_level: int = 0
 ## Phép đã cất cánh: hồi chiêu của nó tính từ lúc bay kết thúc.
 var _flight_skill: SpellSkill
+## Cấp đàn vòng đang dựng (0 = chưa dựng), để chỉ dựng lại khi lên cấp.
+var _barrage_level: int = 0
 
 
 func _ready() -> void:
@@ -118,6 +133,7 @@ func cancel(_ignored: Variant = null) -> void:
 		_cooldowns[active_skill.id] = CANCEL_COOLDOWN
 	_enter(Phase.IDLE)
 	if was_charging:
+		_dismiss_barrage()
 		interrupted.emit()
 
 
@@ -194,6 +210,8 @@ func begin(skill: SpellSkill) -> bool:
 		return false
 	if blocked or _down or cooldown_left(skill.id) > 0.0 or _lock_left > 0.0:
 		return false
+	if _is_barrage(skill) and barrage and barrage.is_busy():
+		return false  # đàn vòng trước còn đang bắn hoặc đang tan
 	if _crouching:
 		_deny("Đứng dậy mới dùng được phép.")
 		return false
@@ -220,6 +238,8 @@ func begin(skill: SpellSkill) -> bool:
 	if skill.challenge:
 		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
 		challenge.start(skill.sequence, skill.challenge)
+		_barrage_level = 0
+		_summon_barrage(1)
 	return true
 
 
@@ -322,6 +342,7 @@ func _on_glyph_hit(index: int, _ratio: float) -> void:
 	var projected := challenge.projected_level()
 	if projected > level:
 		level = projected
+		_summon_barrage(level)
 		phase_changed.emit(Phase.CHARGE, level)
 	var total := RuneSequence.normalize(active_skill.sequence).length()
 	charge_updated.emit(float(index + 1) / total, level)
@@ -334,6 +355,7 @@ func _on_challenge_finished(result: ChallengeResult) -> void:
 		_fail_spell()
 		return
 	level = result.level
+	_summon_barrage(level)
 	_pending_level = result.level
 	if _phase_time >= active_skill.cast_time:
 		_finish_challenge()
@@ -350,10 +372,15 @@ func _fail_spell() -> void:
 	_cooldowns[active_skill.id] = active_skill.cooldown * profile.fizzle_cooldown_multiplier
 	_lock_left = maxf(_lock_left, profile.fizzle_lock_time)
 	fizzled.emit()
+	_dismiss_barrage()
 	_enter(Phase.IDLE)
 
 
-## Các pha trước khi bắn: bị đánh hay hủy thì tính là bị ngắt.
+## Đang thi triển, gõ chuỗi hoặc chờ ngắm (chưa bắn): bị đánh hay hủy thì tính là bị ngắt.
+func is_winding_up() -> bool:
+	return _is_winding_up()
+
+
 func _is_winding_up() -> bool:
 	return phase in [Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY]
 
@@ -375,6 +402,9 @@ func _fire(skill: SpellSkill) -> void:
 		_enter(Phase.IDLE)
 		buff_released.emit(skill, level)
 		return
+	if skill.effect_kind == SpellSkill.EffectKind.BARRAGE:
+		_fire_barrage()
+		return
 	if body:
 		body.rotation.y = _yaw
 	var length := skill.length_for(level)
@@ -389,6 +419,47 @@ func _fire(skill: SpellSkill) -> void:
 		_hit_left = skill.hit_time
 	released.emit(level, _yaw)
 	shake_requested.emit(0.03 + 0.025 * level, 0.35 + 0.1 * level)
+
+
+# ------------------------------------------------------------ Vạn Pháp Trận
+func _is_barrage(skill: SpellSkill) -> bool:
+	return skill != null and skill.effect_kind == SpellSkill.EffectKind.BARRAGE
+
+
+## Dựng (hoặc dựng lại khi lên cấp) đàn vòng cho phép BARRAGE đang niệm.
+func _summon_barrage(for_level: int) -> void:
+	if barrage == null or not _is_barrage(active_skill) or for_level == _barrage_level:
+		return
+	_barrage_level = for_level
+	barrage.summon(for_level, randi())
+
+
+func _dismiss_barrage() -> void:
+	if barrage and _is_barrage(active_skill):
+		barrage.dismiss()
+
+
+func _fire_barrage() -> void:
+	if barrage:
+		barrage.unleash(_barrage_target)
+
+
+## Điểm đích toàn cục, được rig hỏi mỗi khung.
+func _barrage_target() -> Vector3:
+	if lock_on and is_instance_valid(lock_on.target):
+		return lock_on.target.global_position + Vector3.UP * BARRAGE_TARGET_HEIGHT
+	var origin := body.global_position if body else Vector3.ZERO
+	var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+	return origin + forward * BARRAGE_AIM_DISTANCE + Vector3.UP * BARRAGE_TARGET_HEIGHT
+
+
+## Mũi đạn trúng một Hurtbox: sát thương theo SPELL_DAMAGE như phép khác, không đẩy lùi.
+func _on_bolt_hit(_index: int, _position: Vector3, damage: float, hurtbox: Object) -> void:
+	var target := hurtbox as Hurtbox
+	if target == null:
+		return
+	var amount := loadout.stat(StatModifier.Stat.SPELL_DAMAGE, damage) if loadout else damage
+	target.hit(amount, Vector3.ZERO, body)
 
 
 func _spell_damage(skill: SpellSkill) -> float:

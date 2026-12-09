@@ -75,6 +75,7 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 @onready var _ragdoll := get_node_or_null("Ragdoll") as RagdollController
 @onready var _stamina := get_node_or_null("Stamina") as Stamina
 @onready var _flight := get_node_or_null("Flight") as FlightController
+@onready var _barrier := get_node_or_null("Barrier") as Barrier
 
 var _camera_yaw: float = 0.0
 var _camera_pitch: float = FlightMotion.REST_PITCH
@@ -120,6 +121,9 @@ func _ready() -> void:
 	if variant:
 		variant.connect(&"build_changed", _on_build_changed)
 	_body_rest_position = _body.position
+	var ward_rig := get_node_or_null("WardRig") as WardRig
+	if ward_rig and _barrier:
+		ward_rig.bind(_barrier)
 	_apply_crouch_shape()
 
 
@@ -163,6 +167,8 @@ func _physics_process(delta: float) -> void:
 	var fall_speed := -velocity.y
 	move_and_slide()
 	_track_landing(fall_speed)
+	if _barrier:
+		_barrier.set_facing(-_body.global_basis.z)
 
 
 ## Ngã sấp. auto_recover = true (bị đánh ngã): tự đứng dậy sau down_duration.
@@ -487,8 +493,10 @@ func _set_flight_speed_level(level: int) -> void:
 	flight_speed_changed.emit(level)
 
 
-## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (đang đứng bình thường hoặc đang bay).
+## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (đang đứng bình thường hoặc đang bay), trừ đòn kết giới chặn.
 func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
+	if _barrier and _barrier.knockback_blocked():
+		return  # kết giới đã chặn đòn này: không bị đẩy lùi
 	if _state != State.NORMAL and _state != State.FLY:
 		return
 	velocity.x += impulse.x
