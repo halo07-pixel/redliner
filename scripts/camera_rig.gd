@@ -49,6 +49,14 @@ var fov_zoom: float = 0.0
 ## Nghiêng camera quanh trục nhìn (độ) và đẩy sang vai (mét); đổi qua `tilt_to` / `shoulder_to`.
 var tilt_deg: float = 0.0
 var shoulder: float = 0.0
+## FOV cộng thêm theo tốc độ bay thật (độ); FlightFx đặt mỗi khung, cộng chung nhưng có trần tổng (FlightFeel.total_fov).
+var fov_speed: float = 0.0
+## Camera bị bỏ lại: mét lùi thêm, cộng vào độ dài tay đòn nhưng tách khỏi mức zoom của con lăn.
+var back_offset: float = 0.0
+## Rung nhẹ liên tục 0..1 (không tắt dần như trauma); FlightFx đặt khi tăng tốc.
+var rumble: float = 0.0
+## Độ dài tay đòn do con lăn chọn; độ dài thật = cái này + back_offset.
+var _zoom_length: float = 5.0
 var _zoom_tween: Tween
 var _tilt_tween: Tween
 var _shoulder_tween: Tween
@@ -61,6 +69,7 @@ func _ready() -> void:
 	if target:
 		_arm.add_excluded_object(target.get_rid())
 	_arm.rotation.x = _pitch
+	_zoom_length = _arm.spring_length
 	_base_fov = _camera.fov
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = 1.0
@@ -152,16 +161,16 @@ func shoulder_to(meters: float, time: float) -> void:
 
 func _update_shake(delta: float) -> void:
 	var power := 0.0
-	if _trauma > 0.0:
+	if _trauma > 0.0 or rumble > 0.0:
 		_trauma = maxf(_trauma - _trauma_decay * delta, 0.0)
 		_shake_clock += delta * SHAKE_FREQUENCY
-		power = _trauma * _trauma * shake_scale
+		power = maxf(_trauma * _trauma, rumble * rumble) * shake_scale
 	var x := _noise.get_noise_2d(_shake_clock, 0.0) if power > 0.0 else 0.0
 	var y := _noise.get_noise_2d(0.0, _shake_clock + 100.0) if power > 0.0 else 0.0
 	_camera.h_offset = shoulder + x * SHAKE_MAX_OFFSET * power * 2.0
 	_camera.v_offset = y * SHAKE_MAX_OFFSET * power * 2.0
 	_camera.rotation.z = deg_to_rad(tilt_deg)
-	_camera.fov = _base_fov + fov_boost + fov_zoom + SHAKE_FOV_PUNCH * power
+	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom, fov_speed, SHAKE_FOV_PUNCH * power)
 
 
 func set_sensitivity(value: float) -> void:
@@ -202,6 +211,7 @@ func _process(delta: float) -> void:
 		yaw_changed.emit(_yaw)
 	elif not _flying and _pitch > max_pitch:
 		_set_pitch(move_toward(_pitch, max_pitch, pitch_return_speed * delta))
+	_arm.spring_length = _zoom_length + back_offset
 	_update_shake(delta)
 
 
@@ -213,8 +223,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_arm.spring_length = maxf(_arm.spring_length - zoom_step, min_distance)
+			_zoom_length = maxf(_zoom_length - zoom_step, min_distance)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_arm.spring_length = minf(_arm.spring_length + zoom_step, max_distance)
+			_zoom_length = minf(_zoom_length + zoom_step, max_distance)
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

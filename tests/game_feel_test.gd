@@ -66,10 +66,48 @@ func _test_trauma() -> void:
 	rig.queue_free()
 
 
+func _test_flight_camera() -> void:
+	var rig := _make_rig()
+	var arm: SpringArm3D = rig.get_node("SpringArm3D")
+	var cam: Camera3D = rig.get_node("SpringArm3D/Camera3D")
+	var zoom := arm.spring_length
+	rig._process(1.0 / 60.0)
+	_check(is_equal_approx(arm.spring_length, zoom), "khong lui thi tay don giu nguyen")
+	rig.back_offset = 1.2
+	rig._process(1.0 / 60.0)
+	_check(is_equal_approx(arm.spring_length, zoom + 1.2), "lui theo toc do cong them vao tay don")
+	rig.back_offset = 0.0
+	rig._process(1.0 / 60.0)
+	_check(is_equal_approx(arm.spring_length, zoom), "het lui thi ve dung muc zoom cua con lan")
+	rig.fov_speed = 24.0
+	rig.fov_boost = 8.0
+	rig.fov_zoom = 9.8
+	rig._update_shake(1.0 / 60.0)
+	_check(cam.fov <= FlightFeel.FOV_TOTAL_MAX, "luot + nuoc rut + zoom phep khong vuot tran FOV: %s" % cam.fov)
+	rig.fov_boost = 0.0
+	rig.fov_zoom = 0.0
+	rig.fov_speed = 6.0
+	rig._update_shake(1.0 / 60.0)
+	_check(is_equal_approx(cam.fov, 81.0), "FOV theo toc do mo rong goc nhin: %s" % cam.fov)
+	rig.fov_speed = 0.0
+	rig.rumble = 0.5
+	var shaken := false
+	for i in 30:
+		rig._update_shake(1.0 / 60.0)
+		shaken = shaken or absf(cam.h_offset) > 0.0
+	_check(shaken, "rumble > 0 thi camera rung lien tuc")
+	_check(rig.get_trauma() == 0.0, "rumble khong tao trauma")
+	rig.rumble = 0.0
+	rig._update_shake(1.0 / 60.0)
+	_check(cam.h_offset == 0.0 and cam.v_offset == 0.0, "het rumble thi het rung")
+	rig.queue_free()
+
+
 func _physics_process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 2:
 		_test_trauma()  # sau khi cây node đã _ready
+		_test_flight_camera()
 	if _frame == 20:
 		_boss._state = _boss.State.CHASE
 		_player.global_position = Vector3(0, 0.1, -3)
