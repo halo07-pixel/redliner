@@ -187,6 +187,9 @@ Cảm giác tốc độ (nhánh `flight-speed-feel`): `Player.flight_speed_chang
 `CameraRig` thêm biến công khai `fov_speed` (độ), `back_offset` (m, cộng vào tay đòn, tách khỏi con lăn) và `rumble` (0..1, rung liên tục). `fov_boost`/`fov_zoom` giữ nguyên; tổng FOV đi qua `FlightFeel.total_fov`.
 `FlightFx` (Node, `scripts/fx/flight_fx.gd`): signal `speed_changed(intensity)` (nối `LightingRig.set_speed_vignette` và `FlightAudio.on_speed_changed`), `hard_landing(fall_speed)` (nối `Animator.on_landed`). `MotionFx.on_dashed`, `FlightAudio.on_dashed`, `FlightFx.on_dashed` nối từ `FlightController.dashed`; `Player.rolled` không phát khi lướt.
 
+Hoạt ảnh bay (nhánh `flight-anim`, không sửa `player.glb`): `FlightPoseMath` (RefCounted, hàm tĩnh, `scripts/flight/flight_pose_math.gd`): `solve(State) -> Pose` (`euler` = tư thế đích, `add` = cộng thêm lên thân trên, `offset` = lệch hông hệ mô hình, z dương = ra sau), `dash_curve`, `takeoff_curve`, `blend_weight`, `bone_basis`, `mirror`. Quy ước góc xem đầu file (cùng `tools/build_player.py`).
+`FlightPose` (`SkeletonModifier3D`, `scripts/flight/flight_pose.gd`) chạy sau AnimationTree, con của `Skeleton3D`; do `FlightPoseRig` (Node trong `player.tscn`, exports `model/character/pivot/caster/flight`) tạo lúc chạy. Nghe: `Player.flight_changed`, `flight_speed_changed` (mức 3 = tăng tốc), `knocked_down`/`ragdoll_started`/`recovered`, `FlightController.dashed`/`time_changed`, `SpellCaster.beat`/`released`/`fizzled`/`charge_updated`; đọc `SpellCaster.phase`, `level`, `aim_pitch`, `aim_airborne`. Đang thi triển thì thân trên nhường cho clip phép (chỉ cộng thêm).
+
 Bắn trên không (đợt 3): `released(level, yaw)` giữ nguyên chữ ký. `SpellCaster` thêm biến chỉ đọc `aim_pitch`, `aim_airborne` và `@export air_aim`. `FlightAim` (`angles_to`, `solve(chest_height)`, `on_floor()`). `FlightController.on_casting_changed` hoãn gia hạn khi đang thi triển.
 
 ## Hiển thị mini game (phiên B)
