@@ -115,6 +115,7 @@ var _p_burst: GPUParticles3D
 var _p_sparks: GPUParticles3D
 var _p_shards: GPUParticles3D
 var _fade_start: float = 0.4
+var _air: bool = false       # lượt này bắt đầu lúc đang bay: bỏ vòng lớn + vệ tinh (AirCastRig thay thế)
 
 
 func _ready() -> void:
@@ -363,7 +364,8 @@ func _on_phase_changed(phase: int, level: int) -> void:
 		if phase == SpellCaster.Phase.CHARGE and level > _level:
 			_level = level
 			_pulse_t = 0.0
-			_trigger_burst(_ring_front, 0.5, 0.7, 3.0, 2.4)
+			if not _air:
+				_trigger_burst(_ring_front, 0.5, 0.7, 3.0, 2.4)
 			_flash = maxf(_flash, 1.0)
 		return
 	_pt = 0.0
@@ -387,6 +389,7 @@ func _begin_cast() -> void:
 	_pulse_t = 99.0
 	_fizzle = false
 	_failed = false
+	_air = caster.air_cast
 	_fz = 0.0
 	_yaw_locked = false
 	_pitch = 0.0
@@ -439,7 +442,8 @@ func _on_released(level: int, yaw: float) -> void:
 	_p_embers.position = Vector3(0.0, 0.0, -length * 0.5)
 	_p_embers.restart()
 	_p_embers.emitting = true
-	_trigger_burst(_ring_front, 0.55, 0.6, 4.0 + level, 3.0)
+	if not _air:
+		_trigger_burst(_ring_front, 0.55, 0.6, 4.0 + level, 3.0)
 	if not caster.aim_airborne:  # trên không thì không có sóng dưới đất
 		_trigger_burst(_ring_ground, shockwave_duration, 0.5, 4.0 + 1.5 * level, shockwave_peak)
 	_flash = 3.0
@@ -532,6 +536,9 @@ func _place() -> void:
 
 
 func _update_layer(layer: Layer, delta: float) -> void:
+	if _air:
+		layer.node.visible = false
+		return
 	var appear_raw := SpellCurves.segment(_t, layer.delay, layer.duration)
 	var appear := SpellCurves.ease_out_back(appear_raw, 1.1)
 	var c := _charge

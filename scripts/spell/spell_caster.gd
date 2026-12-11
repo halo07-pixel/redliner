@@ -71,6 +71,9 @@ var active_skill: SpellSkill
 ## Chỉ đọc: góc chúc của phép (radian, dương = lên) và phép có đang ngắm trên không không.
 var aim_pitch: float = 0.0
 var aim_airborne: bool = false
+## Lượt thi triển hiện tại bắt đầu lúc đang bay (đặt trong `begin`, chỉ đọc bên ngoài). SpellRig bỏ các vòng
+## lớn khi cờ này bật; AirCastRig vẽ vòng cổ tay thay thế.
+var air_cast: bool = false
 
 var _held: bool = false
 var _phase_time: float = 0.0
@@ -243,6 +246,7 @@ func begin(skill: SpellSkill) -> bool:
 	_fired = false
 	_pending_level = 0
 	_cast_in_air = _is_flying()
+	air_cast = _cast_in_air
 	aim_pitch = 0.0
 	aim_airborne = false
 	_enter(Phase.CAST)
