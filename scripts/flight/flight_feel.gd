@@ -34,6 +34,12 @@ const INTENSITY_FULL := 18.0
 const INTENSITY_RATE_UP := 6.0
 const INTENSITY_RATE_DOWN := 3.0
 
+# ---------------------------------------------------------------- bụi sát đất, vệt nóng
+## Dưới độ cao này (m, đo bằng tia xuống) bay là cuốn bụi thành rãnh phía sau; dưới tốc độ MIN thì không.
+const GROUND_DUST_HEIGHT := 3.0
+const GROUND_DUST_MIN_SPEED := 4.0
+const GROUND_DUST_FULL_SPEED := 14.0
+
 # ---------------------------------------------------------------- sắp hết giờ bay
 const FLICKER_TIME := 2.0
 const FLICKER_HZ := 9.0
@@ -79,6 +85,19 @@ static func intensity_for_speed(speed: float) -> float:
 static func follow(current: float, target: float, rate_up: float, rate_down: float, delta: float) -> float:
 	var rate := rate_up if target > current else rate_down
 	return lerpf(current, target, 1.0 - exp(-rate * delta))
+
+
+## Lượng bụi cuốn lên 0..1: nhiều hơn khi càng sát đất và càng nhanh. height < 0 = không có mặt đất bên dưới.
+static func ground_dust_rate(height: float, speed: float) -> float:
+	if height < 0.0 or height >= GROUND_DUST_HEIGHT or speed < GROUND_DUST_MIN_SPEED:
+		return 0.0
+	var closeness := 1.0 - height / GROUND_DUST_HEIGHT
+	return clampf(closeness * clampf(speed / GROUND_DUST_FULL_SPEED, 0.0, 1.0), 0.0, 1.0)
+
+
+## Mức chuyển màu vệt điện sang cam theo vạch nhiệt (spam Q): 0 = màu gốc, 1 = cam hoàn toàn.
+static func heat_blend(stacks: float) -> float:
+	return clampf(stacks / FlightController.MAX_HEAT, 0.0, 1.0)
 
 
 ## Độ sáng (0..1) của vệt điện: còn trên FLICKER_TIME giây thì sáng đều, sau đó chập chờn.

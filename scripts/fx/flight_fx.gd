@@ -41,6 +41,8 @@ void fragment() {
 
 const TRAIL_ENABLED := true
 const TRAIL_COLOR := Color(0.25, 1.0, 0.85, 0.9)  # xanh ngọc; đổi sang vàng nếu muốn: Color(1.0, 0.85, 0.3, 0.9)
+## Spam Q (vạch nhiệt FlightController.heat_changed): vệt chuyển dần sang cam.
+const TRAIL_HEAT_COLOR := Color(1.0, 0.5, 0.1, 0.9)
 const TRAIL_COUNT := 2
 const TRAIL_RADIUS := 0.55
 const TRAIL_HEIGHT := 0.9
@@ -92,6 +94,7 @@ var _reported: float = 0.0
 var _rumble: float = 0.0
 var _clock: float = 0.0
 var _time_left: float = 99.0
+var _heat: float = 0.0
 var _last_fast_msec: int = -1000000
 var _trailing: bool = false
 var _trails: Array[RibbonTrail] = []
@@ -119,6 +122,7 @@ func _ready() -> void:
 	if flight:
 		flight.dashed.connect(on_dashed)
 		flight.time_changed.connect(_on_time_changed)
+		flight.heat_changed.connect(_on_heat_changed)
 	else:
 		push_warning("FlightFx: chưa gán flight, bỏ qua hiệu ứng lướt và chập chờn.")
 
@@ -266,6 +270,10 @@ func _on_time_changed(left: float, _total: float) -> void:
 	_time_left = left
 
 
+func _on_heat_changed(stacks: float) -> void:
+	_heat = stacks
+
+
 func _on_landed(fall_speed: float) -> void:
 	if Time.get_ticks_msec() - _last_fast_msec > int(FAST_LAND_WINDOW * 1000.0):
 		return
@@ -370,7 +378,8 @@ func _update_trails() -> void:
 		var angle := _clock * TRAIL_SPIN + TAU * i / _trails.size() \
 			+ sin(_clock * TRAIL_JITTER_HZ + i) * TRAIL_JITTER
 		_anchors[i].global_position = centre + FlightFeel.spiral_offset(angle, forward, TRAIL_RADIUS)
-		_trails[i].color = Color(TRAIL_COLOR, TRAIL_COLOR.a * alpha)
+		var base := TRAIL_COLOR.lerp(TRAIL_HEAT_COLOR, FlightFeel.heat_blend(_heat))
+		_trails[i].color = Color(base, base.a * alpha)
 
 
 # ---------------------------------------------------------------- lướt

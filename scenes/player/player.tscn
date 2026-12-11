@@ -1,4 +1,4 @@
-[gd_scene load_steps=67 format=3]
+[gd_scene load_steps=70 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -52,6 +52,8 @@
 [ext_resource type="Script" path="res://scripts/fx/flight_fx.gd" id="60_flightfx"]
 [ext_resource type="Script" path="res://scripts/fx/flight_audio.gd" id="61_flightaudio"]
 [ext_resource type="Script" path="res://scripts/flight/flight_pose_rig.gd" id="62_flightpose"]
+[ext_resource type="Script" path="res://scripts/spell/air_cast_rig.gd" id="63_aircast"]
+[ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
 [ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="58_wardhud"]
 [ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="59_wardprofile"]
 
@@ -192,6 +194,15 @@ character = NodePath("..")
 pivot = NodePath("../Body")
 caster = NodePath("../Spell")
 flight = NodePath("../Flight")
+
+[node name="AirCastRig" type="Node" parent="." node_paths=PackedStringArray("model", "caster")]
+script = ExtResource("63_aircast")
+model = NodePath("../Body/Model")
+caster = NodePath("../Spell")
+
+[node name="FlightGroundFx" type="Node" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("64_groundfx")
+player = NodePath("..")
 
 [node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier")]
 collision_layer = 2

@@ -256,3 +256,13 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `Player.apply_hit` bỏ đẩy lùi khi `Barrier.knockback_blocked()`; `Player` gọi `Barrier.set_facing(-Body.basis.z)` mỗi khung vật lý; `Player._ready` gọi `WardRig.bind(Barrier)`.
 - Ô F dùng node `WardChallenge` (CastChallenge) riêng, cùng `WardHud`, `WardAudio` (mẫu giống `SustainChallenge`). Kết quả `finished` cấp 2/3 thì `Barrier.upgrade`, cấp 0/1 giữ cấp 1; gõ hỏng không phạt thêm, mana không hoàn. Vỡ hoặc hết giờ thì hủy lượt gõ đang chạy.
 - `player.tscn`: nodes `Barrier`, `WardRig`, `WardChallenge`, `WardHud`, `WardAudio`, `Ward` (WardCaster), `UI/WardSlotHud`, `Body/BarrageRig`.
+
+## Hiệu ứng niệm phép trên không (nhánh feature/flight-cast-visual)
+
+- `SpellCaster.air_cast: bool` (chỉ đọc): `begin` đặt true khi niệm lúc đang bay. `SpellRig` đọc ở `_begin_cast` (`_air`): ở chế độ này không vẽ vòng phép trước ngực và không bắn vòng xung kích phía trước; tia, hạt, đèn giữ nguyên.
+- `AirCastMath` (`scripts/spell/air_cast_math.gd`, hàm tĩnh, có test `tests/air_cast_test.gd`): `ring_count(level)`, `ring_for_beat(beat, count)`, `appear_for_time`, `radius/height(i, State)`, `spin_speed`, `intensity`, `ring_visible`. Hằng: `RING_COUNT 4`, `WAND_TIP 0.48`, `APPEAR_TIME 0.3`.
+- `AirCastRig` (`scripts/spell/air_cast_rig.gd`, node `AirCastRig`, export `model`, `caster`): 3 vòng (4 vòng từ cấp 2) xoay quanh gậy, gắn `Socket_HandRight`. Nghe `phase_changed`, `charge_updated`, `beat`, `released`, `interrupted`, `fizzled`. RELEASE thì các vòng dồn thành phễu về đầu gậy; sau `released` giữ 0,25 s rồi tắt. Bỏ qua phép BARRAGE.
+- `FlightFeel.ground_dust_rate(height, speed) -> float` (0..1, bụi sát đất) và `FlightFeel.heat_blend(stacks) -> float` (0..1).
+- `FlightGroundFx` (`scripts/fx/flight_ground_fx.gd`, export `player`): tia thẳng xuống (mask 1), bụi `GPUParticles3D` đứng yên trong thế giới. Chỉ chạy khi `flight_changed(true)`.
+- `FlightFx`: màu vệt chuyển sang cam theo `FlightController.heat_changed` (`TRAIL_HEAT_COLOR`).
+- `player.tscn`: thêm nodes `AirCastRig`, `FlightGroundFx`.
