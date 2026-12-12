@@ -266,3 +266,11 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `FlightGroundFx` (`scripts/fx/flight_ground_fx.gd`, export `player`): tia thẳng xuống (mask 1), bụi `GPUParticles3D` đứng yên trong thế giới. Chỉ chạy khi `flight_changed(true)`.
 - `FlightFx`: màu vệt chuyển sang cam theo `FlightController.heat_changed` (`TRAIL_HEAT_COLOR`).
 - `player.tscn`: thêm nodes `AirCastRig`, `FlightGroundFx`.
+
+## Chế độ RUNE toàn Z
+
+- `RuneSequence.effective(text, all_z)` (hàm thuần): bật thì mọi phím của chuỗi hợp lệ thành Z, độ dài giữ nguyên (`ZXV` -> `ZZZ`); chuỗi lỗi giữ nguyên để `error_for` còn báo.
+- `SpellCaster.all_z` (mặc định `true`), đổi bằng `set_all_z(bool)`. Chỉ `SpellCaster.begin` dùng: truyền chuỗi đã đổi cho `CastChallenge.start`. Đổi giữa chừng áp từ lượt niệm sau.
+- Bật/tắt trong menu Tab: `PauseMenu.all_z_changed(enabled)` nối tới `Spell.set_all_z` (trong `player.tscn`).
+- Không đổi: `data/skills/*.tres`, `catalog_errors` (kiểm trùng trên chuỗi gốc), chuỗi gia hạn bay `VBG`, ô phòng thủ F (`WardCaster`), `glyph_lifetime`.
+- Gõ `ZZZ`: `CastChallenge` đã bắt buộc nhả phím rồi bấm lại (`_held`), giữ phím không tính hai lần.

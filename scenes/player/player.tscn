@@ -491,6 +491,7 @@ body = NodePath("../Body")
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
+[connection signal="all_z_changed" from="UI/PauseMenu" to="Spell" method="set_all_z"]
 [connection signal="casting_changed" from="Spell" to="." method="set_casting"]
 [connection signal="casting_changed" from="Spell" to="Combat" method="on_casting_changed"]
 [connection signal="casting_changed" from="Spell" to="Flight" method="on_casting_changed"]

@@ -209,7 +209,7 @@ func _cast() -> void:
 
 
 func _type() -> void:
-	for key in RuneSequence.keys_for(_caster.active_skill.sequence):
+	for key in RuneSequence.keys_for(RuneSequence.effective(_caster.active_skill.sequence, _caster.all_z)):
 		_caster.challenge.feed(key, true, Time.get_ticks_usec())
 		_caster.challenge.feed(key, false, Time.get_ticks_usec())
 

@@ -433,7 +433,7 @@ func _spawn() -> void:
 
 
 func _type_sequence() -> void:
-	for key in RuneSequence.keys_for(_caster.active_skill.sequence):
+	for key in RuneSequence.keys_for(RuneSequence.effective(_caster.active_skill.sequence, _caster.all_z)):
 		_caster.challenge.feed(key, true, Time.get_ticks_usec())
 		_caster.challenge.feed(key, false, Time.get_ticks_usec())
 

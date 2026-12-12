@@ -3,6 +3,8 @@ extends Control
 ## Menu tối giản (Tab): bảng phím và độ nhạy chuột. Mở menu thì game tạm dừng.
 
 signal sensitivity_changed(value: float)
+## Bật/tắt chế độ RUNE toàn Z (nối tới SpellCaster.set_all_z).
+signal all_z_changed(enabled: bool)
 
 const KEYS := [
 	["W A S D", "Di chuyển"],
@@ -16,6 +18,8 @@ const KEYS := [
 ]
 
 @export var sensitivity: float = 0.003
+## Giá trị khởi đầu của công tắc toàn Z; phải khớp SpellCaster.all_z.
+@export var all_z: bool = true
 
 var _panel_root: CenterContainer
 var _dim: ColorRect
@@ -76,6 +80,13 @@ func _build() -> void:
 	slider.value_changed.connect(_on_sensitivity_changed)
 	box.add_child(slider)
 
+	var all_z_box := CheckButton.new()
+	all_z_box.text = "RUNE toàn Z (mọi phép chỉ gõ phím Z)"
+	all_z_box.button_pressed = all_z
+	all_z_box.focus_mode = Control.FOCUS_NONE
+	all_z_box.toggled.connect(_on_all_z_toggled)
+	box.add_child(all_z_box)
+
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -103,3 +114,8 @@ func _set_open(open: bool) -> void:
 func _on_sensitivity_changed(value: float) -> void:
 	sensitivity = value
 	sensitivity_changed.emit(value)
+
+
+func _on_all_z_toggled(enabled: bool) -> void:
+	all_z = enabled
+	all_z_changed.emit(enabled)

@@ -62,6 +62,9 @@ signal buff_released(skill: SpellSkill, level: int)
 		if barrage:
 			barrage.bolt_hit.connect(_on_bolt_hit)
 
+## Chế độ RUNE toàn Z: mọi phép gõ chuỗi chỉ gồm phím Z (độ dài giữ nguyên). Chỉ đổi chuỗi đem ra gõ,
+## không sửa dữ liệu phép. Đổi giữa chừng thì áp từ lượt niệm sau. Bật bằng menu Tab (PauseMenu).
+var all_z: bool = true
 var blocked: bool = false
 var phase: int = Phase.IDLE
 var level: int = 1
@@ -122,6 +125,11 @@ func set_blocked(value: bool) -> void:
 	blocked = value
 	if value:
 		cancel()
+
+
+## Nối từ PauseMenu.all_z_changed.
+func set_all_z(value: bool) -> void:
+	all_z = value
 
 
 func set_crouching(value: bool) -> void:
@@ -252,7 +260,7 @@ func begin(skill: SpellSkill) -> bool:
 	_enter(Phase.CAST)
 	if skill.challenge:
 		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
-		challenge.start(skill.sequence, skill.challenge)
+		challenge.start(RuneSequence.effective(skill.sequence, all_z), skill.challenge)
 		_barrage_level = 0
 		_summon_barrage(1)
 	return true

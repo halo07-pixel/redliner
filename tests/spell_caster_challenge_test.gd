@@ -12,6 +12,7 @@ var _challenge: CastChallenge
 
 func _initialize() -> void:
 	await process_frame
+	await _test_all_z()
 	await _test_success()
 	await _test_ready_hold()
 	await _test_fizzle()
@@ -22,6 +23,49 @@ func _initialize() -> void:
 	await _test_player_scene()
 	print("SpellCaster challenge test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
+
+
+## Che do toan Z: chuoi gui cho mini game doi het thanh Z, do dai giu nguyen; giu phim khong tinh hai lan.
+func _test_all_z() -> void:
+	await _setup()
+	_check(SpellCaster.new().all_z, "mac dinh bat toan Z")
+	_caster.all_z = true
+	var started: Array = []
+	_challenge.started.connect(func(keys: PackedInt32Array) -> void: started.append(keys))
+	var skill := _skill(&"a", "ZXV")
+	_check(_caster.begin(skill), "bat dau duoc (toan Z)")
+	_check(started == [PackedInt32Array([KEY_Z, KEY_Z, KEY_Z])], "mini game nhan ZZZ: %s" % [started])
+	_check(skill.sequence == "ZXV", "du lieu phep khong bi sua")
+	_log.clear()
+	_type([KEY_X])
+	_check(_count("beat") == 0, "bam X khi can Z: khong tinh")
+	_type([KEY_Z])
+	_check(_count("beat") == 1, "Z dau tinh")
+	_now += 100_000
+	_challenge.feed(KEY_Z, true, _now)
+	_challenge.feed(KEY_Z, true, _now + 1_000)
+	_check(_count("beat") == 2, "giu Z (bam lap khong nha) chi tinh mot lan: %d" % _count("beat"))
+	_challenge.feed(KEY_Z, false, _now + 2_000)
+	_now += 100_000
+	_challenge.feed(KEY_Z, true, _now)
+	_challenge.feed(KEY_Z, false, _now)
+	_check(_count("beat") == 3, "nha roi bam lai thi tinh tiep")
+	_caster.tick(0.7)
+	_caster.tick(0.2)
+	_check(_count("released") == 1, "go du ZZZ thi ban")
+
+	await _setup()
+	_caster.all_z = true
+	_caster.set_all_z(false)
+	started.clear()
+	_challenge.started.connect(func(keys: PackedInt32Array) -> void: started.append(keys))
+	_caster.begin(_skill(&"b", "ZXV"))
+	_check(started == [PackedInt32Array([KEY_Z, KEY_X, KEY_V])], "set_all_z(false) tra ve chuoi goc: %s" % [started])
+
+	await _setup()
+	_caster.all_z = true
+	var bad := _skill(&"c", "ZQ")
+	_check(not _caster.begin(bad), "chuoi goc loi van bi tu choi khi bat toan Z")
 
 
 func _test_success() -> void:
@@ -239,7 +283,7 @@ func _test_player_scene() -> void:
 	caster.released.connect(func(level: int, _yaw: float) -> void: shots.append(level))
 	_check(caster.try_cast_slot(0) and caster.phase == SpellCaster.Phase.CHALLENGE, "o 1 vao mini game")
 	_check(player.get_node("ChallengeHud").is_showing(), "HUD hien chu")
-	for key in RuneSequence.keys_for(caster.active_skill.sequence):
+	for key in RuneSequence.keys_for(RuneSequence.effective(caster.active_skill.sequence, caster.all_z)):
 		caster.challenge.feed(key, true, Time.get_ticks_usec())
 		caster.challenge.feed(key, false, Time.get_ticks_usec())
 	caster.tick(1.0)
@@ -261,6 +305,7 @@ func _setup(slot_skill: SpellSkill = null) -> void:
 	_challenge.clock = func() -> int: return _now
 	_caster = SpellCaster.new()
 	_caster.challenge = _challenge
+	_caster.all_z = false  # test cu go chuoi goc; che do toan Z co _test_all_z rieng
 	_caster.mana = Mana.new()
 	_caster.health = Health.new()
 	if slot_skill:
