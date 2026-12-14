@@ -180,12 +180,11 @@ player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 health = NodePath("../Health")
 
-[node name="FlightFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "flight", "pivot")]
+[node name="FlightFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "flight")]
 script = ExtResource("60_flightfx")
 player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 flight = NodePath("../Flight")
-pivot = NodePath("../Body")
 
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")

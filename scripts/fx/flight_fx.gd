@@ -83,8 +83,6 @@ const SETTLE := 0.01
 @export var player: CharacterBody3D
 @export var camera_rig: CameraRig
 @export var flight: FlightController
-## Node xoay theo hướng nhân vật (cùng `pivot` của FlightPose): đo vận tốc ngang cục bộ để nghiêng camera.
-@export var pivot: Node3D
 
 var _flying: bool = false
 var _level: int = 0
@@ -115,8 +113,6 @@ func _ready() -> void:
 	if player == null or camera_rig == null:
 		push_warning("FlightFx: chưa gán player hoặc camera_rig.")
 		return
-	if pivot == null:
-		push_warning("FlightFx: chưa gán pivot, camera không nghiêng theo hướng rẽ.")
 	_build_overlay()
 	_build_trails()
 	_takeoff = _build_burst(_takeoff_material(), _takeoff_mesh(), TAKEOFF_COUNT, TAKEOFF_LIFETIME)
@@ -313,8 +309,9 @@ func _process(delta: float) -> void:
 	var rumble_target := RUMBLE_BOOST if _flying and _level == BOOST_LEVEL else 0.0
 	_rumble = lerpf(_rumble, rumble_target, 1.0 - exp(-RUMBLE_RATE * delta))
 	var roll_target := 0.0
-	if _flying and pivot != null:
-		var local := pivot.global_basis.inverse() * player.velocity
+	if _flying:
+		# Đo theo camera, không theo Body: Body tự xoay theo hướng bay nên vận tốc ngang so với Body luôn ~0.
+		var local := camera_rig.global_basis.inverse() * player.velocity
 		roll_target = FlightFeel.roll_for(local.x, FlightPose.SIDE_FULL_SPEED)
 	_roll = FlightFeel.follow(_roll, roll_target, FlightFeel.ROLL_RATE_UP, FlightFeel.ROLL_RATE_DOWN, delta)
 	if not _flying and _is_settled():
