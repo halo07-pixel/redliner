@@ -15,6 +15,11 @@ const METALLIC_MIN := 0.0  # nâng độ kim loại tối thiểu (0 = giữ ngu
 
 
 func _ready() -> void:
+	polish_model(model)
+
+
+func polish_model(new_model: Node3D) -> void:
+	model = new_model
 	if model == null:
 		push_warning("SurfacePolish: chưa gán model.")
 		return

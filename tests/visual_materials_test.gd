@@ -35,18 +35,21 @@ func _test_arena() -> void:
 	var stone: StandardMaterial3D = arena._stone_material
 	_check(stone.normal_enabled and stone.normal_texture != null, "da co normal map")
 	_check(stone.roughness_texture != null and stone.roughness == 1.0, "da co roughness map")
-	var particles := arena.find_children("*", "GPUParticles3D", true, false)
 	var torches := 0
-	for node in arena.get_children():
-		if node is MeshInstance3D and not node.find_children("*", "OmniLight3D", false, false).is_empty():
-			torches += 1
-	_check(torches > 0, "co duoc (%d)" % torches)
-	_check(particles.size() == torches * 2, "moi duoc co lua + tan lua (%d hat / %d duoc)" % [particles.size(), torches])
+	var torch_particles := 0
 	var posts := 0
-	for node in arena.get_children():
-		if node is MeshInstance3D and node.mesh is CylinderMesh and (node.mesh as CylinderMesh).top_radius < 0.1:
+	for node in arena.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if not mi.find_children("*", "OmniLight3D", false, false).is_empty():
+			torches += 1
+			torch_particles += mi.find_children("*", "GPUParticles3D", false, false).size()
+		if mi.mesh is CylinderMesh and (mi.mesh as CylinderMesh).top_radius < 0.1:
 			posts += 1
+	_check(torches > 0, "co duoc (%d)" % torches)
+	_check(torch_particles == torches * 2, "moi duoc co lua + tan lua (%d hat / %d duoc)" % [torch_particles, torches])
 	_check(posts == torches, "moi duoc co cot sat (%d)" % posts)
+	var ambient := arena.find_children("AmbientParticles", "GPUParticles3D", true, false)
+	_check(ambient.size() == 1, "co he thong hat khi quyen toan san")
 
 
 func _test_player() -> void:

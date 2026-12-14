@@ -17,6 +17,10 @@ func _ready() -> void:
 	character.connect(&"recovered", _on_recovered)
 
 
+func cancel_pending() -> void:
+	_waiting = false
+
+
 func _on_died() -> void:
 	_waiting = true
 	character.remove_from_group(&"player")

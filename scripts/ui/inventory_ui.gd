@@ -159,6 +159,10 @@ func _make_slot(kind: StringName, index: Variant) -> ItemSlot:
 	return slot
 
 
+func is_open() -> bool:
+	return _dim != null and _dim.visible
+
+
 func _set_open(open: bool) -> void:
 	_dim.visible = open
 	_panel_root.visible = open

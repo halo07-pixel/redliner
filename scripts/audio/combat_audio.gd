@@ -1,0 +1,95 @@
+class_name CombatAudio
+extends Node
+## Âm thanh chiến đấu của người chơi (cận chiến, né, tiếp đất, phép, kết giới), phát qua bus SFX.
+## Chỉ nghe signal, không can thiệp logic gameplay.
+
+const POOL_SIZE := 8
+const PITCH_MIN := 0.93
+const PITCH_MAX := 1.07
+const SFX_DB := -4.0
+
+@export var player: CharacterBody3D
+@export var combat: PlayerCombat
+@export var melee_hitbox: Hitbox
+@export var spell_hitbox: Hitbox
+@export var spell_caster: SpellCaster
+@export var barrage_rig: BarrageRig
+@export var barrier: Barrier
+
+var _pool: Array[AudioStreamPlayer] = []
+var _next_player: int = 0
+var _swing: AudioStreamWAV
+var _impacts: Array[AudioStreamWAV] = []
+var _roll: AudioStreamWAV
+var _land: AudioStreamWAV
+var _charge: AudioStreamWAV
+var _beam: AudioStreamWAV
+var _bolt: AudioStreamWAV
+var _ward: Dictionary = {}
+
+
+func _ready() -> void:
+	for i in POOL_SIZE:
+		var p := AudioStreamPlayer.new()
+		p.bus = &"SFX"
+		p.volume_db = SFX_DB
+		add_child(p)
+		_pool.append(p)
+	_swing = SoundSynth.make_swing_whoosh()
+	for tier in [ImpactTier.Level.LIGHT, ImpactTier.Level.MEDIUM, ImpactTier.Level.HEAVY]:
+		_impacts.append(SoundSynth.make_impact(tier))
+	_roll = SoundSynth.make_roll_whoosh()
+	_land = SoundSynth.make_land_thud()
+	_charge = SoundSynth.make_spell_charge()
+	_beam = SoundSynth.make_spell_beam()
+	_bolt = SoundSynth.make_barrage_bolt()
+	for kind: StringName in [&"raise", &"upgrade", &"absorb", &"break"]:
+		_ward[kind] = SoundSynth.make_ward_sound(kind)
+	_connect_signals()
+
+
+func _connect_signals() -> void:
+	if combat:
+		combat.attacked.connect(func() -> void: _play(_swing, -3.0))
+	if melee_hitbox:
+		melee_hitbox.hit_landed.connect(func(_hb: Hurtbox) -> void: _play_impact(melee_hitbox.damage))
+	if spell_hitbox:
+		spell_hitbox.hit_landed.connect(func(_hb: Hurtbox) -> void: _play_impact(spell_hitbox.damage))
+	if player:
+		if player.has_signal(&"rolled"):
+			player.connect(&"rolled", func() -> void: _play(_roll, -5.0))
+		if player.has_signal(&"landed"):
+			player.connect(&"landed", func(_speed: float) -> void: _play(_land, -4.0))
+	if spell_caster:
+		spell_caster.phase_changed.connect(_on_spell_phase_changed)
+		spell_caster.released.connect(func(_lvl: int, _yaw: float) -> void: _play(_beam, -2.0))
+	if barrage_rig:
+		barrage_rig.bolt_hit.connect(func(_i: int, _pos: Vector3, _dmg: float, _hb: Object) -> void:
+			_play(_bolt, -5.0))
+	if barrier:
+		barrier.raised.connect(func(_lvl: int) -> void: _play(_ward[&"raise"], -3.0))
+		barrier.upgraded.connect(func(_lvl: int) -> void: _play(_ward[&"upgrade"], -3.0))
+		barrier.hit_absorbed.connect(func(_abs: float, _ov: float, _dir: Vector3) -> void:
+			_play(_ward[&"absorb"], -3.0))
+		barrier.broken.connect(func() -> void: _play(_ward[&"break"], -2.0))
+
+
+func _on_spell_phase_changed(phase: int, _level: int) -> void:
+	if phase == SpellCaster.Phase.CAST:
+		_play(_charge, -5.0)
+
+
+func _play_impact(damage: float) -> void:
+	var tier := ImpactTier.level_for(damage)
+	_play(_impacts[mini(tier, _impacts.size() - 1)], -2.0)
+
+
+func _play(stream: AudioStreamWAV, volume_db: float = SFX_DB) -> void:
+	if stream == null or _pool.is_empty():
+		return
+	var p := _pool[_next_player]
+	_next_player = (_next_player + 1) % _pool.size()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX)
+	p.play()

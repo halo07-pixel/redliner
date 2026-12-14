@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -9,6 +9,16 @@
 [ext_resource type="Script" path="res://scripts/fx/boss_fx.gd" id="7_bossfx"]
 [ext_resource type="Script" path="res://scripts/world/arena_builder.gd" id="8_arena"]
 [ext_resource type="Script" path="res://scripts/fx/surface_polish.gd" id="9_polish"]
+[ext_resource type="Resource" path="res://data/world/twilight_ruins.tres" id="10_twilight"]
+[ext_resource type="Resource" path="res://data/world/ember_citadel.tres" id="11_ember"]
+[ext_resource type="Resource" path="res://data/world/frost_sanctum.tres" id="12_frost"]
+[ext_resource type="Script" path="res://scripts/audio/boss_audio.gd" id="13_bossaudio"]
+[ext_resource type="Script" path="res://scripts/audio/ambient_music.gd" id="14_music"]
+[ext_resource type="Script" path="res://scripts/ui/damage_numbers.gd" id="15_dmgnum"]
+[ext_resource type="Script" path="res://scripts/game/arena_director.gd" id="16_director"]
+[ext_resource type="Script" path="res://scripts/ui/match_overlay.gd" id="17_overlay"]
+[ext_resource type="Script" path="res://scripts/ui/sandbox_panel.gd" id="18_sandbox"]
+[ext_resource type="Script" path="res://scripts/dev/world_shots.gd" id="19_shots"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -89,21 +99,6 @@ shadow_blur = 1.5
 directional_shadow_mode = 2
 directional_shadow_max_distance = 60.0
 
-[node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "boss", "lock_on")]
-script = ExtResource("5_lighting")
-world_environment = NodePath("../WorldEnvironment")
-boss = NodePath("../Boss")
-lock_on = NodePath("../Player/LockOn")
-
-[node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on", "spell_caster")]
-script = ExtResource("6_cinecam")
-camera_rig = NodePath("../Player/CameraRig")
-player = NodePath("../Player")
-player_health = NodePath("../Player/Health")
-boss = NodePath("../Boss")
-lock_on = NodePath("../Player/LockOn")
-spell_caster = NodePath("../Player/Spell")
-
 [node name="Ground" type="StaticBody3D" parent="."]
 collision_layer = 17
 
@@ -116,6 +111,7 @@ shape = SubResource("WorldBoundaryShape3D_ground")
 
 [node name="Arena" type="Node3D" parent="."]
 script = ExtResource("8_arena")
+theme = ExtResource("10_twilight")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
@@ -123,12 +119,36 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 [node name="Boss" parent="." instance=ExtResource("3_boss")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -12)
 
+[node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun", "boss", "lock_on")]
+script = ExtResource("5_lighting")
+world_environment = NodePath("../WorldEnvironment")
+sun = NodePath("../Sun")
+boss = NodePath("../Boss")
+lock_on = NodePath("../Player/LockOn")
+
+[node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on", "spell_caster")]
+script = ExtResource("6_cinecam")
+camera_rig = NodePath("../Player/CameraRig")
+player = NodePath("../Player")
+player_health = NodePath("../Player/Health")
+boss = NodePath("../Boss")
+lock_on = NodePath("../Player/LockOn")
+spell_caster = NodePath("../Player/Spell")
+
 [node name="BossSurface" type="Node" parent="." node_paths=PackedStringArray("model")]
 script = ExtResource("9_polish")
 model = NodePath("../Boss/Body/Model")
 
 [node name="BossFX" type="Node" parent="." node_paths=PackedStringArray("boss")]
 script = ExtResource("7_bossfx")
+boss = NodePath("../Boss")
+
+[node name="BossAudio" type="Node" parent="." node_paths=PackedStringArray("boss")]
+script = ExtResource("13_bossaudio")
+boss = NodePath("../Boss")
+
+[node name="AmbientMusic" type="Node" parent="." node_paths=PackedStringArray("boss")]
+script = ExtResource("14_music")
 boss = NodePath("../Boss")
 
 [node name="BossHud" type="CanvasLayer" parent="."]
@@ -145,6 +165,64 @@ offset_bottom = 70.0
 grow_horizontal = 2
 script = ExtResource("4_bossbar")
 boss = NodePath("../../Boss")
+
+[node name="DamageNumbers" type="Control" parent="BossHud" node_paths=PackedStringArray("boss")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("15_dmgnum")
+boss = NodePath("../../Boss")
+
+[node name="ArenaDirector" type="Node" parent="." node_paths=PackedStringArray("player", "boss", "arena_builder", "lighting_rig", "ambient_music", "boss_audio", "boss_fx", "boss_bar", "boss_surface", "cinematic_camera", "damage_numbers")]
+script = ExtResource("16_director")
+player = NodePath("../Player")
+boss = NodePath("../Boss")
+arena_builder = NodePath("../Arena")
+lighting_rig = NodePath("../LightingRig")
+ambient_music = NodePath("../AmbientMusic")
+boss_audio = NodePath("../BossAudio")
+boss_fx = NodePath("../BossFX")
+boss_bar = NodePath("../BossHud/BossBar")
+boss_surface = NodePath("../BossSurface")
+cinematic_camera = NodePath("../CinematicCamera")
+damage_numbers = NodePath("../BossHud/DamageNumbers")
+
+[node name="GameUi" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="MatchOverlay" type="Control" parent="GameUi" node_paths=PackedStringArray("director")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("17_overlay")
+director = NodePath("../../ArenaDirector")
+
+[node name="SandboxPanel" type="Control" parent="GameUi" node_paths=PackedStringArray("director", "player", "match_overlay")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("18_sandbox")
+director = NodePath("../../ArenaDirector")
+player = NodePath("../../Player")
+match_overlay = NodePath("../MatchOverlay")
+themes = Array[Resource]([ExtResource("10_twilight"), ExtResource("11_ember"), ExtResource("12_frost")])
+
+[node name="WorldShots" type="Node" parent="." node_paths=PackedStringArray("director", "sandbox_panel", "damage_numbers")]
+script = ExtResource("19_shots")
+director = NodePath("../ArenaDirector")
+sandbox_panel = NodePath("../GameUi/SandboxPanel")
+damage_numbers = NodePath("../BossHud/DamageNumbers")
+themes = Array[Resource]([ExtResource("10_twilight"), ExtResource("11_ember"), ExtResource("12_frost")])
 
 [connection signal="ground_impact" from="Boss" to="Player/MotionFx" method="on_ground_impact"]
 [connection signal="damaged" from="Boss/Health" to="Player/MotionFx" method="on_boss_damaged"]
