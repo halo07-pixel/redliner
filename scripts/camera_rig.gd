@@ -51,6 +51,9 @@ var tilt_deg: float = 0.0
 var shoulder: float = 0.0
 ## FOV cộng thêm theo tốc độ bay thật (độ); FlightFx đặt mỗi khung, cộng chung nhưng có trần tổng (FlightFeel.total_fov).
 var fov_speed: float = 0.0
+## Nghiêng camera theo hướng rẽ khi bay (độ, dương = rẽ phải); FlightFx đặt mỗi khung.
+## Tách khỏi `tilt_deg` (CinematicCamera ghi vào đó khi lăn) để hai nơi không giật nhau.
+var fly_roll_deg: float = 0.0
 ## Camera bị bỏ lại: mét lùi thêm, cộng vào độ dài tay đòn nhưng tách khỏi mức zoom của con lăn.
 var back_offset: float = 0.0
 ## Rung nhẹ liên tục 0..1 (không tắt dần như trauma); FlightFx đặt khi tăng tốc.
@@ -169,7 +172,8 @@ func _update_shake(delta: float) -> void:
 	var y := _noise.get_noise_2d(0.0, _shake_clock + 100.0) if power > 0.0 else 0.0
 	_camera.h_offset = shoulder + x * SHAKE_MAX_OFFSET * power * 2.0
 	_camera.v_offset = y * SHAKE_MAX_OFFSET * power * 2.0
-	_camera.rotation.z = deg_to_rad(tilt_deg)
+	# Rẽ phải = camera nghiêng theo chiều kim đồng hồ nhìn từ sau = xoay z âm; hướng/dấu chưa kiểm chứng trong Godot.
+	_camera.rotation.z = deg_to_rad(tilt_deg - fly_roll_deg)
 	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom, fov_speed, SHAKE_FOV_PUNCH * power)
 
 

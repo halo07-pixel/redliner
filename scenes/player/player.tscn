@@ -1,4 +1,4 @@
-[gd_scene load_steps=70 format=3]
+[gd_scene load_steps=72 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -54,6 +54,8 @@
 [ext_resource type="Script" path="res://scripts/flight/flight_pose_rig.gd" id="62_flightpose"]
 [ext_resource type="Script" path="res://scripts/spell/air_cast_rig.gd" id="63_aircast"]
 [ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
+[ext_resource type="Script" path="res://scripts/fx/flight_shadow_fx.gd" id="65_shadowfx"]
+[ext_resource type="Script" path="res://scripts/fx/flight_rubble_fx.gd" id="66_rubblefx"]
 [ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="58_wardhud"]
 [ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="59_wardprofile"]
 
@@ -178,11 +180,12 @@ player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 health = NodePath("../Health")
 
-[node name="FlightFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "flight")]
+[node name="FlightFx" type="Node" parent="." node_paths=PackedStringArray("player", "camera_rig", "flight", "pivot")]
 script = ExtResource("60_flightfx")
 player = NodePath("..")
 camera_rig = NodePath("../CameraRig")
 flight = NodePath("../Flight")
+pivot = NodePath("../Body")
 
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
@@ -203,6 +206,17 @@ caster = NodePath("../Spell")
 [node name="FlightGroundFx" type="Node" parent="." node_paths=PackedStringArray("player")]
 script = ExtResource("64_groundfx")
 player = NodePath("..")
+
+[node name="FlightShadowFx" type="Node" parent="." node_paths=PackedStringArray("ground_fx")]
+script = ExtResource("65_shadowfx")
+ground_fx = NodePath("../FlightGroundFx")
+
+[node name="FlightRubbleFx" type="Node" parent="." node_paths=PackedStringArray("player", "ground_fx", "flight", "flight_fx")]
+script = ExtResource("66_rubblefx")
+player = NodePath("..")
+ground_fx = NodePath("../FlightGroundFx")
+flight = NodePath("../Flight")
+flight_fx = NodePath("../FlightFx")
 
 [node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier")]
 collision_layer = 2

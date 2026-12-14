@@ -83,6 +83,8 @@ const SETTLE := 0.01
 @export var player: CharacterBody3D
 @export var camera_rig: CameraRig
 @export var flight: FlightController
+## Node xoay theo hướng nhân vật (cùng `pivot` của FlightPose): đo vận tốc ngang cục bộ để nghiêng camera.
+@export var pivot: Node3D
 
 var _flying: bool = false
 var _level: int = 0
@@ -92,6 +94,7 @@ var _kick: float = 0.0
 var _intensity: float = 0.0
 var _reported: float = 0.0
 var _rumble: float = 0.0
+var _roll: float = 0.0
 var _clock: float = 0.0
 var _time_left: float = 99.0
 var _heat: float = 0.0
@@ -112,6 +115,8 @@ func _ready() -> void:
 	if player == null or camera_rig == null:
 		push_warning("FlightFx: chưa gán player hoặc camera_rig.")
 		return
+	if pivot == null:
+		push_warning("FlightFx: chưa gán pivot, camera không nghiêng theo hướng rẽ.")
 	_build_overlay()
 	_build_trails()
 	_takeoff = _build_burst(_takeoff_material(), _takeoff_mesh(), TAKEOFF_COUNT, TAKEOFF_LIFETIME)
@@ -307,6 +312,11 @@ func _process(delta: float) -> void:
 		FlightFeel.INTENSITY_RATE_UP, FlightFeel.INTENSITY_RATE_DOWN, delta)
 	var rumble_target := RUMBLE_BOOST if _flying and _level == BOOST_LEVEL else 0.0
 	_rumble = lerpf(_rumble, rumble_target, 1.0 - exp(-RUMBLE_RATE * delta))
+	var roll_target := 0.0
+	if _flying and pivot != null:
+		var local := pivot.global_basis.inverse() * player.velocity
+		roll_target = FlightFeel.roll_for(local.x, FlightPose.SIDE_FULL_SPEED)
+	_roll = FlightFeel.follow(_roll, roll_target, FlightFeel.ROLL_RATE_UP, FlightFeel.ROLL_RATE_DOWN, delta)
 	if not _flying and _is_settled():
 		_settle()
 		return
@@ -319,13 +329,15 @@ func _process(delta: float) -> void:
 
 
 func _is_settled() -> bool:
-	return _fov < SETTLE and _lag < SETTLE and _kick < SETTLE and _intensity < SETTLE and _rumble < SETTLE
+	return _fov < SETTLE and _lag < SETTLE and _kick < SETTLE and _intensity < SETTLE and _rumble < SETTLE \
+		and absf(_roll) < FlightFeel.ROLL_SETTLE
 
 
 func _apply_to_camera() -> void:
 	camera_rig.fov_speed = _fov
 	camera_rig.back_offset = FlightFeel.camera_back(_lag, _kick)
 	camera_rig.rumble = _rumble
+	camera_rig.fly_roll_deg = _roll
 
 
 ## Về đúng trạng thái nghỉ rồi ngủ: trả camera về 0 và báo cường độ 0 một lần cuối.
@@ -335,6 +347,7 @@ func _settle() -> void:
 	_kick = 0.0
 	_intensity = 0.0
 	_rumble = 0.0
+	_roll = 0.0
 	_apply_to_camera()
 	_update_lines()
 	if _reported != 0.0:
