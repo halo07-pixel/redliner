@@ -22,6 +22,16 @@ static func error_for(text: String) -> String:
 	return ""
 
 
+## Chuỗi thật sự đem ra gõ. `all_z` bật thì mọi phím thành Z, độ dài giữ nguyên (ZXV -> ZZZ).
+## Dữ liệu phép và kiểm trùng (`catalog_errors`) luôn dùng chuỗi gốc. Chuỗi lỗi giữ nguyên để
+## `error_for` còn báo được.
+static func effective(text: String, all_z: bool) -> String:
+	var sequence := normalize(text)
+	if not all_z or error_for(sequence) != "":
+		return sequence
+	return "Z".repeat(sequence.length())
+
+
 ## `physical_keycode` của từng phím theo thứ tự; rỗng nếu chuỗi không hợp lệ.
 static func keys_for(text: String) -> PackedInt32Array:
 	var keys := PackedInt32Array()

@@ -6,6 +6,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	_test_rules()
+	_test_effective()
 	_test_catalog()
 	_test_real_data()
 	print("RuneSequence test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
@@ -24,6 +25,21 @@ func _test_rules() -> void:
 	for bad in ["", "Z", "ZXVBGCZXV", "ZQ", "Z X", "ZF", "Z1"]:
 		_check(RuneSequence.error_for(bad) != "" and RuneSequence.keys_for(bad).is_empty(), "tu choi '%s'" % bad)
 	_check(RuneSequence.keys_for(" zzx ") == PackedInt32Array([KEY_Z, KEY_Z, KEY_X]), "chu thuong va lap phim")
+
+
+func _test_effective() -> void:
+	_check(RuneSequence.effective("ZXV", false) == "ZXV", "tat toan Z: giu nguyen")
+	_check(RuneSequence.effective("ZXV", true) == "ZZZ", "bat toan Z: ZXV thanh ZZZ")
+	_check(RuneSequence.effective(" zzxvxb ", true) == "ZZZZZZ", "chuan hoa roi doi: do dai giu nguyen")
+	_check(RuneSequence.effective("zx", false) == "ZX", "tat: van chuan hoa chu hoa")
+	_check(RuneSequence.effective("ZX", true).length() == 2 and RuneSequence.error_for(RuneSequence.effective("ZXVBGCZX", true)) == "", "chuoi doi van hop le, dai 8")
+	_check(RuneSequence.effective("ZF", true) == "ZF", "chuoi loi khong bi che loi (van de error_for bao)")
+	_check(RuneSequence.effective("", true) == "", "chuoi rong van rong")
+	_check(RuneSequence.keys_for(RuneSequence.effective("ZXVB", true)) == PackedInt32Array([KEY_Z, KEY_Z, KEY_Z, KEY_Z]), "keys_for ra 4 phim Z")
+	var profile := ChallengeProfile.new()
+	var a := _skill(&"a", "ZX", profile)
+	var b := _skill(&"b", "ZV", profile)
+	_check(RuneSequence.catalog_errors([a, b]).is_empty(), "kiem trung tren chuoi goc: ZX va ZV khac nhau du ca hai thanh ZZ")
 
 
 func _test_catalog() -> void:
