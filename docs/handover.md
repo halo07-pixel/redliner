@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-14 (Đang triển khai Milestone 2A trên nhánh `feature/m2-bosses` — chờ Reviewer duyệt trước khi commit/gộp vào `main`).
+> Cập nhật lần cuối: 2026-12-15 (Đã gộp Milestone 2A `feature/m2-bosses` và `feature/flight-camera-depth` vào `main`).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ---
@@ -36,7 +36,7 @@
   - 3 phép đã hoàn chỉnh:
     1. `arcane_barrage.tres` (*Pháp Trận Xung Kích*): tia xuyên vòng phép 3 cấp nạp (`SpellRig`).
     2. `arcane_barrage_grand.tres` (*Vạn Pháp Trận*): vòng lớn sau lưng + 8/16/28 vòng vệ tinh truy đuổi bắn tia (`BarrageRig`, `ready_hold`).
-    3. `wind_ascend.tres` (*Phong Thăng*): bay trên không, lướt `Q`, giữ `Q` tăng tốc, cảm giác tốc độ (`FlightFeel`, `FlightFx`, `FlightGroundFx`, `FlightAudio`), tư thế bay procedural (`FlightPose` / `SkeletonModifier3D`), gia hạn RUNE `VBG`, và bắn phép trên không (`FlightAim`, `AirCastRig`).
+    3. `wind_ascend.tres` (*Phong Thăng*): bay trên không, lướt `Q`, giữ `Q` tăng tốc, cảm giác tốc độ (`FlightFeel`, `FlightFx`, `FlightGroundFx`, `FlightAudio`), nghiêng camera theo hướng rẽ (`fly_roll_deg`), bóng chân đọc độ cao (`FlightShadowFx`), đá vụn & vòng lõm mặt đất (`FlightRubbleFx`), tư thế bay procedural (`FlightPose` / `SkeletonModifier3D`), gia hạn RUNE `VBG`, và bắn phép trên không (`FlightAim`, `AirCastRig`).
   - Phòng thủ phím `F` (*Thất Tinh Kết Giới*): `WardCaster`, `Barrier` (chắn cung ±70° phía trước, 1/3/7 layer hấp thụ 40/90/160), `WardRig`, gia cố RUNE 2-3 chữ.
 - **Boss, Biến thể & Bia tập** (`scripts/enemy/`, `scenes/enemy/`, `data/boss/`):
   - 3 Boss cấu hình qua `BossProfile` (`data/boss/profiles/`): *Thiết Khôi* (`boss.glb`), *Băng Vệ* (`boss_frost.glb` — vương miện/gai tinh thể, clip `cast_frost`, bắn đạn băng đơn/quạt), *Thiên Khôi* (`boss_sky.glb` — mở rộng 2 xương cánh `Wing_L`/`Wing_R` trên `Chest`, clip `sky_hover`/`sky_dive`, bay lơ lửng bắn chùm đạn vàng).
@@ -63,7 +63,7 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 | Milestone | Mục tiêu chính | Trạng thái |
 | :--- | :--- | :--- |
 | **Milestone 1** | **Âm thanh toàn diện** (`default_bus_layout.tres`, `SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** (chi tiết: [milestone_1_plan.md](milestone_1_plan.md)) | **Đã xong & gộp vào `main`** — Đã kiểm thử headless (`sound_synth_test`, `arena_theme_test`, `arena_director_test`, `visual_materials_test`, `check_scripts_compile`, `check_audio_buses`) & duyệt 7 ảnh Forward+ qua `world_shots.gd` |
-| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B**: 2-3 phép mới (Lửa/Sét), vũ khí mới (Trọng Kiếm, Pháp Trượng) | **Đợt 2A đã xong triển khai trên `feature/m2-bosses` (chờ Reviewer duyệt)** — Đã chạy `check_scripts_compile`, `check_audio_buses`, `boss_profile_test`, `boss_projectile_test`, `training_dummy_test` cùng toàn bộ test hồi quy & chụp 5 ảnh Forward+ qua `world_shots.gd`<br>*Đợt 2B: Chưa bắt đầu* |
+| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B**: 2-3 phép mới (Lửa/Sét), vũ khí mới (Trọng Kiếm, Pháp Trượng) | **Đợt 2A đã xong & gộp vào `main`** (`a5bddc8`), kèm `feature/flight-camera-depth` (`9f5c094`) — đã pass toàn bộ check & test bay + M2A<br>*Đợt 2B: Mục tiêu kế tiếp — Chờ phân tích & đề xuất* |
 | **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | Chưa bắt đầu |
 | **Milestone 4** | **Hoàn thiện Vòng lặp Game**: Title Screen 3D, màn Tùy biến nhân vật (`CharacterVariant`), Chiến dịch Boss Rush nối tiếp các đấu trường | Chưa bắt đầu |
 
