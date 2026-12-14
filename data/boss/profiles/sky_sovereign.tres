@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="BossProfile" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_profile.gd" id="1_profile"]
+[ext_resource type="Resource" path="res://data/world/ember_citadel.tres" id="2_theme"]
+[ext_resource type="PackedScene" path="res://assets/characters/boss_sky.glb" id="3_model"]
+[ext_resource type="Resource" path="res://data/boss/slam.tres" id="4_slam"]
+[ext_resource type="Resource" path="res://data/boss/combo.tres" id="5_combo"]
+[ext_resource type="Resource" path="res://data/boss/jump_slam.tres" id="6_jump"]
+[ext_resource type="Resource" path="res://data/boss/sky_dive.tres" id="7_dive"]
+[ext_resource type="Resource" path="res://data/boss/sky_barrage.tres" id="8_barrage"]
+
+[resource]
+script = ExtResource("1_profile")
+id = &"sky_sovereign"
+display_name = "Thiên Khôi"
+max_health = 450.0
+model_scale = 1.7
+chase_speed = 3.5
+enraged_speed_multiplier = 1.45
+enrage_fraction = 0.5
+body_color = Color(0.78, 0.81, 0.86, 1)
+joint_color = Color(0.86, 0.66, 0.22, 1)
+eye_color = Color(1, 0.78, 0.18, 1)
+glow_color = Color(1, 0.72, 0.22, 1)
+preferred_theme = ExtResource("2_theme")
+model_scene = ExtResource("3_model")
+override_colors = false
+attacks = Array[Resource]([ExtResource("4_slam"), ExtResource("5_combo"), ExtResource("6_jump"), ExtResource("7_dive"), ExtResource("8_barrage")])

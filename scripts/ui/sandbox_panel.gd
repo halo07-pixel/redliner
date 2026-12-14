@@ -11,6 +11,8 @@ extends Control
 var _panel: PanelContainer
 var _mode_btn: Button
 var _ai_toggle: CheckButton
+var _dummy_toggle: CheckButton
+var _boss_buttons: Array[Button] = []
 var _team_btn: Button
 var _build_btn: Button
 var _open: bool = false
@@ -24,6 +26,8 @@ func _ready() -> void:
 	if director:
 		director.mode_changed.connect(_refresh_labels)
 		director.state_changed.connect(_on_match_state_changed)
+		director.boss_changed.connect(_refresh_labels)
+		director.dummy_toggled.connect(_refresh_labels)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -91,24 +95,24 @@ func _build() -> void:
 	_panel.anchor_top = 0.0
 	_panel.anchor_right = 1.0
 	_panel.anchor_bottom = 0.0
-	_panel.offset_left = -316.0
-	_panel.offset_top = 20.0
-	_panel.offset_right = -20.0
-	_panel.offset_bottom = 20.0
+	_panel.offset_left = -336.0
+	_panel.offset_top = 12.0
+	_panel.offset_right = -16.0
+	_panel.offset_bottom = 12.0
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	_panel.add_child(margin)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.custom_minimum_size = Vector2(268, 0)
+	box.add_theme_constant_override("separation", 5)
+	box.custom_minimum_size = Vector2(288, 0)
 	margin.add_child(box)
 
 	var header := HBoxContainer.new()
@@ -135,8 +139,35 @@ func _build() -> void:
 	_ai_toggle.toggled.connect(_on_ai_toggled)
 	box.add_child(_ai_toggle)
 
+	_dummy_toggle = CheckButton.new()
+	_dummy_toggle.text = "Bia tập DPS"
+	_dummy_toggle.button_pressed = director.dummy_enabled if director else false
+	_dummy_toggle.focus_mode = Control.FOCUS_ALL
+	_dummy_toggle.toggled.connect(_on_dummy_toggled)
+	box.add_child(_dummy_toggle)
+
 	_add_button(box, "Hồi đầy & Reset Cooldown", _on_heal_player)
 	_add_button(box, "Mở hết phép", _on_unlock_spells)
+
+	if director and not director.boss_profiles.is_empty():
+		var boss_title := Label.new()
+		boss_title.text = "Chọn Boss"
+		box.add_child(boss_title)
+		var boss_row := HBoxContainer.new()
+		boss_row.add_theme_constant_override("separation", 6)
+		box.add_child(boss_row)
+		for i in director.boss_profiles.size():
+			var prof := director.boss_profiles[i]
+			if prof == null:
+				continue
+			var btn := Button.new()
+			btn.text = prof.display_name
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.focus_mode = Control.FOCUS_ALL
+			btn.toggle_mode = true
+			btn.pressed.connect(_on_boss_selected.bind(i))
+			boss_row.add_child(btn)
+			_boss_buttons.append(btn)
 
 	var theme_title := Label.new()
 	theme_title.text = "Chủ đề Đấu trường"
@@ -162,12 +193,17 @@ func _add_button(parent: VBoxContainer, label: String, callback: Callable) -> Bu
 	return btn
 
 
-func _refresh_labels(_ignored: Variant = null) -> void:
+func _refresh_labels(_ignored: Variant = null, _ignored2: Variant = null) -> void:
 	if _mode_btn and director:
 		var mode_name := "Sandbox" if director.mode == ArenaDirector.Mode.SANDBOX else "Boss Rush"
 		_mode_btn.text = "Chế độ: %s (Đổi)" % mode_name
 	if _ai_toggle and director:
-		_ai_toggle.button_pressed = director.boss_ai_enabled
+		_ai_toggle.set_pressed_no_signal(director.boss_ai_enabled)
+	if _dummy_toggle and director:
+		_dummy_toggle.set_pressed_no_signal(director.dummy_enabled)
+	if director:
+		for i in _boss_buttons.size():
+			_boss_buttons[i].set_pressed_no_signal(i == director.current_boss_index)
 	var variant := _get_variant()
 	if variant:
 		if _team_btn:
@@ -203,6 +239,17 @@ func _on_force_phase_2() -> void:
 func _on_ai_toggled(enabled: bool) -> void:
 	if director:
 		director.set_boss_ai_enabled(enabled)
+
+
+func _on_dummy_toggled(enabled: bool) -> void:
+	if director:
+		director.set_dummy_enabled(enabled)
+
+
+func _on_boss_selected(index: int) -> void:
+	if director:
+		director.select_boss(index, true)
+		_refresh_labels()
 
 
 func _on_heal_player() -> void:

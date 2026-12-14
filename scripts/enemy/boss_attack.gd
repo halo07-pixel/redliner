@@ -53,6 +53,18 @@ enum TelegraphShape { NONE, CIRCLE, LINE }
 @export var launch_velocity: float = 0.0
 @export var max_jump_distance: float = 9.0
 
+@export_group("Tầm xa & Không chiến")
+## > 0: bắn đạn tại mỗi mốc hit_times.
+@export var projectile_count: int = 0
+@export var projectile_speed: float = 16.0
+@export var projectile_spread_deg: float = 0.0
+@export var projectile_radius: float = 0.35
+@export var projectile_color: Color = Color(0.4, 0.85, 1.0)
+## false cho chiêu thuần bắn tầm xa để không bật Hitbox cận chiến dư thừa.
+@export var melee_enabled: bool = true
+## > 0: Boss nhấc người lên độ cao này trong lúc tung chiêu rồi hạ xuống khi kết thúc.
+@export var hover_height: float = 0.0
+
 
 func damage_for_hit(index: int) -> float:
 	var scale := damage_multipliers[index] if index < damage_multipliers.size() else 1.0

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"sky_dive"
+clip = &"sky_dive"
+weight = 2.4
+min_phase = 1
+min_range = 4.5
+max_range = 16.0
+hit_times = PackedFloat32Array(0.0)
+active = 0.35
+recover = 1.0
+turn_until = 0.45
+damage = 34.0
+knockback = 12.0
+hit_offset = Vector3(0.0, 0.6, 0.0)
+hit_radius = 5.5
+telegraph = 1
+telegraph_offset = Vector3(0.0, 0.0, 0.0)
+telegraph_radius = 5.5
+launch_time = 0.45
+launch_velocity = 7.5
+max_jump_distance = 13.0

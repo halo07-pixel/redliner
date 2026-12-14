@@ -57,6 +57,15 @@ func clear() -> void:
 	_hide_all()
 
 
+func set_color(color: Color) -> void:
+	for mesh in [_circle_outer, _line_outer]:
+		if mesh and mesh.material_override is StandardMaterial3D:
+			(mesh.material_override as StandardMaterial3D).albedo_color = Color(color.r, color.g, color.b, 0.22)
+	for mesh in [_circle_fill, _line_fill]:
+		if mesh and mesh.material_override is StandardMaterial3D:
+			(mesh.material_override as StandardMaterial3D).albedo_color = Color(color.r, color.g, color.b, 0.50)
+
+
 func _hide_all() -> void:
 	for mesh in [_circle_outer, _circle_fill, _line_outer, _line_fill]:
 		if mesh:

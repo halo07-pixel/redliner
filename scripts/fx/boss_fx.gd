@@ -42,6 +42,7 @@ var _roar_light: OmniLight3D
 var _ring_shader: Shader
 var _phase: int = 1
 var _attached_boss: Node3D
+var _accent_color: Color = RING_COLOR
 
 
 func _ready() -> void:
@@ -57,11 +58,12 @@ func bind_boss(new_boss: Node3D) -> void:
 	boss = new_boss
 	_attached_boss = new_boss
 	_phase = 1
+	_accent_color = new_boss.glow_color if new_boss != null and "glow_color" in new_boss else RING_COLOR
 	if boss == null:
 		return
-	_embers = _make_particles(85, 1.4, 0.08, EMBER_COLOR, true, Vector3(0.0, 1.6, 0.0))
+	_embers = _make_particles(85, 1.4, 0.08, _accent_color.lightened(0.25), true, Vector3(0.0, 1.6, 0.0))
 	_smoke = _make_particles(40, 2.2, 0.35, SMOKE_COLOR, false, Vector3(0.0, 0.9, 0.0))
-	_phase_sparks = _make_particles(PHASE2_SPARKS, 0.85, 0.09, PHASE2_SPARK_COLOR, true, Vector3.UP)
+	_phase_sparks = _make_particles(PHASE2_SPARKS, 0.85, 0.09, _accent_color.lightened(0.45), true, Vector3.UP)
 	var ppm := _phase_sparks.process_material as ParticleProcessMaterial
 	ppm.spread = 180.0
 	ppm.initial_velocity_min = 4.0
@@ -69,7 +71,7 @@ func bind_boss(new_boss: Node3D) -> void:
 	ppm.gravity = Vector3(0.0, -5.0, 0.0)
 	_phase_sparks.one_shot = true
 	_phase_sparks.explosiveness = 1.0
-	_death_embers = _make_particles(DEATH_EMBERS, 1.8, 0.09, EMBER_COLOR, true, Vector3(0.0, 2.2, 0.0))
+	_death_embers = _make_particles(DEATH_EMBERS, 1.8, 0.09, _accent_color.lightened(0.25), true, Vector3(0.0, 2.2, 0.0))
 	var dpm := _death_embers.process_material as ParticleProcessMaterial
 	dpm.spread = 180.0
 	dpm.initial_velocity_min = 3.5
@@ -77,7 +79,7 @@ func bind_boss(new_boss: Node3D) -> void:
 	_death_embers.one_shot = true
 	_death_embers.explosiveness = 1.0
 	_roar_light = OmniLight3D.new()
-	_roar_light.light_color = RING_COLOR
+	_roar_light.light_color = _accent_color
 	_roar_light.omni_range = 18.0
 	_roar_light.light_energy = 0.0
 	_roar_light.shadow_enabled = false
@@ -98,6 +100,8 @@ func _connect_boss_signals() -> void:
 		_attached_boss.connect(&"phase_changed", on_phase_changed)
 	if _attached_boss.has_signal(&"defeated") and not _attached_boss.is_connected(&"defeated", on_defeated):
 		_attached_boss.connect(&"defeated", on_defeated)
+	if _attached_boss.has_signal(&"profile_applied") and not _attached_boss.is_connected(&"profile_applied", _on_profile_applied):
+		_attached_boss.connect(&"profile_applied", _on_profile_applied)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and not h.changed.is_connected(on_health_changed):
 		h.changed.connect(on_health_changed)
@@ -112,6 +116,8 @@ func _disconnect_boss_signals() -> void:
 		_attached_boss.disconnect(&"phase_changed", on_phase_changed)
 	if _attached_boss.has_signal(&"defeated") and _attached_boss.is_connected(&"defeated", on_defeated):
 		_attached_boss.disconnect(&"defeated", on_defeated)
+	if _attached_boss.has_signal(&"profile_applied") and _attached_boss.is_connected(&"profile_applied", _on_profile_applied):
+		_attached_boss.disconnect(&"profile_applied", _on_profile_applied)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and h.changed.is_connected(on_health_changed):
 		h.changed.disconnect(on_health_changed)
@@ -147,7 +153,7 @@ func on_health_changed(current: float, maximum: float) -> void:
 
 ## Nối với `ground_impact` của Boss: sóng xung kích trên mặt đất, to theo sức đòn.
 func on_ground_impact(at: Vector3, strength: float) -> void:
-	_spawn_ring(at + Vector3.UP * 0.06, 0.5, 3.0 + 6.0 * strength, RING_TIME, true, RING_COLOR)
+	_spawn_ring(at + Vector3.UP * 0.06, 0.5, 3.0 + 6.0 * strength, RING_TIME, true, _accent_color)
 
 
 ## Nối với `phase_changed` của Boss: giai đoạn 2 thì bùng sóng áp lực, tia lửa vỡ giáp và đèn đỏ.
@@ -155,8 +161,8 @@ func on_phase_changed(phase: int) -> void:
 	_phase = phase
 	if phase < 2 or not is_instance_valid(boss):
 		return
-	_spawn_ring(boss.global_position + Vector3.UP * 0.08, 0.5, ROAR_RING_SCALE, 0.9, true, RING_COLOR)
-	_spawn_ring(boss.global_position + Vector3.UP * 1.6, 0.5, ROAR_RING_SCALE * 0.65, 0.7, true, PHASE2_SPARK_COLOR)
+	_spawn_ring(boss.global_position + Vector3.UP * 0.08, 0.5, ROAR_RING_SCALE, 0.9, true, _accent_color)
+	_spawn_ring(boss.global_position + Vector3.UP * 1.6, 0.5, ROAR_RING_SCALE * 0.65, 0.7, true, _accent_color.lightened(0.45))
 	if _roar_light:
 		_roar_light.light_energy = ROAR_LIGHT_ENERGY
 		create_tween().tween_property(_roar_light, "light_energy", 0.0, ROAR_LIGHT_TIME)
@@ -178,10 +184,24 @@ func on_defeated() -> void:
 	_embers.emitting = false
 	_smoke.emitting = false
 	var center := boss.global_position + Vector3.UP * 1.4
-	_spawn_ring(center, 7.5, 0.3, 0.42, true, DEFEAT_RING_COLOR, true)
-	_spawn_ring(boss.global_position + Vector3.UP * 0.12, 0.6, 14.0, 0.75, true, EMBER_COLOR)
+	_spawn_ring(center, 7.5, 0.3, 0.42, true, _accent_color.lightened(0.55), true)
+	_spawn_ring(boss.global_position + Vector3.UP * 0.12, 0.6, 14.0, 0.75, true, _accent_color.lightened(0.25))
 	_death_embers.restart()
 	_death_embers.emitting = true
+
+
+func _on_profile_applied(p: BossProfile) -> void:
+	_accent_color = p.glow_color if p else RING_COLOR
+	if _roar_light:
+		_roar_light.light_color = _accent_color
+	for system in [_embers, _death_embers]:
+		_recolor_particles(system, _accent_color.lightened(0.25))
+	_recolor_particles(_phase_sparks, _accent_color.lightened(0.45))
+
+
+func _recolor_particles(system: GPUParticles3D, color: Color) -> void:
+	if system and system.draw_pass_1 and system.draw_pass_1.material is StandardMaterial3D:
+		(system.draw_pass_1.material as StandardMaterial3D).albedo_color = color
 
 
 func _spawn_ring(at: Vector3, start_scale: float, end_scale: float, time: float,

@@ -10,10 +10,14 @@ signal mode_changed(mode: int)
 signal state_changed(state: int)
 signal stats_updated(elapsed_time: float, damage_dealt: float)
 signal boss_replaced(new_boss: Boss)
+signal boss_changed(index: int, profile: BossProfile)
+signal dummy_toggled(enabled: bool)
 
 @export var player: Node3D
 @export var boss: Boss
 @export var boss_scene: PackedScene = preload("res://scenes/enemy/boss.tscn")
+@export var boss_profiles: Array[BossProfile] = []
+@export var training_dummy_scene: PackedScene = preload("res://scenes/enemy/training_dummy.tscn")
 @export var arena_builder: ArenaBuilder
 @export var lighting_rig: LightingRig
 @export var ambient_music: AmbientMusic
@@ -29,12 +33,15 @@ var state: MatchState = MatchState.READY
 var elapsed_time: float = 0.0
 var damage_dealt: float = 0.0
 var boss_ai_enabled: bool = true
+var current_boss_index: int = 0
+var dummy_enabled: bool = false
 
 var _player_spawn: Transform3D
 var _boss_spawn: Transform3D
 var _boss_parent: Node
 var _player_health: Health
 var _bound_boss: Boss
+var _dummy: TrainingDummy
 
 
 func _ready() -> void:
@@ -46,6 +53,12 @@ func _ready() -> void:
 	if boss:
 		_boss_spawn = boss.global_transform
 		_boss_parent = boss.get_parent()
+		if not boss_profiles.is_empty():
+			current_boss_index = clampi(current_boss_index, 0, boss_profiles.size() - 1)
+			var prof := current_profile()
+			if prof:
+				boss.apply_profile(prof)
+				_rebind_world_listeners(boss)
 		_bind_boss(boss)
 
 
@@ -139,6 +152,12 @@ func reset_encounter() -> void:
 		var lock_on := player.get_node_or_null("LockOn") as LockOn
 		if lock_on and lock_on.target != null:
 			lock_on.toggle()
+	if _boss_parent:
+		for child in _boss_parent.get_children():
+			if child is BossProjectile:
+				child.queue_free()
+	if is_instance_valid(_dummy):
+		_dummy.reset_stats()
 	_respawn_boss()
 	if ambient_music:
 		ambient_music.set_mode(&"idle", 0.5)
@@ -147,6 +166,70 @@ func reset_encounter() -> void:
 	state = MatchState.READY
 	stats_updated.emit(elapsed_time, damage_dealt)
 	state_changed.emit(state)
+
+
+func current_profile() -> BossProfile:
+	if current_boss_index >= 0 and current_boss_index < boss_profiles.size():
+		return boss_profiles[current_boss_index]
+	return null
+
+
+func select_boss(index: int, apply_preferred_theme: bool = true) -> void:
+	if boss_profiles.is_empty():
+		return
+	current_boss_index = clampi(index, 0, boss_profiles.size() - 1)
+	var prof := current_profile()
+	if apply_preferred_theme and prof and prof.preferred_theme:
+		apply_theme(prof.preferred_theme)
+	reset_encounter()
+	boss_changed.emit(current_boss_index, prof)
+
+
+func has_next_boss() -> bool:
+	return current_boss_index + 1 < boss_profiles.size()
+
+
+func advance_next_boss() -> bool:
+	if not has_next_boss():
+		return false
+	select_boss(current_boss_index + 1, true)
+	return true
+
+
+func set_dummy_enabled(enabled: bool) -> void:
+	dummy_enabled = enabled
+	if enabled:
+		if not is_instance_valid(_dummy) and training_dummy_scene:
+			var parent := _boss_parent if _boss_parent else get_parent()
+			if parent:
+				_dummy = training_dummy_scene.instantiate() as TrainingDummy
+				_dummy.name = "TrainingDummy"
+				parent.add_child(_dummy)
+				var spawn_pos := _player_spawn.origin + Vector3(6.5, 0.0, -4.5)
+				_dummy.global_position = spawn_pos
+				if is_instance_valid(player):
+					_dummy.look_at(Vector3(player.global_position.x, spawn_pos.y, player.global_position.z), Vector3.UP)
+					_dummy.rotate_y(PI)
+				if damage_numbers:
+					damage_numbers.bind_dummy(_dummy)
+	else:
+		if damage_numbers:
+			damage_numbers.bind_dummy(null)
+		if is_instance_valid(_dummy):
+			if player:
+				var lock_on := player.get_node_or_null("LockOn") as LockOn
+				if lock_on and lock_on.target == _dummy:
+					lock_on.toggle()
+			var old_parent := _dummy.get_parent()
+			if old_parent:
+				old_parent.remove_child(_dummy)
+			_dummy.queue_free()
+			_dummy = null
+	dummy_toggled.emit(dummy_enabled)
+
+
+func get_dummy() -> TrainingDummy:
+	return _dummy if is_instance_valid(_dummy) else null
 
 
 func _respawn_boss() -> void:
@@ -165,6 +248,9 @@ func _respawn_boss() -> void:
 	fresh.name = "Boss"
 	_boss_parent.add_child(fresh)
 	fresh.global_transform = _boss_spawn
+	var prof := current_profile()
+	if prof:
+		fresh.apply_profile(prof)
 	fresh.set_ai_enabled(boss_ai_enabled)
 	boss = fresh
 	_bind_boss(fresh)
