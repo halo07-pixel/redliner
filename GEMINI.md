@@ -35,7 +35,7 @@ Mọi yêu cầu từ người dùng phải đi theo đúng trình tự sau:
   - Hằng số đặt tên rõ ràng (không dùng magic number rải rác).
   - Giữ kích thước mỗi file `< 800` dòng (chia nhỏ module khi cần).
   - Không đổi chữ ký public đã chốt trong `docs/interfaces.md` nếu chưa báo và được duyệt.
-  - Không sửa tay file `.glb` được sinh từ script (`tools/build_player.py`, `tools/build_boss.py`); nếu mở rộng khung xương hoặc dùng model `.glb` ngoài, đảm bảo tương thích với socket và AnimationTree hiện có.
+  - Không sửa tay file `.glb` được sinh từ script (`tools/build_player.py`, `tools/build_boss.py`); khi chạy lại hoặc sinh model mới trên Windows local, dùng `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe -b --python <script.py> -- <output.glb>`. Nếu mở rộng khung xương hoặc dùng model `.glb` ngoài, đảm bảo tương thích với socket và AnimationTree hiện có.
   - Không commit các file `.import` và `.uid` do Godot tự sinh.
 
 ### Bước 4: Kiểm thử & Chụp Screenshot Kiểm Tra Giai Đoạn

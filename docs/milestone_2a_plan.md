@@ -4,9 +4,10 @@
 > Tuân thủ [GEMINI.md](../GEMINI.md), [interfaces.md](interfaces.md) và dùng phong cách tối giản của `ponytail`.
 
 ## 1. Các quyết định đã chốt
-- **Tạo hình Boss 2 & Boss 3 (Phương án A — thuần Godot, không phụ thuộc Blender)**:
-  - Trên máy hiện tại không cài Blender, nên giữ nguyên khung xương 54 xương & clip sẵn có của `assets/characters/boss.glb`.
-  - Phân biệt 3 Boss bằng **`BossProfile`** (`Resource`): khác chỉ số, bộ chiêu `attacks`, màu thân/khớp/mắt/vòng báo đòn/thanh máu, `model_scale`, `preferred_theme: ArenaTheme`, và các phụ kiện `PackedScene` gắn lên `BoneAttachment3D` (giống mẫu `boss_pad.tscn`).
+- **Tạo hình Boss 2 & Boss 3 (Blender 5.3.0 — đã kiểm tra có sẵn tại `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`)**:
+  - Giữ toàn bộ 54 xương gốc + các clip chuẩn của `boss.glb` để tương thích `boss_pad.tscn` (`UpperArm_L`/`UpperArm_R`) và các clip di chuyển/cận chiến cũ.
+  - Tạo script `tools/build_boss_variants.py` (kế thừa `tools/build_boss.py`) sinh trực tiếp `assets/characters/boss_frost.glb` và `assets/characters/boss_sky.glb` với tạo hình, vật liệu PBR, xương cánh mở rộng (`Wing_L`, `Wing_R` cho Thiên Khôi) và clip animation riêng (`cast_frost`, `sky_hover`, `sky_dive`).
+  - Phân biệt chỉ số, bộ chiêu `attacks`, màu `glow_color` và `preferred_theme` qua **`BossProfile`** (`Resource`).
 - **Skill cần đọc trước khi code**: `godot-physics`, `godot-3d-essentials`, `godot-resources`, `godot-animation`, `godot-ui-control`, `godot-gdscript`, `godot-gdscript-headless-testing`, `ponytail`.
 
 ---
@@ -27,8 +28,8 @@
      - `eye_color: Color = Color(1.0, 0.25, 0.1)`
      - `glow_color: Color = Color(1.0, 0.18, 0.08)` (dùng cho overlay báo đòn, `BossFX`, `LightingRig`, `BossBar`)
      - `preferred_theme: ArenaTheme`
-     - `model_scene: PackedScene` (mặc định `null` = giữ `boss.glb`)
-     - `extra_attachments: Array[Dictionary]` hoặc `Array[PackedScene]` kèm tên xương (vd: gắn vương miện/cánh lên `Head`, `Chest`) — thiết kế đơn giản bằng `attachment_scenes: Array[PackedScene]` và `attachment_bones: Array[StringName]` song song (cùng mẫu `pad_bones` của `boss.gd`).
+     - `model_scene: PackedScene` (`null` = giữ `boss.glb`; Boss 2 gán `boss_frost.glb`, Boss 3 gán `boss_sky.glb`)
+     - `override_colors: bool = false` (chỉ bật nếu muốn ghi đè màu vật liệu ngoài `.glb`; mặc định giữ vật liệu PBR chuẩn sinh từ Blender của từng `.glb`)
      - `attacks: Array[BossAttack] = []`
 2. **`[NEW]` `scripts/enemy/boss_projectile.gd` (`class_name BossProjectile extends Area3D`)**:
    - Đạn tầm xa do Boss bắn (`collision_layer = 0`, `collision_mask = 2` quét `Hurtbox` người chơi).
@@ -48,30 +49,38 @@
      - `@export var hover_height: float = 0.0` (`> 0`: Boss nhấc người lên độ cao này trong lúc tung chiêu rồi hạ xuống khi kết thúc — phục vụ Boss 3 không chiến!)
 4. **`[MODIFY]` `scripts/enemy/boss.gd`**:
    - Thêm `@export var profile: BossProfile` và `func apply_profile(p: BossProfile) -> void`:
-     - Gán `display_name`, `health.max_health` & `health.reset()`, `chase_speed`, `enraged_speed_multiplier`, `enrage_fraction`, `attacks`, `glow_color`, `model.scale = Vector3.ONE * p.model_scale`.
-     - Đổi màu vật liệu bề mặt (body/joint/eye) qua `surface_override_material` theo `p.body_color`, `p.joint_color`, `p.eye_color` (sau đó `SurfacePolish` vẫn hoạt động bình thường trên override).
-     - Gắn phụ kiện `p.attachment_scenes` lên `BoneAttachment3D` theo `p.attachment_bones` (và dọn phụ kiện cũ nếu gọi lại).
+     - Gán `display_name`, `health.max_health` & `health.reset()`, `chase_speed`, `enraged_speed_multiplier`, `enrage_fraction`, `attacks`, `glow_color`.
+     - Nếu `p.model_scene != null` và khác model hiện tại: thay thế node `Body/Model` bằng `p.model_scene.instantiate()`, đặt `model.scale = Vector3.ONE * p.model_scale`, dựng lại cache `_anim`, `_meshes` và gắn lại `boss_pad.tscn` lên `UpperArm_L`/`UpperArm_R` (`_bind_model()`), sau đó gọi lại `SurfacePolish` nếu có.
+     - Chỉ áp dụng override màu `body_color`/`joint_color`/`eye_color` khi `p.override_colors` bật (để giữ nguyên vật liệu PBR riêng của `boss_frost.glb` / `boss_sky.glb`).
    - Hỗ trợ `BossAttack` bắn `BossProjectile`: tại `_update_hits`, nếu `a.melee_enabled` thì bật `hitbox`; nếu `a.projectile_count > 0` thì sinh đạn từ ngực/tay Boss hướng về mục tiêu (tính cả độ cao `y` nếu người chơi đang bay `Phong Thăng`!).
    - Hỗ trợ `hover_height > 0`: nội suy nâng `body.position.y` (hoặc tạm tắt trọng lực bay lên rồi hạ mượt về `0`) trong thời gian chiêu, và đảm bảo `hurtbox` theo kịp hoặc `body` + `hurtbox` đồng bộ vị trí để người chơi bay lên đánh/bắn trúng được! *(Lưu ý `godot-physics`: nếu nâng cả Boss `CharacterBody3D` lên theo `velocity.y` bằng cách tạm bỏ trọng lực khi đang `hover`, thì `CollisionShape3D`, `Hurtbox` và `get_lock_point()` tự động nâng theo đồng bộ!)*
    - Cập nhật màu `_overlay`, `BossFX`, `LightingRig`, `BossBar` theo `glow_color` của Boss.
 
 ---
 
-### B. Dữ liệu 3 Boss & Phụ kiện (`data/boss/`, `scenes/enemy/attachments/`)
-1. **Phụ kiện 3D đơn giản bằng scene (`scenes/enemy/attachments/`)**:
-   - `[NEW]` `frost_crown.tscn`: Mảnh tinh thể băng lam gắn xương `Head`.
-   - `[NEW]` `frost_mantle.tscn`: Khối gai băng vai/lưng gắn xương `Chest`.
-   - `[NEW]` `sky_crest.tscn`: Mào sừng/vương miện vàng gắn xương `Head`.
-   - `[NEW]` `sky_wings.tscn`: Đôi cánh hình học phát sáng vàng cam gắn xương `Chest`.
+### B. Model Blender 5.3, Chiêu mới & 3 Boss Profile (`tools/`, `assets/characters/`, `data/boss/`)
+1. **Sinh 2 model Boss mới bằng Blender 5.3 (`[NEW] tools/build_boss_variants.py`)**:
+   - Kế thừa `tools/build_boss.py` (dùng chung 54 xương gốc + các clip chuẩn, giữ `UpperArm_L`/`UpperArm_R` tương thích `boss_pad.tscn`):
+   - **`assets/characters/boss_frost.glb`** (*Băng Vệ*):
+     - Thân giáp xanh băng đậm + khớp lam sáng + mắt băng phát sáng; vương miện tinh thể 5 đỉnh trên `Head`, gai băng nhọn trên `Chest` & cẳng tay `LowerArm_*`.
+     - Thêm clip `cast_frost` (frame 1..55, giơ hai tay tụ tinh thể băng rồi đẩy tia ra trước tại ~0.65 s).
+   - **`assets/characters/boss_sky.glb`** (*Thiên Khôi*):
+     - Thân giáp trắng bạc + khớp vàng kim + mắt vàng rực; mào mũ giáp vàng trên `Head`; **mở rộng thêm 2 xương cánh (`Wing_L`, `Wing_R`) con của `Chest`** dựng đôi cánh cơ khí/năng lượng phát sáng.
+     - Thêm clip `sky_hover` (dang & vỗ nhẹ `Wing_L`/`Wing_R` khi lơ lửng bắn đạn) và `sky_dive` (khép cánh lao xuống đập đất).
+   - Lệnh sinh:
+     ```powershell
+     & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python tools/build_boss_variants.py -- assets/characters/
+     ```
+     *(Chạy `D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --import` ngay sau khi xuất `.glb` để Godot import trước khi test/chụp ảnh.)*
 2. **Chiêu mới (`data/boss/`)**:
-   - `[NEW]` `frost_bolt.tres`: Tầm 5–22 m, `melee_enabled = false`, `projectile_count = 1`, `projectile_speed = 20.0`, `telegraph = LINE`, damage 22 — tia băng nhanh nhắm thẳng người chơi (kể cả khi đang bay).
-   - `[NEW]` `frost_fan.tres`: Tầm 3.5–18 m, `min_phase = 2` (hoặc có thể dùng từ phase 1 bản 3 tia, phase 2 bắn 5 tia), `projectile_count = 5`, `projectile_spread_deg = 42.0`, `projectile_speed = 15.0`, damage 16 mỗi tia — rất đã khi giơ `F Thất Tinh Kết Giới` đỡ cả chùm!
-   - `[NEW]` `sky_dive.tres`: Chiêu nhảy cao (`launch_velocity = 7.5`, `max_jump_distance = 13.0`) + sóng xung kích rộng `radius = 5.5`, damage 34.
-   - `[NEW]` `sky_barrage.tres`: Bay lơ lửng (`hover_height = 3.8`, `melee_enabled = false`, `projectile_count = 6`, `projectile_spread_deg = 50.0`, `hit_times = [0.7, 1.3]`, `projectile_color = Color(1.0, 0.7, 0.25)`), khuyến khích dùng `Phong Thăng` bay lên áp sát/trừng phạt khi Boss hạ xuống `recover`!
+   - `[NEW]` `frost_bolt.tres`: `clip = &"cast_frost"`, tầm 5–22 m, `melee_enabled = false`, `projectile_count = 1`, `projectile_speed = 20.0`, `telegraph = LINE`, damage 22.
+   - `[NEW]` `frost_fan.tres`: `clip = &"cast_frost"`, tầm 3.5–18 m, `min_phase = 2`, `projectile_count = 5`, `projectile_spread_deg = 42.0`, `projectile_speed = 15.0`, damage 16 mỗi tia.
+   - `[NEW]` `sky_dive.tres`: `clip = &"sky_dive"`, nhảy cao (`launch_velocity = 7.5`, `max_jump_distance = 13.0`) + sóng xung kích rộng `radius = 5.5`, damage 34.
+   - `[NEW]` `sky_barrage.tres`: `clip = &"sky_hover"`, bay lơ lửng (`hover_height = 3.8`, `melee_enabled = false`, `projectile_count = 6`, `projectile_spread_deg = 50.0`, `hit_times = [0.7, 1.3]`, `projectile_color = Color(1.0, 0.7, 0.25)`).
 3. **3 Hồ sơ Boss (`data/boss/profiles/`)**:
-   - `[NEW]` `iron_warden.tres` — **Thiết Khôi** (`300 HP`, `twilight_ruins.tres`, 5 chiêu cũ `slam`, `sweep`, `lunge`, `combo`, `jump_slam`).
-   - `[NEW]` `frost_warden.tres` — **Băng Vệ** (`380 HP`, `frost_sanctum.tres`, phụ kiện `frost_crown` + `frost_mantle`, chiêu `sweep`, `lunge`, `frost_bolt`, `frost_fan`).
-   - `[NEW]` `sky_sovereign.tres` — **Thiên Khôi** (`450 HP`, `ember_citadel.tres`, phụ kiện `sky_crest` + `sky_wings`, chiêu `slam`, `combo`, `jump_slam`, `sky_dive`, `sky_barrage`).
+   - `[NEW]` `iron_warden.tres` — **Thiết Khôi** (`300 HP`, `twilight_ruins.tres`, `model_scene = null`, 5 chiêu cũ).
+   - `[NEW]` `frost_warden.tres` — **Băng Vệ** (`380 HP`, `frost_sanctum.tres`, `model_scene = boss_frost.glb`, chiêu `sweep`, `lunge`, `frost_bolt`, `frost_fan`).
+   - `[NEW]` `sky_sovereign.tres` — **Thiên Khôi** (`450 HP`, `ember_citadel.tres`, `model_scene = boss_sky.glb`, chiêu `slam`, `combo`, `jump_slam`, `sky_dive`, `sky_barrage`).
 
 ---
 
@@ -105,7 +114,7 @@
 ## 3. Kế hoạch Kiểm thử & Chụp Screenshot
 
 1. **Test headless mới (`tests/`)** (thoát mã `0`, không rò rỉ node):
-   - `[NEW]` `tests/boss_profile_test.gd`: kiểm tra nạp 3 `.tres` profile, số liệu máu/chiêu hợp lệ, `Boss.apply_profile()` cập nhật đúng `display_name`, `max_health`, `attacks`, `glow_color`.
+   - `[NEW]` `tests/boss_profile_test.gd`: kiểm tra nạp 3 `.tres` profile, số liệu máu/chiêu hợp lệ, kiểm tra `boss_frost.glb` có clip `cast_frost` và `boss_sky.glb` có clip `sky_hover` / `sky_dive` + xương `Wing_L` / `Wing_R`, và `Boss.apply_profile()` cập nhật đúng `display_name`, `max_health`, `attacks`, `glow_color`.
    - `[NEW]` `tests/boss_projectile_test.gd`: kiểm tra `BossProjectile` di chuyển, trúng `Hurtbox` gây sát thương, và **bị `Barrier` (`Thất Tinh Kết Giới`) chặn khi bay từ phía trước (±70°)** nhưng xuyên qua khi bay từ sau lưng!
    - `[NEW]` `tests/training_dummy_test.gd`: kiểm tra `TrainingDummy` nhận sát thương qua `Hurtbox`, tính DPS đúng, tự hồi máu + reset sau thời gian chờ.
    - Chạy lại các test cốt lõi: `boss_attack_test.gd`, `boss_jump_test.gd`, `arena_director_test.gd`, `ward_caster_test.gd`, `check_scripts_compile.gd`, `check_audio_buses.gd`.

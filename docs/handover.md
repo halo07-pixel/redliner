@@ -61,7 +61,7 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 | Milestone | Mục tiêu chính | Trạng thái |
 | :--- | :--- | :--- |
 | **Milestone 1** | **Âm thanh toàn diện** (`default_bus_layout.tres`, `SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** (chi tiết: [milestone_1_plan.md](milestone_1_plan.md)) | **Đã xong & gộp vào `main`** — Đã kiểm thử headless (`sound_synth_test`, `arena_theme_test`, `arena_director_test`, `visual_materials_test`, `check_scripts_compile`, `check_audio_buses`) & duyệt 7 ảnh Forward+ qua `world_shots.gd` |
-| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới (*Băng Vệ* bắn đạn băng, *Thiên Khôi* không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B**: 2-3 phép mới (Lửa/Sét), vũ khí mới (Trọng Kiếm, Pháp Trượng) | *Đợt 2A đã lập đặc tả — Sẵn sàng triển khai trên nhánh `feature/m2-bosses`* |
+| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B**: 2-3 phép mới (Lửa/Sét), vũ khí mới (Trọng Kiếm, Pháp Trượng) | *Đợt 2A đã cập nhật đặc tả Blender 5.3 — Sẵn sàng triển khai trên nhánh `feature/m2-bosses`* |
 | **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | Chưa bắt đầu |
 | **Milestone 4** | **Hoàn thiện Vòng lặp Game**: Title Screen 3D, màn Tùy biến nhân vật (`CharacterVariant`), Chiến dịch Boss Rush nối tiếp các đấu trường | Chưa bắt đầu |
 
@@ -70,6 +70,10 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 ## 4. Lệnh Kiểm tra & Chụp Screenshot (Tham chiếu nhanh)
 
 - **Godot trên máy hiện tại**: `D:\Godot_v4.7.2-stable_win64_console.exe` (hoặc `D:\Godot_v4.7.2-stable_win64.exe`).
+- **Blender trên máy hiện tại**: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` (đã xác nhận bản `5.3.0`, chạy được lệnh nền `-b --python <script> -- <output.glb>`).
+  ```powershell
+  & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python tools/build_boss.py -- assets/characters/boss.glb
+  ```
 - **Import & chạy test**:
   ```powershell
   D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --import
