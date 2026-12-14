@@ -70,6 +70,12 @@ func cooldown_left() -> float:
 	return _cooldown
 
 
+func reset_cooldown() -> void:
+	_cooldown = 0.0
+	_lock_left = 0.0
+	abort_reinforce()
+
+
 func is_reinforcing() -> bool:
 	return _reinforcing
 

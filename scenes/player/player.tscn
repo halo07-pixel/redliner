@@ -1,4 +1,4 @@
-[gd_scene load_steps=70 format=3]
+[gd_scene load_steps=71 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -56,6 +56,7 @@
 [ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
 [ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="58_wardhud"]
 [ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="59_wardprofile"]
+[ext_resource type="Script" path="res://scripts/audio/combat_audio.gd" id="65_combataudio"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -187,6 +188,16 @@ flight = NodePath("../Flight")
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
 
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "barrier")]
+script = ExtResource("65_combataudio")
+player = NodePath("..")
+combat = NodePath("../Combat")
+melee_hitbox = NodePath("../Body/Hitbox")
+spell_hitbox = NodePath("../Body/SpellHitbox")
+spell_caster = NodePath("../Spell")
+barrage_rig = NodePath("../Body/BarrageRig")
+barrier = NodePath("../Barrier")
+
 [node name="FlightPoseRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "caster", "flight")]
 script = ExtResource("62_flightpose")
 model = NodePath("../Body/Model")
@@ -244,9 +255,10 @@ body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 swing = NodePath("../Body/Hitbox/Swing")
 
-[node name="MeleeFX" type="Node" parent="." node_paths=PackedStringArray("source")]
+[node name="MeleeFX" type="Node" parent="." node_paths=PackedStringArray("source", "hitbox")]
 script = ExtResource("33_meleefx")
 source = NodePath("..")
+hitbox = NodePath("../Body/Hitbox")
 
 [node name="Respawner" type="Node" parent="." node_paths=PackedStringArray("character", "health")]
 script = ExtResource("23_respawn")
@@ -260,7 +272,7 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
 offset_top = -70.0
-offset_right = 284.0
+offset_right = 219.0
 offset_bottom = -24.0
 grow_vertical = 0
 script = ExtResource("24_hbar")
@@ -409,7 +421,7 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
 offset_top = -122.0
-offset_right = 284.0
+offset_right = 219.0
 offset_bottom = -80.0
 grow_vertical = 0
 script = ExtResource("24_hbar")
@@ -424,7 +436,7 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
 offset_top = -174.0
-offset_right = 284.0
+offset_right = 219.0
 offset_bottom = -132.0
 grow_vertical = 0
 script = ExtResource("24_hbar")

@@ -508,6 +508,29 @@ func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
 	velocity.z += impulse.z
 
 
+func reset_to_spawn(spawn_transform: Transform3D) -> void:
+	if _state == State.FLY and _flight:
+		_flight.stop(FlightController.Reason.INTERRUPTED)
+	if _state == State.RAGDOLL and _ragdoll:
+		_ragdoll.stop(0.0)
+	_state = State.NORMAL
+	_state_timer = 0.0
+	_collision.disabled = false
+	_body.rotation.x = 0.0
+	_body.position = _body_rest_position
+	_set_crouching(false)
+	_set_aiming(false)
+	_set_sprinting(false)
+	if _roll_invulnerable:
+		_roll_invulnerable = false
+		invulnerable_changed.emit(false)
+	global_transform = spawn_transform
+	velocity = Vector3.ZERO
+	if not is_in_group(&"player"):
+		add_to_group(&"player")
+	recovered.emit()
+
+
 func _on_camera_yaw_changed(yaw: float) -> void:
 	_camera_yaw = yaw
 

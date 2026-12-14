@@ -11,15 +11,23 @@ const KEYS := [
 	["Shift", "Chạy nhanh"],
 	["Space", "Nhảy"],
 	["Ctrl (giữ)", "Ngồi"],
+	["Q", "Lăn né / Lướt khi bay"],
+	["Chuột trái", "Đánh cận chiến"],
 	["Chuột phải (giữ)", "Ngắm"],
+	["Chuột giữa", "Khóa mục tiêu"],
+	["1 - 5", "Thi triển phép"],
+	["F", "Thất Tinh Kết Giới"],
 	["R", "Ragdoll"],
-	["T", "Túi đồ (mặc gậy vào tay để đánh / dùng phép)"],
+	["T", "Túi đồ & Sách phép"],
+	["F1", "Bảng Sandbox"],
 	["Tab", "Menu"],
 ]
 
 @export var sensitivity: float = 0.003
 ## Giá trị khởi đầu của công tắc toàn Z; phải khớp SpellCaster.all_z.
 @export var all_z: bool = true
+@export var sfx_volume: float = 1.0
+@export var music_volume: float = 0.85
 
 var _panel_root: CenterContainer
 var _dim: ColorRect
@@ -80,6 +88,11 @@ func _build() -> void:
 	slider.value_changed.connect(_on_sensitivity_changed)
 	box.add_child(slider)
 
+	_set_bus_volume(&"SFX", sfx_volume)
+	_set_bus_volume(&"Music", music_volume)
+	_add_volume_slider(box, "Âm lượng SFX", &"SFX", sfx_volume, _on_sfx_volume_changed)
+	_add_volume_slider(box, "Âm lượng Nhạc", &"Music", music_volume, _on_music_volume_changed)
+
 	var all_z_box := CheckButton.new()
 	all_z_box.text = "RUNE toàn Z (mọi phép chỉ gõ phím Z)"
 	all_z_box.button_pressed = all_z
@@ -119,3 +132,39 @@ func _on_sensitivity_changed(value: float) -> void:
 func _on_all_z_toggled(enabled: bool) -> void:
 	all_z = enabled
 	all_z_changed.emit(enabled)
+
+
+func _add_volume_slider(box: VBoxContainer, title_text: String, bus_name: StringName,
+		initial: float, callback: Callable) -> void:
+	var label := Label.new()
+	label.text = title_text
+	box.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	var idx := AudioServer.get_bus_index(bus_name)
+	slider.value = sqrt(AudioServer.get_bus_volume_linear(idx)) if idx >= 0 and not AudioServer.is_bus_mute(idx) else initial
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.value_changed.connect(callback)
+	box.add_child(slider)
+
+
+func _on_sfx_volume_changed(value: float) -> void:
+	sfx_volume = value
+	_set_bus_volume(&"SFX", value)
+
+
+func _on_music_volume_changed(value: float) -> void:
+	music_volume = value
+	_set_bus_volume(&"Music", value)
+
+
+static func _set_bus_volume(bus_name: StringName, slider01: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return
+	var gain := clampf(slider01, 0.0, 1.0)
+	AudioServer.set_bus_mute(idx, gain <= 0.0)
+	if gain > 0.0:
+		AudioServer.set_bus_volume_linear(idx, gain * gain)

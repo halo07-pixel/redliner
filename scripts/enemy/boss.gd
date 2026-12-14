@@ -65,6 +65,7 @@ const LOOPING_CLIPS: Array[StringName] = [&"idle", &"walk", &"run"]
 var _state: State = State.IDLE
 var _phase: int = 1
 var _pending_enrage: bool = false
+var ai_enabled: bool = true
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
 var _base_scale: Vector3 = Vector3.ONE
@@ -139,7 +140,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	if _state == State.DEAD:
+	if _state == State.DEAD or not ai_enabled:
 		_apply_move(Vector3.ZERO, delta)
 		move_and_slide()
 		return
@@ -213,6 +214,38 @@ func _tick_roar(delta: float) -> void:
 		_state = State.CHASE
 		_think_left = 0.4
 		_play(&"run", 1.0)
+
+
+func set_ai_enabled(enabled: bool) -> void:
+	ai_enabled = enabled
+	if not enabled:
+		velocity = Vector3.ZERO
+		if hitbox:
+			hitbox.deactivate()
+		if _telegraph:
+			_telegraph.clear()
+		_set_glow(0.0)
+		_set_vulnerable(false)
+		if _state != State.DEAD:
+			_state = State.IDLE
+			_play(&"idle")
+
+
+func force_phase_2() -> void:
+	if _phase >= 2 or _state == State.DEAD:
+		return
+	var target_hp := health.max_health * maxf(enrage_fraction - 0.05, 0.1)
+	if health.current > target_hp:
+		health.current = target_hp
+		health.changed.emit(health.current, health.max_health)
+	_pending_enrage = false
+	if ai_enabled:
+		_start_roar()
+	else:
+		_phase = 2
+		phase_changed.emit(2)
+		_drop_pads()
+		_play_clip(&"roar", 1.0)
 
 
 func _start_roar() -> void:

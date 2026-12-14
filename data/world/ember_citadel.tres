@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ArenaTheme" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/arena_theme.gd" id="1_theme"]
+
+[resource]
+script = ExtResource("1_theme")
+display_name = "Thành trì Tàn tro"
+floor_color = Color(0.36, 0.31, 0.30, 1)
+stone_color = Color(0.28, 0.24, 0.23, 1)
+rune_glow_color = Color(1.0, 0.42, 0.12, 1)
+torch_color = Color(1.0, 0.48, 0.16, 1)
+sky_top_color = Color(0.16, 0.07, 0.08, 1)
+sky_horizon_color = Color(0.52, 0.24, 0.16, 1)
+sun_color = Color(1.0, 0.68, 0.45, 1)
+sun_energy = 1.35
+fog_color = Color(0.45, 0.22, 0.16, 1)
+fog_density = 0.0055
+ambient_particle_color = Color(1.0, 0.55, 0.22, 0.75)

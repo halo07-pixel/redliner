@@ -25,10 +25,12 @@ var _fade: Tween
 
 func _ready() -> void:
 	_wind = AudioStreamPlayer.new()
+	_wind.bus = &"SFX"
 	_wind.stream = make_wind_loop()
 	_wind.volume_db = WIND_SILENT_DB
 	add_child(_wind)
 	_burst = AudioStreamPlayer.new()
+	_burst.bus = &"SFX"
 	_burst.stream = make_dash_burst()
 	_burst.volume_db = DASH_VOLUME_DB
 	add_child(_burst)

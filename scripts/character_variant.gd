@@ -17,12 +17,25 @@ const TEAM_COLORS: Dictionary = {
 	Team.GREEN: Color(0.32, 0.72, 0.42),
 	Team.YELLOW: Color(0.92, 0.78, 0.30),
 }
+const TEAM_NAMES: Dictionary = {
+	Team.NEUTRAL: "Trung lập",
+	Team.RED: "Đỏ",
+	Team.BLUE: "Xanh dương",
+	Team.GREEN: "Xanh lá",
+	Team.YELLOW: "Vàng",
+}
 ## Kích thước model theo từng kiểu thân hình (x = ngang, y = cao, z = dày).
 const BUILD_SCALES: Dictionary = {
 	Build.NORMAL: Vector3(1.0, 1.0, 1.0),
 	Build.TALL: Vector3(1.0, 1.1, 1.0),
 	Build.SHORT: Vector3(1.0, 0.9, 1.0),
 	Build.STOCKY: Vector3(1.18, 1.0, 1.18),
+}
+const BUILD_NAMES: Dictionary = {
+	Build.NORMAL: "Cân đối",
+	Build.TALL: "Cao",
+	Build.SHORT: "Thấp",
+	Build.STOCKY: "Vạm vỡ",
 }
 const JOINT_DARKEN: float = 0.38
 ## Viền sáng (rim) để nhân vật tách khỏi nền tối; khớp hơi kim loại để bắt sáng.
@@ -63,6 +76,14 @@ func cycle_team() -> void:
 
 func cycle_build() -> void:
 	build = ((int(build) + 1) % Build.size()) as Build
+
+
+func team_display_name() -> String:
+	return TEAM_NAMES.get(team, "Trung lập")
+
+
+func build_display_name() -> String:
+	return BUILD_NAMES.get(build, "Cân đối")
 
 
 func _apply_team() -> void:

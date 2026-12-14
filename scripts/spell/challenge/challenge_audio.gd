@@ -23,6 +23,7 @@ var _fail: AudioStreamWAV
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
+	_player.bus = &"SFX"
 	_player.volume_db = VOLUME_DB
 	_player.max_polyphony = 4  # gõ một mạch không cắt tiếng trước
 	add_child(_player)

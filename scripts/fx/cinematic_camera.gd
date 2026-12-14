@@ -44,11 +44,16 @@ const SHOULDER_TIME := 0.4
 @export var camera_rig: CameraRig
 @export var player: CharacterBody3D
 @export var player_health: Health
-@export var boss: Boss
+@export var boss: Boss:
+	set(value):
+		boss = value
+		if is_inside_tree():
+			_bind_boss_internal(value)
 @export var lock_on: LockOn
 @export var spell_caster: SpellCaster
 
 var _slow_token: int = 0
+var _bound_boss: Boss
 
 
 func _ready() -> void:
@@ -60,16 +65,38 @@ func _ready() -> void:
 	if player_health and HIT_STOP_ENABLED:
 		player_health.damaged.connect(_on_damage_taken)
 	if boss:
-		if DEAL_STOP_ENABLED and boss.health:
-			boss.health.damaged.connect(_on_boss_hurt)
-		if ROAR_ENABLED:
-			boss.phase_changed.connect(_on_boss_phase_changed)
-		if DEATH_ENABLED:
-			boss.defeated.connect(_on_boss_defeated)
+		bind_boss(boss)
 	if spell_caster and SPELL_RECOIL_ENABLED:
 		spell_caster.released.connect(_on_spell_released)
 	if lock_on and SHOULDER_ENABLED:
 		lock_on.target_changed.connect(_on_lock_target_changed)
+
+
+func bind_boss(new_boss: Boss) -> void:
+	boss = new_boss
+	if is_inside_tree():
+		_bind_boss_internal(new_boss)
+
+
+func _bind_boss_internal(new_boss: Boss) -> void:
+	if _bound_boss == new_boss and is_instance_valid(_bound_boss):
+		return
+	if is_instance_valid(_bound_boss):
+		if _bound_boss.health and _bound_boss.health.damaged.is_connected(_on_boss_hurt):
+			_bound_boss.health.damaged.disconnect(_on_boss_hurt)
+		if _bound_boss.phase_changed.is_connected(_on_boss_phase_changed):
+			_bound_boss.phase_changed.disconnect(_on_boss_phase_changed)
+		if _bound_boss.defeated.is_connected(_on_boss_defeated):
+			_bound_boss.defeated.disconnect(_on_boss_defeated)
+	_bound_boss = new_boss
+	if not is_instance_valid(_bound_boss):
+		return
+	if DEAL_STOP_ENABLED and _bound_boss.health:
+		_bound_boss.health.damaged.connect(_on_boss_hurt)
+	if ROAR_ENABLED:
+		_bound_boss.phase_changed.connect(_on_boss_phase_changed)
+	if DEATH_ENABLED:
+		_bound_boss.defeated.connect(_on_boss_defeated)
 
 
 func _exit_tree() -> void:

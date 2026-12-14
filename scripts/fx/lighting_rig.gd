@@ -45,7 +45,12 @@ const GRADE_CONTRAST := 1.08
 const GRADE_SATURATION := 0.9
 
 @export var world_environment: WorldEnvironment
-@export var boss: Boss
+@export var sun: DirectionalLight3D
+@export var boss: Boss:
+	set(value):
+		boss = value
+		if is_inside_tree():
+			_bind_boss_internal(value)
 @export var lock_on: LockOn
 
 var _boss_light: OmniLight3D
@@ -53,14 +58,59 @@ var _vignette_material: ShaderMaterial
 var _attributes: CameraAttributesPractical
 var _tween: Tween
 var _target: Node3D
+var _bound_boss: Boss
 
 
 func _ready() -> void:
 	set_process(false)
+	if sun == null and get_parent():
+		sun = get_parent().get_node_or_null("Sun") as DirectionalLight3D
 	_setup_grade()
 	_setup_vignette()
 	_setup_dof()
 	_setup_boss_light()
+
+
+## Đồng bộ bầu trời, sương và mặt trời theo ArenaTheme.
+func apply_theme(theme: ArenaTheme) -> void:
+	if theme == null:
+		return
+	if world_environment and world_environment.environment:
+		var env := world_environment.environment
+		if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
+			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+			sky_mat.sky_top_color = theme.sky_top_color
+			sky_mat.sky_horizon_color = theme.sky_horizon_color
+			sky_mat.ground_horizon_color = theme.sky_horizon_color
+			sky_mat.ground_bottom_color = theme.sky_top_color.darkened(0.35)
+		env.ambient_light_color = theme.sky_horizon_color.lerp(theme.sun_color, 0.2)
+		env.fog_light_color = theme.fog_color
+		env.fog_density = theme.fog_density
+		env.volumetric_fog_albedo = theme.fog_color.lerp(Color.WHITE, 0.25)
+	if sun == null and get_parent():
+		sun = get_parent().get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		sun.light_color = theme.sun_color
+		sun.light_energy = theme.sun_energy
+
+
+func bind_boss(new_boss: Boss) -> void:
+	boss = new_boss
+	if is_inside_tree():
+		_bind_boss_internal(new_boss)
+
+
+func _bind_boss_internal(new_boss: Boss) -> void:
+	if _bound_boss == new_boss and is_instance_valid(_bound_boss):
+		return
+	if is_instance_valid(_bound_boss) and _bound_boss.glow_changed.is_connected(_on_boss_glow_changed):
+		_bound_boss.glow_changed.disconnect(_on_boss_glow_changed)
+	_bound_boss = new_boss
+	if _boss_light:
+		_boss_light.visible = false
+		_boss_light.light_energy = 0.0
+	if is_instance_valid(_bound_boss) and BOSS_LIGHT_ENABLED and _boss_light:
+		_bound_boss.glow_changed.connect(_on_boss_glow_changed)
 
 
 func _setup_grade() -> void:
@@ -130,9 +180,6 @@ func _setup_dof() -> void:
 func _setup_boss_light() -> void:
 	if not BOSS_LIGHT_ENABLED:
 		return
-	if boss == null:
-		push_warning("LightingRig: chưa gán boss, bỏ qua đèn báo đòn.")
-		return
 	_boss_light = OmniLight3D.new()
 	_boss_light.top_level = true
 	_boss_light.light_color = BOSS_LIGHT_COLOR
@@ -141,11 +188,18 @@ func _setup_boss_light() -> void:
 	_boss_light.shadow_enabled = false
 	_boss_light.visible = false
 	add_child(_boss_light)
-	boss.glow_changed.connect(_on_boss_glow_changed)
+	if boss == null:
+		push_warning("LightingRig: chưa gán boss, bỏ qua đèn báo đòn.")
+		return
+	_bound_boss = boss
+	if not boss.glow_changed.is_connected(_on_boss_glow_changed):
+		boss.glow_changed.connect(_on_boss_glow_changed)
 
 
 # ---------------------------------------------------------------- signal
 func _on_boss_glow_changed(amount: float) -> void:
+	if not is_instance_valid(boss):
+		return
 	var k := clampf(amount, 0.0, 1.0)
 	_boss_light.visible = k > 0.01
 	_boss_light.light_energy = BOSS_LIGHT_MAX_ENERGY * k

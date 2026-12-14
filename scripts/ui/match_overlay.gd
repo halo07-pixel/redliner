@@ -1,0 +1,123 @@
+class_name MatchOverlay
+extends Control
+## Màn hình kết thúc trận ("ĐÃ HẠ GỤC" / "GỤC NGÃ"): hiện thời gian, sát thương, nút Đấu lại và Chuyển Sandbox.
+
+@export var director: ArenaDirector
+
+var _dim: ColorRect
+var _panel_root: CenterContainer
+var _title_label: Label
+var _stats_label: Label
+var _rematch_btn: Button
+var _sandbox_btn: Button
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build()
+	_set_shown(false)
+	if director:
+		director.state_changed.connect(_on_state_changed)
+
+
+func _build() -> void:
+	_dim = ColorRect.new()
+	_dim.color = Color(0.02, 0.02, 0.04, 0.58)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_dim)
+
+	_panel_root = CenterContainer.new()
+	_panel_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panel_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_panel_root)
+
+	var panel := PanelContainer.new()
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_bottom", 22)
+	panel.add_child(margin)
+	_panel_root.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.custom_minimum_size = Vector2(340, 0)
+	margin.add_child(box)
+
+	_title_label = Label.new()
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.add_theme_font_size_override("font_size", 32)
+	box.add_child(_title_label)
+
+	_stats_label = Label.new()
+	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stats_label.add_theme_font_size_override("font_size", 18)
+	box.add_child(_stats_label)
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 14)
+	box.add_child(buttons)
+
+	_rematch_btn = Button.new()
+	_rematch_btn.text = "Đấu lại"
+	_rematch_btn.custom_minimum_size = Vector2(140, 38)
+	_rematch_btn.focus_mode = Control.FOCUS_ALL
+	_rematch_btn.pressed.connect(_on_rematch_pressed)
+	buttons.add_child(_rematch_btn)
+
+	_sandbox_btn = Button.new()
+	_sandbox_btn.text = "Chuyển Sandbox"
+	_sandbox_btn.custom_minimum_size = Vector2(160, 38)
+	_sandbox_btn.focus_mode = Control.FOCUS_ALL
+	_sandbox_btn.pressed.connect(_on_sandbox_pressed)
+	buttons.add_child(_sandbox_btn)
+
+
+func _on_state_changed(new_state: int) -> void:
+	if new_state == ArenaDirector.MatchState.VICTORY:
+		_show_result(true)
+	elif new_state == ArenaDirector.MatchState.DEFEAT:
+		_show_result(false)
+	else:
+		_set_shown(false)
+
+
+func _show_result(victory: bool) -> void:
+	_title_label.text = "ĐÃ HẠ GỤC" if victory else "GỤC NGÃ"
+	_title_label.add_theme_color_override("font_color",
+		Color(1.0, 0.85, 0.35) if victory else Color(0.95, 0.28, 0.25))
+	var t := director.elapsed_time if director else 0.0
+	var dmg := director.damage_dealt if director else 0.0
+	_stats_label.text = "Thời gian: %.1f s   ·   Sát thương: %d" % [t, roundi(dmg)]
+	_set_shown(true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _rematch_btn:
+		_rematch_btn.grab_focus()
+
+
+func is_open() -> bool:
+	return _panel_root != null and _panel_root.visible
+
+
+func _set_shown(shown: bool) -> void:
+	_dim.visible = shown
+	_panel_root.visible = shown
+
+
+func _on_rematch_pressed() -> void:
+	_set_shown(false)
+	if director:
+		director.reset_encounter()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_sandbox_pressed() -> void:
+	_set_shown(false)
+	if director:
+		director.set_mode(ArenaDirector.Mode.SANDBOX)
+		director.reset_encounter()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

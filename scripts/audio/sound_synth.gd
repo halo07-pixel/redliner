@@ -1,0 +1,320 @@
+class_name SoundSynth
+extends RefCounted
+## Bộ tổng hợp âm thanh procedural (AudioStreamWAV 16-bit mono 44.1 kHz) không cần file âm thanh ngoài.
+
+const MIX_RATE := 44100
+const BASE_SEED := 20261214
+const PCM_PEAK := 30000.0
+
+
+static func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var count := samples.size()
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var clamped := clampf(samples[i], -1.0, 1.0)
+		data.encode_s16(i * 2, int(clamped * PCM_PEAK))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = MIX_RATE
+	stream.data = data
+	if loop and count > 0:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = count
+	return stream
+
+
+static func _crossfade_loop(raw: PackedFloat32Array, fade_samples: int) -> PackedFloat32Array:
+	var count := maxi(raw.size() - fade_samples, 1)
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var peak := 0.0001
+	for i in count:
+		var v := raw[i] if i >= fade_samples else lerpf(raw[count + i], raw[i], float(i) / float(fade_samples))
+		out[i] = v
+		peak = maxf(peak, absf(v))
+	for i in count:
+		out[i] = out[i] / peak * 0.72
+	return out
+
+
+## Tiếng vung gậy cận chiến: quét nhiễu lọc + sóng trầm ngắn.
+static func make_swing_whoosh() -> AudioStreamWAV:
+	var length := 0.18
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 1
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * pow(1.0 - t, 0.7)
+		var cutoff := lerpf(0.32, 0.08, t)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * cutoff
+		phase += TAU * lerpf(230.0, 85.0, t) / MIX_RATE
+		samples[i] = (lp * 1.3 + sin(phase) * 0.35) * env
+	return _make_wav(samples)
+
+
+## Tiếng trúng đòn theo ImpactTier.Level (LIGHT / MEDIUM / HEAVY).
+static func make_impact(tier: int) -> AudioStreamWAV:
+	var level := clampi(tier, ImpactTier.Level.LIGHT, ImpactTier.Level.HEAVY)
+	var durations := [0.13, 0.19, 0.28]
+	var freqs_start := [180.0, 140.0, 105.0]
+	var freqs_end := [65.0, 48.0, 32.0]
+	var length: float = durations[level]
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 10 + level
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	var click_phase := 0.0
+	var gain := 0.75 + 0.12 * float(level)
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 40.0, 1.0)
+		var env := pow(1.0 - t, 2.2) * attack
+		phase += TAU * lerpf(freqs_start[level], freqs_end[level], t) / MIX_RATE
+		click_phase += TAU * lerpf(950.0, 260.0, minf(t * 3.0, 1.0)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.45, 0.09, t)
+		var punch := sin(phase) * (0.7 + 0.1 * float(level))
+		var snap := sin(click_phase) * pow(1.0 - minf(t * 4.0, 1.0), 2.0) * 0.45
+		samples[i] = (punch + snap + lp * 0.65) * env * gain
+	return _make_wav(samples)
+
+
+## Tiếng lăn né: luồng khí mềm.
+static func make_roll_whoosh() -> AudioStreamWAV:
+	var length := 0.24
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 20
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * 0.85
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.18, 0.05, t)
+		samples[i] = lp * 1.4 * env
+	return _make_wav(samples)
+
+
+## Tiếng tiếp đất: thịch trầm + bụi nhẹ.
+static func make_land_thud() -> AudioStreamWAV:
+	var length := 0.16
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 30
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 2.6) * minf(float(i) / 45.0, 1.0)
+		phase += TAU * lerpf(95.0, 36.0, t) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.12
+		samples[i] = (sin(phase) * 0.8 + lp * 0.5) * env
+	return _make_wav(samples)
+
+
+## Tiếng tụ phép: hòa âm nâng cao dần.
+static func make_spell_charge() -> AudioStreamWAV:
+	var length := 0.34
+	var total := int(length * MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * 0.75
+		var f := lerpf(260.0, 520.0, t)
+		p1 += TAU * f / MIX_RATE
+		p2 += TAU * (f * 1.498) / MIX_RATE
+		samples[i] = (sin(p1) * 0.65 + sin(p2) * 0.35) * env
+	return _make_wav(samples)
+
+
+## Tiếng bắn tia phép chính: nổ năng lượng + quét tần số cao xuống trầm.
+static func make_spell_beam() -> AudioStreamWAV:
+	var length := 0.45
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 40
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 60.0, 1.0)
+		var env := pow(1.0 - t, 1.7) * attack
+		var f := lerpf(780.0, 150.0, pow(t, 0.75))
+		p1 += TAU * f / MIX_RATE
+		p2 += TAU * (f * 2.0) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.38, 0.07, t)
+		samples[i] = (sin(p1) * 0.55 + sin(p2) * 0.25 + lp * 0.75) * env
+	return _make_wav(samples)
+
+
+## Tiếng đạn Vạn Pháp Trận chạm đích.
+static func make_barrage_bolt() -> AudioStreamWAV:
+	var length := 0.14
+	var total := int(length * MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 2.4) * minf(float(i) / 30.0, 1.0)
+		p1 += TAU * lerpf(920.0, 320.0, t) / MIX_RATE
+		p2 += TAU * lerpf(1380.0, 480.0, t) / MIX_RATE
+		samples[i] = (sin(p1) * 0.65 + sin(p2) * 0.3) * env
+	return _make_wav(samples)
+
+
+## Tiếng Thất Tinh Kết Giới: raise / upgrade / absorb / break.
+static func make_ward_sound(kind: StringName) -> AudioStreamWAV:
+	match kind:
+		&"raise":
+			return _make_chime([330.0, 495.0, 660.0], 0.32, 0.0)
+		&"upgrade":
+			return _make_chime([440.0, 660.0, 880.0, 1100.0], 0.36, 120.0)
+		&"absorb":
+			return _make_chime([580.0, 870.0], 0.20, -140.0)
+		&"break":
+			return _make_shatter(0.38)
+	return _make_chime([440.0], 0.2, 0.0)
+
+
+static func _make_chime(freqs: Array, length: float, sweep: float) -> AudioStreamWAV:
+	var total := int(length * MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var phases := PackedFloat64Array()
+	phases.resize(freqs.size())
+	var weight := 1.0 / maxf(float(freqs.size()), 1.0)
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.9) * minf(float(i) / 70.0, 1.0)
+		var sum := 0.0
+		for k in freqs.size():
+			var f := float(freqs[k]) + sweep * t
+			phases[k] += TAU * maxf(f, 40.0) / MIX_RATE
+			sum += sin(phases[k]) * weight
+		samples[i] = sum * env * 0.85
+	return _make_wav(samples)
+
+
+static func _make_shatter(length: float) -> AudioStreamWAV:
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 50
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.8) * minf(float(i) / 35.0, 1.0)
+		p1 += TAU * lerpf(1100.0, 190.0, t) / MIX_RATE
+		p2 += TAU * lerpf(1470.0, 230.0, t) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.6, 0.15, t)
+		samples[i] = (sin(p1) * 0.35 + sin(p2) * 0.3 + lp * 0.8) * env
+	return _make_wav(samples)
+
+
+## Tiếng gầm Boss khi chuyển Phase 2 / gục ngã.
+static func make_boss_roar() -> AudioStreamWAV:
+	var length := 1.25
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 60
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	var mod_p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var swell := minf(t / 0.18, 1.0) * pow(1.0 - maxf(t - 0.2, 0.0) / 0.8, 1.35)
+		mod_p += TAU * 22.0 / MIX_RATE
+		var base_f := lerpf(78.0, 48.0, t) + sin(mod_p) * 9.0
+		p1 += TAU * base_f / MIX_RATE
+		p2 += TAU * (base_f * 1.5) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.16
+		var growl := tanh((sin(p1) * 0.8 + sin(p2) * 0.45) * 1.6)
+		samples[i] = (growl * 0.72 + lp * 0.65) * swell
+	return _make_wav(samples)
+
+
+## Tiếng đập đất Boss: sub-bass nặng + đá vỡ.
+static func make_boss_slam() -> AudioStreamWAV:
+	var length := 0.55
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 70
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var phase := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 2.1) * minf(float(i) / 45.0, 1.0)
+		phase += TAU * lerpf(115.0, 28.0, pow(t, 0.65)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.35, 0.06, t)
+		samples[i] = (sin(phase) * 0.85 + lp * 0.7) * env
+	return _make_wav(samples)
+
+
+## Loop nhạc nền hòa âm nối đầu-đuôi mượt cho các trạng thái: idle / combat / enraged.
+static func make_ambient_loop(mode: StringName) -> AudioStreamWAV:
+	var length := 3.6
+	var fade_secs := 0.4
+	var total := int(length * MIX_RATE)
+	var fade := int(fade_secs * MIX_RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(total)
+
+	var freqs: Array[float] = [110.0, 164.81, 220.0]  # A2, E3, A3
+	var pulse_hz := 0.5
+	var pulse_depth := 0.15
+	var grit := 0.0
+	match mode:
+		&"combat":
+			freqs = [82.41, 123.47, 164.81, 246.94]  # E2, B2, E3, B3
+			pulse_hz = 2.0
+			pulse_depth = 0.28
+			grit = 0.12
+		&"enraged":
+			freqs = [65.41, 98.0, 130.81, 185.0]  # C2, G2, C3, F#3
+			pulse_hz = 3.5
+			pulse_depth = 0.38
+			grit = 0.22
+
+	var phases := PackedFloat64Array()
+	phases.resize(freqs.size())
+	var lfo := 0.0
+	for i in total:
+		lfo += TAU * pulse_hz / MIX_RATE
+		var mod := (1.0 - pulse_depth) + pulse_depth * (0.5 + 0.5 * sin(lfo))
+		var sum := 0.0
+		for k in freqs.size():
+			phases[k] += TAU * freqs[k] / MIX_RATE
+			var wave := sin(phases[k])
+			if grit > 0.0:
+				wave = lerpf(wave, tanh(wave * 2.2), grit)
+			sum += wave / float(freqs.size())
+		raw[i] = sum * mod
+	return _make_wav(_crossfade_loop(raw, fade), true)

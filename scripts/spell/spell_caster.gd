@@ -213,6 +213,11 @@ func cooldown_left(id: StringName) -> float:
 	return _cooldowns.get(id, 0.0)
 
 
+func reset_cooldowns() -> void:
+	_cooldowns.clear()
+	_lock_left = 0.0
+
+
 ## Bắt đầu thi triển. Trả về false nếu không được (đang bận, hết mana, chưa mặc gậy, ...).
 ## Các lý do người chơi có thể sửa được thì báo qua `denied`; còn lại (đang hồi chiêu, đang bị chặn) im lặng.
 func begin(skill: SpellSkill) -> bool:

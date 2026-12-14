@@ -1,21 +1,23 @@
 class_name BossFX
 extends Node
 ## Hiệu ứng thể hiện trạng thái của boss: tàn lửa và khói bốc ra khi máu thấp, sóng xung kích
-## khi chạm đất, sóng áp lực + đèn đỏ khi gầm ở giai đoạn 2, bùng tàn lửa khi chết.
+## khi chạm đất, sóng áp lực + tia lửa vỡ giáp vai + đèn đỏ khi vào Phase 2, vòng sáng thu hẹp + bùng hạt khi chết.
 ## Chỉ nghe signal của Boss và Health (nối trong world.tscn), không điều khiển logic boss.
 
-## Thân trên của boss (cục bộ): nơi tàn lửa và khói bốc ra.
 const LEAK_POINT := Vector3(0.0, 2.1, 0.15)
-## Bắt đầu rò tàn lửa khi mất quá tỉ lệ máu này; đạt tối đa khi máu cạn.
 const LEAK_START := 0.25
 const EMBER_COLOR := Color(1.0, 0.45, 0.15)
 const SMOKE_COLOR := Color(0.12, 0.1, 0.1, 0.55)
 const RING_COLOR := Color(1.0, 0.3, 0.12)
+const PHASE2_SPARK_COLOR := Color(1.0, 0.72, 0.25)
+const DEFEAT_RING_COLOR := Color(1.0, 0.82, 0.45)
 const RING_TIME := 0.55
 const ROAR_RING_SCALE := 16.0
 const ROAR_LIGHT_ENERGY := 6.0
 const ROAR_LIGHT_TIME := 0.9
 const DEATH_EMBERS := 160
+const PHASE2_SPARKS := 80
+const PHASE2_EMBER_FLOOR := 0.75
 
 const RING_SHADER_CODE := """
 shader_type spatial;
@@ -34,23 +36,44 @@ void fragment() {
 
 var _embers: GPUParticles3D
 var _smoke: GPUParticles3D
+var _phase_sparks: GPUParticles3D
 var _death_embers: GPUParticles3D
 var _roar_light: OmniLight3D
 var _ring_shader: Shader
+var _phase: int = 1
+var _attached_boss: Node3D
 
 
 func _ready() -> void:
-	if boss == null:
-		return
 	_ring_shader = Shader.new()
 	_ring_shader.code = RING_SHADER_CODE
-	_embers = _make_particles(70, 1.4, 0.07, EMBER_COLOR, true, Vector3(0.0, 1.6, 0.0))
+	if boss:
+		bind_boss(boss)
+
+
+func bind_boss(new_boss: Node3D) -> void:
+	_disconnect_boss_signals()
+	_clear_attachments()
+	boss = new_boss
+	_attached_boss = new_boss
+	_phase = 1
+	if boss == null:
+		return
+	_embers = _make_particles(85, 1.4, 0.08, EMBER_COLOR, true, Vector3(0.0, 1.6, 0.0))
 	_smoke = _make_particles(40, 2.2, 0.35, SMOKE_COLOR, false, Vector3(0.0, 0.9, 0.0))
+	_phase_sparks = _make_particles(PHASE2_SPARKS, 0.85, 0.09, PHASE2_SPARK_COLOR, true, Vector3.UP)
+	var ppm := _phase_sparks.process_material as ParticleProcessMaterial
+	ppm.spread = 180.0
+	ppm.initial_velocity_min = 4.0
+	ppm.initial_velocity_max = 10.0
+	ppm.gravity = Vector3(0.0, -5.0, 0.0)
+	_phase_sparks.one_shot = true
+	_phase_sparks.explosiveness = 1.0
 	_death_embers = _make_particles(DEATH_EMBERS, 1.8, 0.09, EMBER_COLOR, true, Vector3(0.0, 2.2, 0.0))
-	var pm := _death_embers.process_material as ParticleProcessMaterial
-	pm.spread = 180.0
-	pm.initial_velocity_min = 3.0
-	pm.initial_velocity_max = 9.0
+	var dpm := _death_embers.process_material as ParticleProcessMaterial
+	dpm.spread = 180.0
+	dpm.initial_velocity_min = 3.5
+	dpm.initial_velocity_max = 10.5
 	_death_embers.one_shot = true
 	_death_embers.explosiveness = 1.0
 	_roar_light = OmniLight3D.new()
@@ -60,9 +83,50 @@ func _ready() -> void:
 	_roar_light.shadow_enabled = false
 	_roar_light.position = Vector3(0.0, 2.0, 0.0)
 	boss.add_child(_roar_light)
-	for system in [_embers, _smoke, _death_embers]:
+	for system in [_embers, _smoke, _phase_sparks, _death_embers]:
 		system.position = LEAK_POINT
 		boss.add_child(system)
+	_connect_boss_signals()
+
+
+func _connect_boss_signals() -> void:
+	if not is_instance_valid(_attached_boss):
+		return
+	if _attached_boss.has_signal(&"ground_impact") and not _attached_boss.is_connected(&"ground_impact", on_ground_impact):
+		_attached_boss.connect(&"ground_impact", on_ground_impact)
+	if _attached_boss.has_signal(&"phase_changed") and not _attached_boss.is_connected(&"phase_changed", on_phase_changed):
+		_attached_boss.connect(&"phase_changed", on_phase_changed)
+	if _attached_boss.has_signal(&"defeated") and not _attached_boss.is_connected(&"defeated", on_defeated):
+		_attached_boss.connect(&"defeated", on_defeated)
+	var h := _attached_boss.get_node_or_null("Health") as Health
+	if h and not h.changed.is_connected(on_health_changed):
+		h.changed.connect(on_health_changed)
+
+
+func _disconnect_boss_signals() -> void:
+	if not is_instance_valid(_attached_boss):
+		return
+	if _attached_boss.has_signal(&"ground_impact") and _attached_boss.is_connected(&"ground_impact", on_ground_impact):
+		_attached_boss.disconnect(&"ground_impact", on_ground_impact)
+	if _attached_boss.has_signal(&"phase_changed") and _attached_boss.is_connected(&"phase_changed", on_phase_changed):
+		_attached_boss.disconnect(&"phase_changed", on_phase_changed)
+	if _attached_boss.has_signal(&"defeated") and _attached_boss.is_connected(&"defeated", on_defeated):
+		_attached_boss.disconnect(&"defeated", on_defeated)
+	var h := _attached_boss.get_node_or_null("Health") as Health
+	if h and h.changed.is_connected(on_health_changed):
+		h.changed.disconnect(on_health_changed)
+
+
+func _clear_attachments() -> void:
+	for n in [_embers, _smoke, _phase_sparks, _death_embers, _roar_light]:
+		if is_instance_valid(n):
+			n.queue_free()
+	_embers = null
+	_smoke = null
+	_phase_sparks = null
+	_death_embers = null
+	_roar_light = null
+	_attached_boss = null
 
 
 ## Nối với `changed` của Health của Boss.
@@ -71,45 +135,61 @@ func on_health_changed(current: float, maximum: float) -> void:
 		return
 	var lost := 1.0 - clampf(current / maximum, 0.0, 1.0)
 	var level := clampf((lost - LEAK_START) / (1.0 - LEAK_START), 0.0, 1.0)
-	var leaking := level > 0.0 and current > 0.0
+	var leaking := (level > 0.0 or _phase >= 2) and current > 0.0
 	_embers.emitting = leaking
 	_smoke.emitting = leaking
-	_embers.amount_ratio = 0.25 + 0.75 * level
-	_smoke.amount_ratio = 0.2 + 0.8 * level
+	var ember_ratio := 0.25 + 0.75 * level
+	if _phase >= 2:
+		ember_ratio = maxf(ember_ratio, PHASE2_EMBER_FLOOR)
+	_embers.amount_ratio = ember_ratio
+	_smoke.amount_ratio = maxf(0.2 + 0.8 * level, 0.55 if _phase >= 2 else 0.0)
 
 
 ## Nối với `ground_impact` của Boss: sóng xung kích trên mặt đất, to theo sức đòn.
 func on_ground_impact(at: Vector3, strength: float) -> void:
-	_spawn_ring(at + Vector3.UP * 0.06, 3.0 + 6.0 * strength, RING_TIME, true)
+	_spawn_ring(at + Vector3.UP * 0.06, 0.5, 3.0 + 6.0 * strength, RING_TIME, true, RING_COLOR)
 
 
-## Nối với `phase_changed` của Boss: giai đoạn 2 thì bùng sóng áp lực và đèn đỏ.
+## Nối với `phase_changed` của Boss: giai đoạn 2 thì bùng sóng áp lực, tia lửa vỡ giáp và đèn đỏ.
 func on_phase_changed(phase: int) -> void:
-	if phase < 2 or boss == null:
+	_phase = phase
+	if phase < 2 or not is_instance_valid(boss):
 		return
-	_spawn_ring(boss.global_position + Vector3.UP * 0.08, ROAR_RING_SCALE, 0.9, true)
-	_spawn_ring(boss.global_position + Vector3.UP * 1.6, ROAR_RING_SCALE * 0.6, 0.7, true)
+	_spawn_ring(boss.global_position + Vector3.UP * 0.08, 0.5, ROAR_RING_SCALE, 0.9, true, RING_COLOR)
+	_spawn_ring(boss.global_position + Vector3.UP * 1.6, 0.5, ROAR_RING_SCALE * 0.65, 0.7, true, PHASE2_SPARK_COLOR)
 	if _roar_light:
 		_roar_light.light_energy = ROAR_LIGHT_ENERGY
 		create_tween().tween_property(_roar_light, "light_energy", 0.0, ROAR_LIGHT_TIME)
-	_embers.amount_ratio = 1.0
+	if _phase_sparks:
+		_phase_sparks.restart()
+		_phase_sparks.emitting = true
+	if _embers:
+		_embers.emitting = true
+		_embers.amount_ratio = 1.0
+	if _smoke:
+		_smoke.emitting = true
+		_smoke.amount_ratio = 0.75
 
 
-## Nối với `defeated` của Boss: bùng tàn lửa rồi ngừng rò.
+## Nối với `defeated` của Boss: vòng sáng thu hẹp rồi bùng tàn lửa + sóng tỏa.
 func on_defeated() -> void:
-	if _death_embers == null:
+	if _death_embers == null or not is_instance_valid(boss):
 		return
 	_embers.emitting = false
 	_smoke.emitting = false
+	var center := boss.global_position + Vector3.UP * 1.4
+	_spawn_ring(center, 7.5, 0.3, 0.42, true, DEFEAT_RING_COLOR, true)
+	_spawn_ring(boss.global_position + Vector3.UP * 0.12, 0.6, 14.0, 0.75, true, EMBER_COLOR)
 	_death_embers.restart()
 	_death_embers.emitting = true
 
 
-func _spawn_ring(at: Vector3, end_scale: float, time: float, flat: bool) -> void:
+func _spawn_ring(at: Vector3, start_scale: float, end_scale: float, time: float,
+		flat: bool, tint: Color, fade_in: bool = false) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = _ring_shader
-	mat.set_shader_parameter("tint", RING_COLOR)
-	mat.set_shader_parameter("alpha", 1.0)
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("alpha", 0.2 if fade_in else 1.0)
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var mesh := MeshInstance3D.new()
@@ -120,10 +200,13 @@ func _spawn_ring(at: Vector3, end_scale: float, time: float, flat: bool) -> void
 	add_child(mesh)
 	mesh.global_position = at
 	mesh.rotation = Vector3(-PI * 0.5, 0.0, 0.0) if flat else Vector3.ZERO
-	mesh.scale = Vector3.ONE * 0.5
+	mesh.scale = Vector3.ONE * start_scale
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(mesh, "scale", Vector3.ONE * end_scale, time).set_ease(Tween.EASE_OUT)
-	tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("alpha", v), 1.0, 0.0, time)
+	if fade_in:
+		tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("alpha", v), 0.2, 1.0, time)
+	else:
+		tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("alpha", v), 1.0, 0.0, time)
 	tween.chain().tween_callback(mesh.queue_free)
 
 
