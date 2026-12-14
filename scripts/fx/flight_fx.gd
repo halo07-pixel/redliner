@@ -92,6 +92,7 @@ var _kick: float = 0.0
 var _intensity: float = 0.0
 var _reported: float = 0.0
 var _rumble: float = 0.0
+var _roll: float = 0.0
 var _clock: float = 0.0
 var _time_left: float = 99.0
 var _heat: float = 0.0
@@ -307,6 +308,12 @@ func _process(delta: float) -> void:
 		FlightFeel.INTENSITY_RATE_UP, FlightFeel.INTENSITY_RATE_DOWN, delta)
 	var rumble_target := RUMBLE_BOOST if _flying and _level == BOOST_LEVEL else 0.0
 	_rumble = lerpf(_rumble, rumble_target, 1.0 - exp(-RUMBLE_RATE * delta))
+	var roll_target := 0.0
+	if _flying:
+		# Đo theo camera, không theo Body: Body tự xoay theo hướng bay nên vận tốc ngang so với Body luôn ~0.
+		var local := camera_rig.global_basis.inverse() * player.velocity
+		roll_target = FlightFeel.roll_for(local.x, FlightPose.SIDE_FULL_SPEED)
+	_roll = FlightFeel.follow(_roll, roll_target, FlightFeel.ROLL_RATE_UP, FlightFeel.ROLL_RATE_DOWN, delta)
 	if not _flying and _is_settled():
 		_settle()
 		return
@@ -319,13 +326,15 @@ func _process(delta: float) -> void:
 
 
 func _is_settled() -> bool:
-	return _fov < SETTLE and _lag < SETTLE and _kick < SETTLE and _intensity < SETTLE and _rumble < SETTLE
+	return _fov < SETTLE and _lag < SETTLE and _kick < SETTLE and _intensity < SETTLE and _rumble < SETTLE \
+		and absf(_roll) < FlightFeel.ROLL_SETTLE
 
 
 func _apply_to_camera() -> void:
 	camera_rig.fov_speed = _fov
 	camera_rig.back_offset = FlightFeel.camera_back(_lag, _kick)
 	camera_rig.rumble = _rumble
+	camera_rig.fly_roll_deg = _roll
 
 
 ## Về đúng trạng thái nghỉ rồi ngủ: trả camera về 0 và báo cường độ 0 một lần cuối.
@@ -335,6 +344,7 @@ func _settle() -> void:
 	_kick = 0.0
 	_intensity = 0.0
 	_rumble = 0.0
+	_roll = 0.0
 	_apply_to_camera()
 	_update_lines()
 	if _reported != 0.0:

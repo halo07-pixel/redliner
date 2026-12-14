@@ -40,6 +40,29 @@ const GROUND_DUST_HEIGHT := 3.0
 const GROUND_DUST_MIN_SPEED := 4.0
 const GROUND_DUST_FULL_SPEED := 14.0
 
+# ---------------------------------------------------------------- camera nghiêng theo hướng rẽ
+## Camera nghiêng tối đa ROLL_MAX_DEG độ khi vận tốc ngang đạt mốc đầy (FlightPose.SIDE_FULL_SPEED).
+## Dấu dương = rẽ phải. Giá trị đoán, chỉnh theo mắt.
+const ROLL_MAX_DEG := 12.0
+const ROLL_RATE_UP := 5.0
+const ROLL_RATE_DOWN := 4.0
+## Dưới mức này (độ) FlightFx coi như đã thẳng lại và ngủ.
+const ROLL_SETTLE := 0.01
+
+# ---------------------------------------------------------------- bóng đổ dưới chân
+## Bóng hiện khi mặt đất cách chân dưới SHADOW_MAX_HEIGHT mét; càng cao càng mờ và to.
+const SHADOW_MAX_HEIGHT := 15.0
+const SHADOW_ALPHA_NEAR := 0.55
+const SHADOW_RADIUS_NEAR := 0.5
+const SHADOW_RADIUS_FAR := 2.5
+
+# ---------------------------------------------------------------- vòng lõm trên đất
+## Chỉ đặt vòng lõm khi cú lướt xuất phát dưới độ cao này (m). Mờ dần hết trong DENT_LIFETIME giây;
+## tối đa DENT_MAX vòng cùng tồn tại.
+const DENT_MAX_HEIGHT := 3.0
+const DENT_LIFETIME := 3.0
+const DENT_MAX := 6
+
 # ---------------------------------------------------------------- sắp hết giờ bay
 const FLICKER_TIME := 2.0
 const FLICKER_HZ := 9.0
@@ -93,6 +116,32 @@ static func ground_dust_rate(height: float, speed: float) -> float:
 		return 0.0
 	var closeness := 1.0 - height / GROUND_DUST_HEIGHT
 	return clampf(closeness * clampf(speed / GROUND_DUST_FULL_SPEED, 0.0, 1.0), 0.0, 1.0)
+
+
+## Độ nghiêng camera (độ) theo vận tốc ngang cục bộ (m/s, dương = sang phải). `full_speed` là mốc nghiêng tối đa.
+static func roll_for(side_speed_local: float, full_speed: float) -> float:
+	if full_speed <= 0.0:
+		return 0.0
+	return clampf(side_speed_local / full_speed, -1.0, 1.0) * ROLL_MAX_DEG
+
+
+## Bóng dưới chân: Vector2(độ đậm 0..1, bán kính m). Vector2.ZERO = không vẽ bóng
+## (height < 0 là không có mặt đất bên dưới, hoặc cao quá SHADOW_MAX_HEIGHT).
+static func shadow_params(height: float) -> Vector2:
+	if height < 0.0 or height >= SHADOW_MAX_HEIGHT:
+		return Vector2.ZERO
+	var t := height / SHADOW_MAX_HEIGHT
+	return Vector2(SHADOW_ALPHA_NEAR * (1.0 - t), lerpf(SHADOW_RADIUS_NEAR, SHADOW_RADIUS_FAR, t))
+
+
+## Có nên để lại vòng lõm khi sự kiện (lướt) xảy ra ở độ cao này không.
+static func dent_wanted(height: float) -> bool:
+	return height >= 0.0 and height < DENT_MAX_HEIGHT
+
+
+## Độ đậm 0..1 của vòng lõm theo tuổi (giây): mờ tuyến tính hết sau DENT_LIFETIME.
+static func dent_alpha(age: float) -> float:
+	return clampf(1.0 - age / DENT_LIFETIME, 0.0, 1.0)
 
 
 ## Mức chuyển màu vệt điện sang cam theo vạch nhiệt (spam Q): 0 = màu gốc, 1 = cam hoàn toàn.

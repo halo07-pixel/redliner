@@ -274,3 +274,13 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - Bật/tắt trong menu Tab: `PauseMenu.all_z_changed(enabled)` nối tới `Spell.set_all_z` (trong `player.tscn`).
 - Không đổi: `data/skills/*.tres`, `catalog_errors` (kiểm trùng trên chuỗi gốc), chuỗi gia hạn bay `VBG`, ô phòng thủ F (`WardCaster`), `glyph_lifetime`.
 - Gõ `ZZZ`: `CastChallenge` đã bắt buộc nhả phím rồi bấm lại (`_held`), giữ phím không tính hai lần.
+
+## Chiều sâu khi bay (nhánh feature/flight-camera-depth, gói A)
+
+- `FlightFeel` thêm hàm thuần (có test `tests/flight_depth_test.gd`): `roll_for(side_speed_local, full_speed)` (độ, dương = rẽ phải, trần `ROLL_MAX_DEG` 12), `shadow_params(height) -> Vector2(độ đậm, bán kính)` (`Vector2.ZERO` = không bóng), `dent_wanted(height)`, `dent_alpha(age)`. Hằng: `ROLL_*`, `SHADOW_*`, `DENT_*`.
+- `CameraRig.fly_roll_deg` (độ, dương = rẽ phải): `FlightFx` đặt mỗi khung; tách khỏi `tilt_deg` của `CinematicCamera`. Camera xoay z = `tilt_deg - fly_roll_deg`.
+- `FlightFx` đo vận tốc ngang **theo camera** (`camera_rig.global_basis`), chia `FlightPose.SIDE_FULL_SPEED`. Không đo theo `Body` vì `Body` tự xoay theo hướng bay nên vận tốc ngang so với nó luôn ~0.
+- `FlightGroundFx` thêm `signal ground_sampled(height, point, normal, speed)` mỗi khung vật lý khi bay (height < 0 = không có đất; phát một lần với height -1 khi hết bay). Tia dài `FlightFeel.SHADOW_MAX_HEIGHT`; bụi vẫn chỉ hiện dưới `GROUND_DUST_HEIGHT`.
+- `FlightShadowFx` (`scripts/fx/flight_shadow_fx.gd`, export `ground_fx`): quad bóng tròn dưới chân.
+- `FlightRubbleFx` (`scripts/fx/flight_rubble_fx.gd`, exports `player/ground_fx/flight/flight_fx`): dải đá vụn (`GPUParticles3D`, trần 64 hạt) và vòng lõm khi `FlightController.dashed` (sát đất) và `FlightFx.hard_landing`, tối đa `DENT_MAX` vòng.
+- `player.tscn`: thêm nodes `FlightShadowFx`, `FlightRubbleFx`.

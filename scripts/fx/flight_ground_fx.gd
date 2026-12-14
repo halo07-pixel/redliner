@@ -3,6 +3,10 @@ extends Node
 ## Bay sát đất: bụi cuốn lên thành rãnh phía sau. Tia thẳng xuống từ chân nhân vật; lượng bụi tính ở
 ## FlightFeel.ground_dust_rate (có test). Hạt đứng yên trong thế giới, bộ phát đi theo nhân vật nên bụi
 ## kéo thành vệt. Chỉ chạy khi đang bay.
+## Mỗi khung vật lý báo kết quả tia qua `ground_sampled` để bóng đổ và mảnh vỡ (FlightShadowFx, FlightRubbleFx) dùng chung.
+
+## height < 0 = không có mặt đất trong tầm tia (point/normal khi đó vô nghĩa); speed = tốc độ bay (m/s).
+signal ground_sampled(height: float, point: Vector3, normal: Vector3, speed: float)
 
 const WORLD_MASK := 1  # lớp vật lý của địa hình (cùng AIM_MASK ở FlightAim)
 const RAY_START_UP := 0.5  # bắt đầu tia cao hơn chân bấy nhiêu mét để không kẹt trong nền
@@ -70,20 +74,25 @@ func _on_flight_changed(flying: bool) -> void:
 	set_physics_process(flying)
 	if not flying:
 		_dust.emitting = false
+		ground_sampled.emit(-1.0, Vector3.ZERO, Vector3.UP, 0.0)
 
 
 func _physics_process(_delta: float) -> void:
 	var from := player.global_position + Vector3.UP * RAY_START_UP
-	var to := player.global_position - Vector3.UP * FlightFeel.GROUND_DUST_HEIGHT
+	var to := player.global_position - Vector3.UP * FlightFeel.SHADOW_MAX_HEIGHT
 	var query := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK)
 	query.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 	var height := -1.0
+	var point := Vector3.ZERO
+	var normal := Vector3.UP
 	if not hit.is_empty():
-		var point: Vector3 = hit["position"]
+		point = hit["position"]
+		normal = hit["normal"]
 		height = player.global_position.y - point.y
 		_dust.global_position = point + Vector3.UP * DUST_LIFT
 	var speed := player.velocity.length()
+	ground_sampled.emit(height, point, normal, speed)
 	var rate := FlightFeel.ground_dust_rate(height, speed)
 	_dust.emitting = rate > 0.0
 	_dust.amount_ratio = clampf(rate, 0.05, 1.0)
