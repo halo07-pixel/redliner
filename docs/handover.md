@@ -42,11 +42,13 @@
   - 1 Boss kiểu Souls (`scenes/enemy/boss.tscn`, 5 chiêu `data/boss/*.tres`, cảnh báo sàn `Telegraph`, giai đoạn 2 <50% HP rớt giáp vai `boss_pad.tscn`, đánh lúc hồi chiêu +50% sát thương).
   - Đấu trường đá tròn dựng bằng code (`ArenaBuilder`), ánh sáng `LightingRig` (DoF, vignette, đèn đỏ boss), `BossFX`, `CinematicCamera`, `SurfacePolish`.
 
-### Điểm còn thiếu (Khoảng trống so với mục tiêu game)
-- **Âm thanh**: Thiếu tiếng cận chiến, trúng đòn, tia phép, kết giới, bước chân/lăn, tiếng gầm/đập đất Boss, và nhạc nền thích ứng.
+### Điểm còn thiếu & Lưu ý kỹ thuật
+- **Âm thanh**: Thiếu tiếng cận chiến, trúng đòn, tia phép, kết giới, bước chân/lăn, tiếng gầm/đập đất Boss, và nhạc nền thích ứng. Audio Bus mới chỉ có `Master` (chưa có `default_bus_layout.tres` tách `Music` / `SFX`).
+- **Vật lý 3D**: `project.godot` hiện chưa khai báo `[physics]` (chạy `GodotPhysics3D` mặc định, chưa bật `Jolt Physics`). Nếu đổi sang Jolt sau này cần kiểm tra lại `ragdoll_controller.gd` (`PhysicalBone3D`) và `Hitbox`/`Hurtbox`.
 - **Môi trường & FX**: Đấu trường mới có 1 chủ đề phẳng đơn giản; chưa có `ArenaTheme`, hạt khí quyển, số sát thương nổi, hiệu ứng vỡ giáp vai/hạ gục Boss hoàn chỉnh.
 - **Vòng lặp Game**: Chưa có `ArenaDirector` quản lý thắng/thua/reset trận nhanh, chưa có bảng `Sandbox`, chưa có Title Screen, chưa có lưu tiến trình (`SaveManager`).
 - **Nội dung mở rộng**: Mới có 1 Boss, chưa có quái thường/bia tập, mới có 3 phép và 1 vũ khí (`baton`).
+- **Bộ Skill đã cài (`.agents/skills/`)**: 20 skill từ `DietrichGebert/ponytail` (`ponytail`, `ponytail-review`) và `gamedev-skills/awesome-gamedev-agent-skills` (nhóm Godot 4.7 3D/Physics/Audio/Shaders/Animation/Testing và các discipline Game Feel, Camera, Physics Tuning, Audio Design, Asset 3D), kèm `.agents/.gdignore`.
 
 ---
 
@@ -56,7 +58,7 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 
 | Milestone | Mục tiêu chính | Trạng thái |
 | :--- | :--- | :--- |
-| **Milestone 1** | **Âm thanh toàn diện** (`SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** | *Đã lập plan — Chờ lệnh triển khai* |
+| **Milestone 1** | **Âm thanh toàn diện** (`default_bus_layout.tres`, `SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** (chi tiết: [milestone_1_plan.md](milestone_1_plan.md)) | *Đã chốt đặc tả — Sẵn sàng triển khai trên nhánh `feature/m1-audio-world`* |
 | **Milestone 2** | **Mở rộng Chiến đấu**: Thêm 2 Boss mới (Băng Vệ tầm xa & Thiên Khôi không chiến), Bia tập Sandbox, 2-3 phép mới (Lửa/Sét), vũ khí mới (Trọng Kiếm, Pháp Trượng) + mở rộng xương/model `.glb` phù hợp | Chưa bắt đầu |
 | **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | Chưa bắt đầu |
 | **Milestone 4** | **Hoàn thiện Vòng lặp Game**: Title Screen 3D, màn Tùy biến nhân vật (`CharacterVariant`), Chiến dịch Boss Rush nối tiếp các đấu trường | Chưa bắt đầu |

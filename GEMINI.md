@@ -17,8 +17,9 @@ Mọi yêu cầu từ người dùng phải đi theo đúng trình tự sau:
 
 ### Bước 1: Phân tích & Đề xuất (KHÔNG CODE)
 - Đọc các file liên quan trong codebase để nắm chính xác trạng thái hiện tại.
+- Tự động đọc `SKILL.md` của các skill phù hợp trong `.agents/skills/` (vd: `godot-physics`, `physics-tuning`, `godot-3d-essentials`, `godot-audio`, `ponytail`...) để bám đúng kỹ thuật chuẩn.
 - Phân tích yêu cầu, nêu rõ:
-  - Phương án / ý kiến kỹ thuật đề xuất (và các lựa chọn thay thế nếu có).
+  - Phương án / ý kiến kỹ thuật đề xuất (và các lựa chọn thay thế nếu có), kèm **các skill dự kiến áp dụng**.
   - Danh sách file dự kiến tạo mới / chỉnh sửa (`[NEW]`, `[MODIFY]`, `[DELETE]`).
   - Rủi ro hoặc thay đổi giao diện công khai (nếu đụng `docs/interfaces.md`).
 - **Không viết code game, không sửa scene/resource, không chạy lệnh làm thay đổi repo ở bước này.**
@@ -44,12 +45,14 @@ Sau khi triển khai xong một giai đoạn/tính năng, bắt buộc thực hi
    - Kiểm tra xem máy hiện tại đã có Godot 4.7 chưa:
      - Trên Windows local: ưu tiên dùng `D:\Godot_v4.7.2-stable_win64_console.exe` (test/CLI) hoặc `D:\Godot_v4.7.2-stable_win64.exe` (render screenshot), hoặc `godot` trong `PATH`.
      - Nếu đang ở môi trường cloud / máy mới chưa có Godot: **tải bản Godot 4.7 stable từ GitHub Releases** (`https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/` hoặc `4.7-stable`) về thư mục tạm ngoài git (ví dụ `/tmp/gdbin` trên Linux hoặc thư mục scratch/tạm), giải nén rồi dùng trực tiếp — **tuyệt đối không commit file thực thi Godot vào repo**.
-2. **Chạy Import & Test Headless**:
+2. **Chạy Import, Kiểm tra Skill & Test Headless**:
    ```powershell
    <GODOT_CONSOLE> --headless --path . --import
+   <GODOT_CONSOLE> --headless --path . --script .agents/skills/godot-gdscript/assets/check_scripts_compile.gd
+   <GODOT_CONSOLE> --headless --path . --script .agents/skills/godot-audio/assets/check_audio_buses.gd
    <GODOT_CONSOLE> --headless --path . --fixed-fps 60 -s tests/<ten_test>_test.gd
    ```
-   Mọi test liên quan phải thoát với mã `0`.
+   Mọi test liên quan phải thoát với mã `0` (`check_scripts_compile.gd` báo `broken: 0`). Lưu ý: `check_3d_scene.gd` chỉ dùng tham khảo vì đấu trường mở 360° có cột/núi nằm phía sau camera.
 3. **Chụp Screenshot Trực Quan để Người Dùng Kiểm Tra**:
    - Chạy scene game chính hoặc scene xem thử (`scenes/dev/*_preview.tscn`, `scenes/world.tscn` hoặc script chụp tự động qua biến môi trường `SHOT=<thu_muc_anh>`).
    - Lưu ảnh PNG (góc nhìn chính, góc nhìn hiệu ứng/UI mới, các trạng thái chính của giai đoạn) vào thư mục artifact của phiên chat (hoặc thư mục tạm chỉ định) và **hiển thị/đính kèm ảnh trong báo cáo** để người dùng check trực quan từng giai đoạn.
@@ -62,7 +65,9 @@ Sau khi triển khai xong một giai đoạn/tính năng, bắt buộc thực hi
 
 ---
 
-## 3. Giao tiếp & Ngôn ngữ
+## 3. Thứ tự ưu tiên Skill & Giao tiếp
+- **Thứ tự ưu tiên**: `GEMINI.md` > `docs/interfaces.md` > các skill trong `.agents/skills/` (bao gồm `ponytail`).
+- `ponytail` chỉ áp dụng vào tư duy viết code tối giản, không over-engineer ở Bước 3; **tuyệt đối không** dùng để cắt bỏ bước chờ duyệt, bước kiểm thử/chụp screenshot hay các hạng mục đã được người dùng chốt.
 - Giao tiếp với người dùng bằng **tiếng Việt**, ngắn gọn, đi thẳng vào trọng tâm.
 - Ghi rõ đường dẫn file kèm link click được khi trích dẫn.
 - Chỉ báo cáo những gì đã trực tiếp kiểm tra/chạy sau lần chỉnh sửa cuối cùng.
