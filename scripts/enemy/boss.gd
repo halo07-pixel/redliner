@@ -16,10 +16,13 @@ signal defeated
 signal glow_changed(amount: float)
 ## Đòn chạm đất: boss đáp xuống (strength 1.0) hoặc đòn trúng (0.5). Hiệu ứng nghe signal này.
 signal ground_impact(at: Vector3, strength: float)
+signal profile_applied(profile: BossProfile)
 
 enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 
 @export var display_name: String = "Boss"
+@export var profile: BossProfile
+@export var glow_color: Color = Color(1.0, 0.18, 0.08)
 @export var health: Health
 @export var hurtbox: Hurtbox
 @export var hitbox: Hitbox
@@ -60,7 +63,10 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 @export var roar_duration: float = 2.0
 
 const HIT_FLASH_TIME := 0.12  # giây
-const LOOPING_CLIPS: Array[StringName] = [&"idle", &"walk", &"run"]
+const LOOPING_CLIPS: Array[StringName] = [&"idle", &"walk", &"run", &"sky_hover"]
+const DEFAULT_MODEL_PATH := "res://assets/characters/boss.glb"
+const HOVER_ASCEND_SPEED := 6.0
+const HOVER_DESCEND_SPEED := 8.0
 
 var _state: State = State.IDLE
 var _phase: int = 1
@@ -102,43 +108,79 @@ var _launched: bool = false
 var _landed: bool = false
 var _jump_point: Vector3 = Vector3.ZERO
 var _jump_velocity_xz: Vector3 = Vector3.ZERO
+var _hover_base_y: float = 0.0
+var _current_model_path: String = ""
 
 
 func _ready() -> void:
 	_rng.randomize()
 	add_to_group(&"enemy")
 	add_to_group(&"lock_target")
-	if model:
-		_base_scale = model.scale
-		_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		for node in model.find_children("*", "MeshInstance3D", true, false):
-			_meshes.append(node as MeshInstance3D)
-	if _anim:
-		for clip in _anim.get_animation_list():
-			_anim.get_animation(clip).loop_mode = \
-				Animation.LOOP_LINEAR if clip in LOOPING_CLIPS else Animation.LOOP_NONE
 	_overlay = StandardMaterial3D.new()
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.0)
+	_overlay.albedo_color = Color(glow_color.r, glow_color.g, glow_color.b, 0.0)
 	_flash_overlay = StandardMaterial3D.new()
 	_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
 	_telegraph = Telegraph.new()
 	add_child(_telegraph)
+	_telegraph.set_color(glow_color)
 	_sphere_shape = SphereShape3D.new()
 	_box_shape = BoxShape3D.new()
+	_bind_model()
 	health.changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
 	health.died.connect(_on_died)
 	hitbox.source = self
-	_attach_pads()
+	if profile != null:
+		apply_profile(profile)
 	_play(&"idle")
 
 
+func apply_profile(p: BossProfile) -> void:
+	if p == null:
+		return
+	profile = p
+	if not is_inside_tree():
+		return
+	display_name = p.display_name
+	chase_speed = p.chase_speed
+	enraged_speed_multiplier = p.enraged_speed_multiplier
+	enrage_fraction = p.enrage_fraction
+	glow_color = p.glow_color
+	attacks = p.attacks.duplicate()
+	_phase = 1
+	_pending_enrage = false
+	_last_attack = null
+	_repeat_count = 0
+	if health:
+		health.max_health = p.max_health
+		health.set_invulnerable(false)
+		health.damage_multiplier = 1.0
+		health.reset()
+	if _overlay:
+		_overlay.albedo_color = Color(glow_color.r, glow_color.g, glow_color.b, _overlay.albedo_color.a)
+	if _telegraph:
+		_telegraph.set_color(glow_color)
+	var target_scene: PackedScene = p.model_scene
+	var target_path := target_scene.resource_path if target_scene != null else DEFAULT_MODEL_PATH
+	if target_scene == null and _current_model_path != "" and _current_model_path != DEFAULT_MODEL_PATH:
+		target_scene = load(DEFAULT_MODEL_PATH) as PackedScene
+	if target_scene != null and _current_model_path != target_path and body != null:
+		_swap_model(target_scene)
+	if model:
+		model.scale = Vector3.ONE * p.model_scale
+		_base_scale = model.scale
+	if p.override_colors:
+		_apply_material_colors(p)
+	_play(&"idle")
+	profile_applied.emit(p)
+
+
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
+	if not is_on_floor() and not _is_hovering():
 		velocity.y -= _gravity * delta
 	if _state == State.DEAD or not ai_enabled:
 		_apply_move(Vector3.ZERO, delta)
@@ -275,7 +317,11 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 	_hit_left = 0.0
 	_launched = false
 	_landed = false
-	_configure_hitbox(attack)
+	_hover_base_y = global_position.y
+	if attack.melee_enabled:
+		_configure_hitbox(attack)
+	elif hitbox:
+		hitbox.deactivate()
 	_jump_point = _jump_target(attack, flat)
 	_play_clip(attack.clip, _time_scale)
 
@@ -321,6 +367,9 @@ func _update_movement(a: BossAttack, delta: float, target: Node3D, flat: Vector3
 		velocity.x = forward.x * a.dash_speed
 		velocity.z = forward.z * a.dash_speed
 		return
+	if a.hover_height > 0.0:
+		var target_y := _hover_base_y + a.hover_height if _attack_time <= last_hit + a.recover * 0.35 else _hover_base_y
+		velocity.y = clampf((target_y - global_position.y) * HOVER_ASCEND_SPEED, -HOVER_DESCEND_SPEED, HOVER_ASCEND_SPEED)
 	var move := Vector3.ZERO
 	if target and dist < personal_space:  # bị áp sát thì lùi, không đứng yên cho người chơi ôm
 		move = -flat.normalized() * retreat_speed
@@ -331,15 +380,47 @@ func _update_hits(a: BossAttack, delta: float) -> void:
 	if _hits_enabled:
 		var rel := _attack_time - _hit_base
 		if _next_hit < a.hit_times.size() and rel >= a.hit_times[_next_hit]:
-			hitbox.damage = a.damage_for_hit(_next_hit) * (enraged_damage_scale if _phase > 1 else 1.0)
-			hitbox.activate()
-			ground_impact.emit(Vector3(hitbox.global_position.x, global_position.y, hitbox.global_position.z), 0.5)
+			var dmg := a.damage_for_hit(_next_hit) * (enraged_damage_scale if _phase > 1 else 1.0)
+			if a.melee_enabled:
+				hitbox.damage = dmg
+				hitbox.activate()
+				ground_impact.emit(Vector3(hitbox.global_position.x, global_position.y, hitbox.global_position.z), 0.5)
+			if a.projectile_count > 0:
+				_fire_projectiles(a, dmg)
 			_hit_left = a.active
 			_next_hit += 1
 	if _hit_left > 0.0:
 		_hit_left -= delta * _time_scale
 		if _hit_left <= 0.0:
 			hitbox.deactivate()
+
+
+func _fire_projectiles(a: BossAttack, dmg: float) -> void:
+	var world_parent := get_parent() if get_parent() else get_tree().current_scene
+	if world_parent == null:
+		return
+	var spawn_pos := body.to_global(Vector3(0.0, 1.5 if _is_hovering() else 2.0, -1.0))
+	var forward := -body.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.FORWARD
+	var tgt := _find_target()
+	var base_dir := forward
+	if tgt:
+		var aim_pos := tgt.global_position + Vector3.UP * 1.1
+		var horiz := maxf(Vector2(aim_pos.x - spawn_pos.x, aim_pos.z - spawn_pos.z).length(), 1.5)
+		base_dir = (forward * horiz + Vector3.UP * (aim_pos.y - spawn_pos.y)).normalized()
+	var count := maxi(a.projectile_count, 1)
+	var half_spread := deg_to_rad(a.projectile_spread_deg) * 0.5
+	for i in count:
+		var yaw := 0.0 if count == 1 else lerpf(-half_spread, half_spread, float(i) / float(count - 1))
+		var proj := BossProjectile.new()
+		world_parent.add_child(proj)
+		proj.launch(spawn_pos, base_dir.rotated(Vector3.UP, yaw), a.projectile_speed,
+			dmg, a.knockback, a.projectile_radius, a.projectile_color, self, tgt)
+
+
+func _is_hovering() -> bool:
+	return _state == State.ATTACK and _attack != null and _attack.hover_height > 0.0
 
 
 ## Cảnh báo dưới sàn, người đỏ dần lúc gồng, và cửa sổ trừng phạt lúc hồi chiêu.
@@ -362,12 +443,13 @@ func _update_attack_visuals(a: BossAttack, first_hit: float, last_hit: float) ->
 
 
 func _draw_telegraph(a: BossAttack, progress: float) -> void:
+	var floor_y := _hover_base_y if _is_hovering() else global_position.y
 	if a.telegraph == BossAttack.TelegraphShape.CIRCLE:
 		var center := _jump_point if a.is_jump() else body.to_global(a.telegraph_offset)
-		_telegraph.show_circle(Vector3(center.x, global_position.y, center.z), a.telegraph_radius, progress)
+		_telegraph.show_circle(Vector3(center.x, floor_y, center.z), a.telegraph_radius, progress)
 	else:
 		var origin := body.to_global(a.telegraph_offset)
-		_telegraph.show_line(Vector3(origin.x, global_position.y, origin.z), body.global_rotation.y,
+		_telegraph.show_line(Vector3(origin.x, floor_y, origin.z), body.global_rotation.y,
 			a.telegraph_length, a.telegraph_width, progress)
 
 
@@ -500,6 +582,67 @@ func _refresh_overlay() -> void:
 
 func _set_vulnerable(value: bool) -> void:
 	health.damage_multiplier = punish_multiplier if value else 1.0
+
+
+func _bind_model() -> void:
+	_meshes.clear()
+	_anim = null
+	_clear_pads()
+	if model:
+		_current_model_path = model.scene_file_path
+		_base_scale = model.scale
+		_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		for node in model.find_children("*", "MeshInstance3D", true, false):
+			_meshes.append(node as MeshInstance3D)
+	if _anim:
+		for clip in _anim.get_animation_list():
+			_anim.get_animation(clip).loop_mode = \
+				Animation.LOOP_LINEAR if clip in LOOPING_CLIPS else Animation.LOOP_NONE
+	_attach_pads()
+
+
+func _swap_model(target_scene: PackedScene) -> void:
+	_clear_pads()
+	if model:
+		var old_parent := model.get_parent()
+		if old_parent:
+			old_parent.remove_child(model)
+		model.queue_free()
+		model = null
+	var fresh := target_scene.instantiate() as Node3D
+	if fresh == null:
+		return
+	fresh.name = "Model"
+	body.add_child(fresh)
+	model = fresh
+	_bind_model()
+
+
+func _apply_material_colors(p: BossProfile) -> void:
+	var palette := [p.body_color, p.joint_color, p.eye_color]
+	for mesh in _meshes:
+		if mesh.mesh == null:
+			continue
+		for surface in mini(mesh.mesh.get_surface_count(), palette.size()):
+			var source := mesh.get_active_material(surface) as StandardMaterial3D
+			if source == null:
+				continue
+			var mat := source.duplicate() as StandardMaterial3D
+			mat.albedo_color = palette[surface]
+			if surface == 2 and mat.emission_enabled:
+				mat.emission = p.eye_color
+			mesh.set_surface_override_material(surface, mat)
+
+
+func _clear_pads() -> void:
+	for pad in _pads:
+		if is_instance_valid(pad):
+			var att := pad.get_parent()
+			if att is BoneAttachment3D:
+				att.queue_free()
+			else:
+				pad.queue_free()
+	_pads.clear()
 
 
 func _attach_pads() -> void:

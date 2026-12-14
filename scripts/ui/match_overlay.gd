@@ -8,6 +8,7 @@ var _dim: ColorRect
 var _panel_root: CenterContainer
 var _title_label: Label
 var _stats_label: Label
+var _next_boss_btn: Button
 var _rematch_btn: Button
 var _sandbox_btn: Button
 
@@ -62,6 +63,13 @@ func _build() -> void:
 	buttons.add_theme_constant_override("separation", 14)
 	box.add_child(buttons)
 
+	_next_boss_btn = Button.new()
+	_next_boss_btn.text = "Boss tiếp theo"
+	_next_boss_btn.custom_minimum_size = Vector2(150, 38)
+	_next_boss_btn.focus_mode = Control.FOCUS_ALL
+	_next_boss_btn.pressed.connect(_on_next_boss_pressed)
+	buttons.add_child(_next_boss_btn)
+
 	_rematch_btn = Button.new()
 	_rematch_btn.text = "Đấu lại"
 	_rematch_btn.custom_minimum_size = Vector2(140, 38)
@@ -87,7 +95,14 @@ func _on_state_changed(new_state: int) -> void:
 
 
 func _show_result(victory: bool) -> void:
-	_title_label.text = "ĐÃ HẠ GỤC" if victory else "GỤC NGÃ"
+	var is_boss_rush := director != null and director.mode == ArenaDirector.Mode.BOSS_RUSH
+	var has_next := victory and is_boss_rush and director.has_next_boss()
+	if _next_boss_btn:
+		_next_boss_btn.visible = has_next
+	if victory and is_boss_rush and not has_next and director.boss_profiles.size() > 1:
+		_title_label.text = "HOÀN THÀNH BOSS RUSH"
+	else:
+		_title_label.text = "ĐÃ HẠ GỤC" if victory else "GỤC NGÃ"
 	_title_label.add_theme_color_override("font_color",
 		Color(1.0, 0.85, 0.35) if victory else Color(0.95, 0.28, 0.25))
 	var t := director.elapsed_time if director else 0.0
@@ -95,7 +110,9 @@ func _show_result(victory: bool) -> void:
 	_stats_label.text = "Thời gian: %.1f s   ·   Sát thương: %d" % [t, roundi(dmg)]
 	_set_shown(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if _rematch_btn:
+	if has_next and _next_boss_btn:
+		_next_boss_btn.grab_focus()
+	elif _rematch_btn:
 		_rematch_btn.grab_focus()
 
 
@@ -106,6 +123,13 @@ func is_open() -> bool:
 func _set_shown(shown: bool) -> void:
 	_dim.visible = shown
 	_panel_root.visible = shown
+
+
+func _on_next_boss_pressed() -> void:
+	_set_shown(false)
+	if director:
+		director.advance_next_boss()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _on_rematch_pressed() -> void:

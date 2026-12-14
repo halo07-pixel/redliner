@@ -109,6 +109,8 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 	if _boss_light:
 		_boss_light.visible = false
 		_boss_light.light_energy = 0.0
+		if is_instance_valid(_bound_boss) and "glow_color" in _bound_boss:
+			_boss_light.light_color = _bound_boss.glow_color
 	if is_instance_valid(_bound_boss) and BOSS_LIGHT_ENABLED and _boss_light:
 		_bound_boss.glow_changed.connect(_on_boss_glow_changed)
 
@@ -201,6 +203,7 @@ func _on_boss_glow_changed(amount: float) -> void:
 	if not is_instance_valid(boss):
 		return
 	var k := clampf(amount, 0.0, 1.0)
+	_boss_light.light_color = boss.glow_color if "glow_color" in boss else BOSS_LIGHT_COLOR
 	_boss_light.visible = k > 0.01
 	_boss_light.light_energy = BOSS_LIGHT_MAX_ENERGY * k
 	_boss_light.global_position = boss.global_position + Vector3.UP * BOSS_LIGHT_HEIGHT

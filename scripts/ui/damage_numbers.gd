@@ -17,6 +17,8 @@ const COLOR_PUNISH := Color(1.0, 0.48, 0.22)
 			_bind_boss_internal(value)
 
 var _bound: Boss
+var _bound_dummy: Node3D
+var _dummy_health: Health
 
 
 func _ready() -> void:
@@ -30,6 +32,26 @@ func bind_boss(new_boss: Boss) -> void:
 	boss = new_boss
 	if is_inside_tree():
 		_bind_boss_internal(new_boss)
+
+
+func bind_dummy(dummy: Node3D) -> void:
+	if is_instance_valid(_dummy_health) and _dummy_health.damaged.is_connected(_on_dummy_damaged):
+		_dummy_health.damaged.disconnect(_on_dummy_damaged)
+	_bound_dummy = dummy
+	_dummy_health = dummy.get_node_or_null("Health") as Health if is_instance_valid(dummy) else null
+	if _dummy_health and not _dummy_health.damaged.is_connected(_on_dummy_damaged):
+		_dummy_health.damaged.connect(_on_dummy_damaged)
+
+
+func _on_dummy_damaged(amount: float, _source: Node) -> void:
+	if amount <= 0.0 or not is_instance_valid(_bound_dummy):
+		return
+	var pos := _bound_dummy.global_position + Vector3(
+		randf_range(-0.3, 0.3),
+		1.65 + randf_range(-0.15, 0.25),
+		randf_range(-0.3, 0.3)
+	)
+	show_damage(amount, pos, false)
 
 
 func _bind_boss_internal(new_boss: Boss) -> void:

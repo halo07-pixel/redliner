@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BossProfile" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_profile.gd" id="1_profile"]
+[ext_resource type="Resource" path="res://data/world/twilight_ruins.tres" id="2_theme"]
+[ext_resource type="Resource" path="res://data/boss/slam.tres" id="3_slam"]
+[ext_resource type="Resource" path="res://data/boss/sweep.tres" id="4_sweep"]
+[ext_resource type="Resource" path="res://data/boss/lunge.tres" id="5_lunge"]
+[ext_resource type="Resource" path="res://data/boss/combo.tres" id="6_combo"]
+[ext_resource type="Resource" path="res://data/boss/jump_slam.tres" id="7_jump"]
+
+[resource]
+script = ExtResource("1_profile")
+id = &"iron_warden"
+display_name = "Thiết Khôi"
+max_health = 300.0
+model_scale = 1.6
+chase_speed = 3.2
+enraged_speed_multiplier = 1.4
+enrage_fraction = 0.5
+glow_color = Color(1, 0.18, 0.08, 1)
+preferred_theme = ExtResource("2_theme")
+override_colors = false
+attacks = Array[Resource]([ExtResource("3_slam"), ExtResource("4_sweep"), ExtResource("5_lunge"), ExtResource("6_combo"), ExtResource("7_jump")])

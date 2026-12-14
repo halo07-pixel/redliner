@@ -12,6 +12,7 @@ extends Control
 
 var _label: Label
 var _bar: ProgressBar
+var _fill_style: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -27,11 +28,11 @@ func _ready() -> void:
 	_bar.custom_minimum_size = Vector2(0, 16)
 	_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = fill_color
+	_fill_style = StyleBoxFlat.new()
+	_fill_style.bg_color = fill_color
 	var background := StyleBoxFlat.new()
 	background.bg_color = Color(0, 0, 0, 0.55)
-	_bar.add_theme_stylebox_override("fill", fill)
+	_bar.add_theme_stylebox_override("fill", _fill_style)
 	_bar.add_theme_stylebox_override("background", background)
 	box.add_child(_bar)
 	if health:
@@ -43,6 +44,18 @@ func _ready() -> void:
 	elif mana:
 		mana.changed.connect(_on_changed)
 		_on_changed(mana.current, mana.max_mana)
+
+
+func set_fill_color(color: Color) -> void:
+	fill_color = color
+	if _fill_style:
+		_fill_style.bg_color = color
+
+
+func set_title(new_title: String) -> void:
+	title = new_title
+	if _bar and _label:
+		_on_changed(_bar.value, _bar.max_value)
 
 
 func _on_changed(current: float, maximum: float) -> void:

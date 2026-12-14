@@ -39,13 +39,14 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 		return
 	if _bar:
 		_bar.health = _bound.health
-		_bar.title = _bound.display_name
+		_sync_from_boss()
 		if _bar.has_method(&"_ready"):
 			_bar.health.changed.connect(_bar._on_changed)
 			_bar._on_changed(_bar.health.current, _bar.health.max_health)
 	_bound.engaged.connect(_on_engaged)
 	_bound.disengaged.connect(_on_disengaged)
 	_bound.defeated.connect(_on_defeated)
+	_bound.profile_applied.connect(_on_profile_applied)
 
 
 func _disconnect_bound() -> void:
@@ -58,7 +59,22 @@ func _disconnect_bound() -> void:
 			_bound.disengaged.disconnect(_on_disengaged)
 		if _bound.defeated.is_connected(_on_defeated):
 			_bound.defeated.disconnect(_on_defeated)
+		if _bound.profile_applied.is_connected(_on_profile_applied):
+			_bound.profile_applied.disconnect(_on_profile_applied)
 	_bound = null
+
+
+func _sync_from_boss() -> void:
+	if _bar == null or not is_instance_valid(_bound):
+		return
+	_bar.set_fill_color(_bound.glow_color.darkened(0.3))
+	_bar.set_title(_bound.display_name)
+	if _bound.health:
+		_bar._on_changed(_bound.health.current, _bound.health.max_health)
+
+
+func _on_profile_applied(_p: BossProfile) -> void:
+	_sync_from_boss()
 
 
 func _on_engaged() -> void:
