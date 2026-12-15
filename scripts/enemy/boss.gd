@@ -114,6 +114,7 @@ var _jump_point: Vector3 = Vector3.ZERO
 var _jump_velocity_xz: Vector3 = Vector3.ZERO
 var _hover_base_y: float = 0.0
 var _current_model_path: String = ""
+var _hit_stop := LocalHitStop.new()
 
 
 func _ready() -> void:
@@ -189,15 +190,19 @@ func apply_profile(p: BossProfile) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var was_stopped := _hit_stop.left > 0.0
+	var step_delta := _hit_stop.step(delta, model)
+	if was_stopped:
+		_sync_hit_stop_anim()
 	if _chill_left > 0.0 and _state != State.DEAD:
-		_chill_left = maxf(_chill_left - delta, 0.0)
+		_chill_left = maxf(_chill_left - step_delta, 0.0)
 		if _chill_left <= 0.0:
 			_clear_chill()
 	if not is_on_floor() and not _is_hovering():
-		velocity.y -= _gravity * delta
+		velocity.y -= _gravity * step_delta
 	if _state == State.DEAD or not ai_enabled:
-		_apply_move(Vector3.ZERO, delta)
-		move_and_slide()
+		_apply_move(Vector3.ZERO, step_delta)
+		_move_with_hit_stop()
 		return
 
 	var target := _find_target()
@@ -210,14 +215,36 @@ func _physics_process(delta: float) -> void:
 
 	match _state:
 		State.IDLE:
-			_tick_idle(delta, target, dist)
+			_tick_idle(step_delta, target, dist)
 		State.CHASE:
-			_tick_chase(delta, target, flat, dist)
+			_tick_chase(step_delta, target, flat, dist)
 		State.ATTACK:
-			_tick_attack(delta, target, flat, dist)
+			_tick_attack(step_delta, target, flat, dist)
 		State.ROAR:
-			_tick_roar(delta)
+			_tick_roar(step_delta)
+	_move_with_hit_stop()
+
+
+## Khựng cục bộ riêng Boss khi trúng đòn hoặc lúc chết (không chạm Engine.time_scale).
+func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
+	_hit_stop.trigger(duration, scale)
+	_sync_hit_stop_anim()
+
+
+func _sync_hit_stop_anim() -> void:
+	if _anim:
+		var base_speed := _time_scale if _state == State.ATTACK else 1.0
+		_anim.speed_scale = base_speed * (_hit_stop.scale if _hit_stop.left > 0.0 else 1.0)
+
+
+func _move_with_hit_stop() -> void:
+	if _hit_stop.left <= 0.0:
+		move_and_slide()
+		return
+	var saved_vel := velocity
+	velocity *= _hit_stop.scale
 	move_and_slide()
+	velocity = saved_vel
 
 
 # ------------------------------------------------------------ trạng thái
@@ -469,6 +496,7 @@ func _draw_telegraph(a: BossAttack, progress: float) -> void:
 func _configure_hitbox(a: BossAttack) -> void:
 	hitbox.position = a.hit_offset
 	hitbox.knockback = a.knockback
+	hitbox.knockback_up = 3.2 if a.knockback >= 8.0 else 0.0
 	if a.hit_box_size != Vector3.ZERO:
 		_box_shape.size = a.hit_box_size
 		hitbox_shape.shape = _box_shape
@@ -635,6 +663,7 @@ func _bind_model() -> void:
 	_anim = null
 	_clear_pads()
 	if model:
+		_hit_stop.bind_visual(model)
 		_current_model_path = model.scene_file_path
 		_base_scale = model.scale
 		_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer

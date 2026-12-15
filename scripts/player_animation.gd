@@ -95,6 +95,9 @@ var _squash_velocity: float = 0.0
 var _squash_applied: float = 0.0
 var _squash_last_scale: Vector3 = Vector3.ONE
 var _roll_left: float = 0.0
+var _roll_backward: bool = false
+var _hit_stop_left: float = 0.0
+var _hit_stop_scale: float = 1.0
 var _prev_speed: float = 0.0
 var _attack_index: int = 0
 
@@ -248,13 +251,16 @@ func _build_tree() -> void:
 		root.connect_node(&"RollShot", 0, last)
 		root.connect_node(&"RollShot", 1, &"roll_clip")
 		last = &"RollShot"
-	root.connect_node(&"output", 0, last)
+	root.add_node(&"MasterTimeScale", AnimationNodeTimeScale.new(), Vector2(x_roll() + 300.0, 0))
+	root.connect_node(&"MasterTimeScale", 0, last)
+	root.connect_node(&"output", 0, &"MasterTimeScale")
 
 	_tree = AnimationTree.new()
 	add_child(_tree)
 	_tree.anim_player = _tree.get_path_to(_anim_player)
 	_tree.tree_root = root
 	_tree.active = true
+	_tree.set("parameters/MasterTimeScale/scale", 1.0)
 	_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
 	_playback.start(&"Idle")
 	if _has_spell:
@@ -374,6 +380,7 @@ func _link(machine: AnimationNodeStateMachine, src: StringName, dst: StringName,
 
 # ---------------------------------------------------------------- mỗi khung vật lý
 func _physics_process(delta: float) -> void:
+	_update_hit_stop(delta)
 	_update_yaw_rate(delta)
 	var speed := Vector2(character.velocity.x, character.velocity.z).length()
 	if not _down:
@@ -383,6 +390,23 @@ func _physics_process(delta: float) -> void:
 	_update_grip(delta)
 	_update_spell(delta)
 	_update_squash(delta)
+
+
+## Khựng cục bộ animation của nhân vật khi va chạm, không làm chậm physics/input/camera.
+func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
+	if duration <= 0.0 or _tree == null or not _tree.active:
+		return
+	_hit_stop_left = maxf(_hit_stop_left, duration)
+	_hit_stop_scale = clampf(scale, 0.0, 1.0)
+	_tree.set("parameters/MasterTimeScale/scale", _hit_stop_scale)
+
+
+func _update_hit_stop(delta: float) -> void:
+	if _hit_stop_left <= 0.0:
+		return
+	_hit_stop_left = maxf(_hit_stop_left - delta, 0.0)
+	if _hit_stop_left <= 0.0 and _tree:
+		_tree.set("parameters/MasterTimeScale/scale", 1.0)
 
 
 ## Lò xo giảm chấn cho squash/stretch. Nhân lên scale hiện tại của model (đã gồm build), nên
@@ -509,11 +533,14 @@ func _update_lean(speed: float, delta: float) -> void:
 	if pivot == null:
 		return
 	_roll_left = maxf(_roll_left - delta, 0.0)
+	if _roll_left <= 0.0:
+		_roll_backward = false
 	var on_floor := character.is_on_floor() and not _down and not _crouching and _roll_left <= 0.0
 	var accel := (speed - _prev_speed) / maxf(delta, 0.001)
 	_prev_speed = speed
-	var target_pitch := -lean_forward * clampf(speed / 8.0, 0.0, 1.0) \
-		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0
+	var target_pitch := 0.22 if (_roll_left > 0.0 and _roll_backward) else (
+		-lean_forward * clampf(speed / 8.0, 0.0, 1.0)
+		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0)
 	var target_roll := clampf(_yaw_rate * lean_turn, -0.2, 0.2) if on_floor else 0.0
 	if _flying:
 		var local := pivot.global_basis.inverse() * character.velocity
@@ -573,14 +600,20 @@ func x_roll() -> float:
 	return 1200.0 + 300.0 * (ATTACK_CLIPS.size() + 1)
 
 
-## Nối với signal `rolled` của Player: phát clip lăn đè toàn thân.
+## Nối với signal `rolled` của Player: phát clip lăn đè toàn thân (hoặc bước lùi khom khi né lùi).
 func on_rolled() -> void:
-	if not _has_roll or _tree == null or not _tree.active or _down:
+	if _tree == null or not _tree.active or _down:
 		return
-	_roll_left = _anim_player.get_animation(ROLL_CLIP).length
+	var roll_flip = character.get("_roll_flip") if character else 1.0
+	_roll_backward = roll_flip != null and float(roll_flip) < 0.0
+	var clip_len := _anim_player.get_animation(ROLL_CLIP).length if _has_roll else 0.55
+	_roll_left = clip_len
 	if squash_enabled:
 		_squash = maxf(_squash, squash_roll)
-	_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	if _roll_backward:
+		_playback.travel(&"CrouchIdle")
+	elif _has_roll:
+		_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 ## Nối với signal `landed` của Player: ép xuống theo tốc độ rơi, lò xo sẽ bật lại có overshoot.
@@ -618,8 +651,13 @@ func _on_ragdoll_started(_velocity: Vector3) -> void:
 
 func _on_getting_up(face_down: bool) -> void:
 	var clip := &"GetUp" if face_down else &"GetUpBack"
+	if model:
+		model.rotation.x = 0.0
+		model.rotation.z = 0.0
 	if not _tree.active:
 		_tree.active = true
+		_tree.set("parameters/MasterTimeScale/scale", 1.0)
+		_hit_stop_left = 0.0
 		_playback = _tree.get("parameters/States/playback") as AnimationNodeStateMachinePlayback
 		_playback.start(clip)
 		if _has_spell:

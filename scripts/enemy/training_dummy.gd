@@ -32,12 +32,14 @@ var _meshes: Array[MeshInstance3D] = []
 var _flash_overlay: StandardMaterial3D
 var _flash_tween: Tween
 var _scale_tween: Tween
+var _hit_stop := LocalHitStop.new()
 
 
 func _ready() -> void:
 	add_to_group(&"lock_target")
 	_ensure_nodes()
 	if visual:
+		_hit_stop.bind_visual(visual)
 		for node in visual.find_children("*", "MeshInstance3D", true, false):
 			_meshes.append(node as MeshInstance3D)
 	_flash_overlay = StandardMaterial3D.new()
@@ -55,7 +57,26 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	tick(delta)
+	tick(_hit_stop.step(delta, visual))
+
+
+## Khựng cục bộ bia tập khi trúng đòn (không chạm Engine.time_scale).
+func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
+	if duration <= 0.0:
+		return
+	_hit_stop.trigger(duration, scale)
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.set_speed_scale(_hit_stop.scale)
+	if _scale_tween and _scale_tween.is_valid():
+		_scale_tween.set_speed_scale(_hit_stop.scale)
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if not is_instance_valid(self):
+		return
+	if _hit_stop.left <= 0.0:
+		if _flash_tween and _flash_tween.is_valid():
+			_flash_tween.set_speed_scale(1.0)
+		if _scale_tween and _scale_tween.is_valid():
+			_scale_tween.set_speed_scale(1.0)
 
 
 ## Tách khỏi _process để unit test chủ động tiến thời gian.

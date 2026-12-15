@@ -944,41 +944,51 @@ def hit_actions(arm_obj):
 
 
 def roll_actions(arm_obj):
-    """Cú lăn: nhún xuống chuẩn bị, thu người (gối lên ngực, tay ôm, đầu cúi) trong lúc thân xoay do
-    script player.gd điều khiển, rồi bung người đứng dậy. Toàn thân (không lọc xương)."""
+    """Cú lăn sát đất: hạ trọng tâm thấp, thu gối/tay gọn rồi xoay Hips trọn một vòng quanh tâm
+    gần mặt sàn (~0.45 m) trước khi bung chân đứng dậy. Toàn thân (không lọc xương)."""
     stand = idle_pose(0.0)
 
     def P(over):
         return {**stand, **over}
 
-    crouch = P({
-        "Hips": (0.0, 0.0, 0.0), "loc:Hips": (0, 0.0, -0.10),
-        "Spine": (-0.20, 0, 0), "Chest": (-0.18, 0, 0), "Head": (0.10, 0, 0),
-        "UpperLeg_L": (0.55, 0, 0), "UpperLeg_R": (0.55, 0, 0),
-        "LowerLeg_L": (-0.95, 0, 0), "LowerLeg_R": (-0.95, 0, 0),
-        "Foot_L": (0.35, 0, 0), "Foot_R": (0.35, 0, 0),
-        "UpperArm_L": (0.5, 0, 0.1), "UpperArm_R": (0.5, 0, -0.1),
-        "LowerArm_L": (0.7, 0, 0), "LowerArm_R": (0.7, 0, 0),
-    })
-    tuck = P({
-        "loc:Hips": (0, 0.0, -0.18),
-        "Spine": (-0.55, 0, 0), "Chest": (-0.50, 0, 0), "Neck": (-0.25, 0, 0), "Head": (-0.15, 0, 0),
+    tuck_upper = {
+        "Spine": (-0.65, 0, 0), "Chest": (-0.60, 0, 0), "Neck": (-0.35, 0, 0), "Head": (-0.25, 0, 0),
         "UpperLeg_L": (1.85, 0, 0.05), "UpperLeg_R": (1.85, 0, -0.05),
-        "LowerLeg_L": (-2.15, 0, 0), "LowerLeg_R": (-2.15, 0, 0),
+        "LowerLeg_L": (-2.20, 0, 0), "LowerLeg_R": (-2.20, 0, 0),
         "Foot_L": (0.45, 0, 0), "Foot_R": (0.45, 0, 0),
-        "UpperArm_L": (1.05, 0, 0.25), "UpperArm_R": (1.05, 0, -0.25),
-        "LowerArm_L": (1.75, 0, 0), "LowerArm_R": (1.75, 0, 0),
+        "UpperArm_L": (1.15, 0, 0.25), "UpperArm_R": (1.15, 0, -0.25),
+        "LowerArm_L": (1.85, 0, 0), "LowerArm_R": (1.85, 0, 0),
+    }
+    dive_crouch = P({
+        "Hips": (-0.45, 0.0, 0.0), "loc:Hips": (0, -0.22, 0.04),
+        "Spine": (-0.32, 0, 0), "Chest": (-0.28, 0, 0), "Head": (0.0, 0, 0),
+        "UpperLeg_L": (0.95, 0, 0), "UpperLeg_R": (0.95, 0, 0),
+        "LowerLeg_L": (-1.55, 0, 0), "LowerLeg_R": (-1.55, 0, 0),
+        "Foot_L": (0.45, 0, 0), "Foot_R": (0.45, 0, 0),
+        "UpperArm_L": (0.90, 0, 0.15), "UpperArm_R": (0.90, 0, -0.15),
+        "LowerArm_L": (1.25, 0, 0), "LowerArm_R": (1.25, 0, 0),
+    })
+    roll_q1 = P({**tuck_upper, "Hips": (-math.pi * 0.5, 0.0, 0.0), "loc:Hips": (0, -0.42, 0.0)})
+    roll_q2 = P({**tuck_upper, "Hips": (-math.pi, 0.0, 0.0), "loc:Hips": (0, -0.34, 0.0)})
+    roll_q3 = P({
+        **tuck_upper,
+        "Hips": (-math.pi * 1.5, 0.0, 0.0), "loc:Hips": (0, -0.40, 0.0),
+        "UpperLeg_L": (1.25, 0, 0.04), "UpperLeg_R": (1.25, 0, -0.04),
+        "LowerLeg_L": (-1.70, 0, 0), "LowerLeg_R": (-1.70, 0, 0),
     })
     open_up = P({
-        "loc:Hips": (0, 0.0, -0.06),
-        "Spine": (-0.10, 0, 0), "Chest": (-0.08, 0, 0),
-        "UpperLeg_L": (0.75, 0, 0), "UpperLeg_R": (0.35, 0, 0),
-        "LowerLeg_L": (-0.8, 0, 0), "LowerLeg_R": (-0.5, 0, 0),
-        "Foot_L": (0.2, 0, 0), "Foot_R": (0.15, 0, 0),
-        "UpperArm_L": (0.7, 0, 0.35), "UpperArm_R": (0.7, 0, -0.35),
-        "LowerArm_L": (0.5, 0, 0), "LowerArm_R": (0.5, 0, 0),
+        "Hips": (-math.tau + 0.15, 0.0, 0.0), "loc:Hips": (0, -0.18, 0.0),
+        "Spine": (-0.12, 0, 0), "Chest": (-0.10, 0, 0),
+        "UpperLeg_L": (0.70, 0, 0), "UpperLeg_R": (0.35, 0, 0),
+        "LowerLeg_L": (-0.95, 0, 0), "LowerLeg_R": (-0.55, 0, 0),
+        "Foot_L": (0.25, 0, 0), "Foot_R": (0.15, 0, 0),
+        "UpperArm_L": (0.65, 0, 0.30), "UpperArm_R": (0.65, 0, -0.30),
+        "LowerArm_L": (0.50, 0, 0), "LowerArm_R": (0.50, 0, 0),
     })
-    return [key_poses(arm_obj, "roll", [(1, P({})), (3, crouch), (6, tuck), (12, tuck), (15, open_up), (17, P({}))])]
+    end_stand = P({"Hips": (-math.tau, 0.0, 0.0)})
+    return [key_poses(arm_obj, "roll", [
+        (1, P({})), (3, dive_crouch), (6, roll_q1), (9, roll_q2), (12, roll_q3), (15, open_up), (17, end_stand)
+    ])]
 
 
 def build_animations(arm_obj):
