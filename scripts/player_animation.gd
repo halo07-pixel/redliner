@@ -673,3 +673,24 @@ func _on_getting_up(face_down: bool) -> void:
 
 func _on_recovered() -> void:
 	_down = false
+
+
+## Trả về true chỉ khi nhân vật đang đứng yên thuần túy ở trạng thái Idle trên mặt đất.
+func is_pure_idle() -> bool:
+	if _tree == null or not _tree.active or _playback == null:
+		return false
+	if _down or _flying or _crouching or _roll_left > 0.0:
+		return false
+	if _spell_weight > 0.01 or _spell_target > 0.01:
+		return false
+	if _playback.get_current_node() != &"Idle":
+		return false
+	if _has_hit and bool(_tree.get("parameters/HitShot/active")):
+		return false
+	if _has_roll and bool(_tree.get("parameters/RollShot/active")):
+		return false
+	if _has_attack:
+		for clip in ATTACK_CLIPS:
+			if bool(_tree.get("parameters/Attack_%s/active" % clip)):
+				return false
+	return true

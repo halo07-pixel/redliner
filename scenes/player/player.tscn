@@ -1,4 +1,4 @@
-[gd_scene load_steps=80 format=3]
+[gd_scene load_steps=81 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -52,6 +52,7 @@
 [ext_resource type="Script" path="res://scripts/fx/flight_fx.gd" id="60_flightfx"]
 [ext_resource type="Script" path="res://scripts/fx/flight_audio.gd" id="61_flightaudio"]
 [ext_resource type="Script" path="res://scripts/flight/flight_pose_rig.gd" id="62_flightpose"]
+[ext_resource type="Script" path="res://scripts/player/idle_breathing_rig.gd" id="74_breathrig"]
 [ext_resource type="Script" path="res://scripts/spell/air_cast_rig.gd" id="63_aircast"]
 [ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
 [ext_resource type="Script" path="res://scripts/fx/flight_shadow_fx.gd" id="65_shadowfx"]
@@ -97,16 +98,16 @@ script = ExtResource("1_player")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_body")
 
-[node name="Body" type="Node3D" parent="."]
-
-[node name="Model" parent="Body" instance=ExtResource("3_model")]
-
 [node name="Animator" type="Node" parent="." node_paths=PackedStringArray("character", "model", "pivot", "attachments")]
 script = ExtResource("4_anim")
 character = NodePath("..")
 model = NodePath("../Body/Model")
 pivot = NodePath("../Body")
 attachments = NodePath("../Attachments")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Model" parent="Body" instance=ExtResource("3_model")]
 
 [node name="Ragdoll" type="Node" parent="." node_paths=PackedStringArray("model")]
 script = ExtResource("11_ragdoll")
@@ -209,6 +210,12 @@ spell_caster = NodePath("../Spell")
 barrage_rig = NodePath("../Body/BarrageRig")
 elemental = NodePath("../ElementalArsenal")
 barrier = NodePath("../Barrier")
+
+[node name="IdleBreathingRig" type="Node" parent="." node_paths=PackedStringArray("model", "animator", "character")]
+script = ExtResource("74_breathrig")
+model = NodePath("../Body/Model")
+animator = NodePath("../Animator")
+character = NodePath("..")
 
 [node name="FlightPoseRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "caster", "flight")]
 script = ExtResource("62_flightpose")
