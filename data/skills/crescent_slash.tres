@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SpellSkill" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/spell/spell_skill.gd" id="1_skill"]
+[ext_resource type="Resource" path="res://data/challenges/tier1_small.tres" id="2_tier"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"crescent_slash"
+display_name = "Nguyệt Ảnh Kiếm Khí"
+description = "Phóng lưỡi kiếm khí bay xuyên quét mục tiêu phía trước; cấp 3 phóng 2 lưỡi chéo chữ X."
+tier = 1
+effect_kind = 5
+sequence = "ZXC"
+challenge = ExtResource("2_tier")
+stamina_cost = 0.0
+mana_cost = 12.0
+cast_time = 0.35
+max_hold_time = 5.0
+fire_delay = 0.1
+release_time = 0.45
+recover_time = 0.25
+cooldown = 1.8
+charge_move_speed = 3.5
+damage_levels = PackedFloat32Array(28, 50, 80)
+beam_length_levels = PackedFloat32Array(18, 18, 18)
+beam_width_levels = PackedFloat32Array(2.8, 3.8, 4.8)
+knockback_levels = PackedFloat32Array(4, 6, 9)
+color_main = Color(0.45, 0.92, 1, 1)
+color_accent = Color(0.95, 1, 1, 1)
+color_far = Color(0.75, 0.95, 1, 1)

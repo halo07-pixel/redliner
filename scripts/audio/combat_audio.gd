@@ -14,6 +14,7 @@ const SFX_DB := -4.0
 @export var spell_hitbox: Hitbox
 @export var spell_caster: SpellCaster
 @export var barrage_rig: BarrageRig
+@export var elemental: ElementalArsenal
 @export var barrier: Barrier
 
 var _pool: Array[AudioStreamPlayer] = []
@@ -26,6 +27,7 @@ var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
 var _bolt: AudioStreamWAV
 var _ward: Dictionary = {}
+var _elemental: Dictionary = {}
 
 
 func _ready() -> void:
@@ -45,6 +47,14 @@ func _ready() -> void:
 	_bolt = SoundSynth.make_barrage_bolt()
 	for kind: StringName in [&"raise", &"upgrade", &"absorb", &"break"]:
 		_ward[kind] = SoundSynth.make_ward_sound(kind)
+	for ekind: int in [
+		SpellSkill.EffectKind.NOVA,
+		SpellSkill.EffectKind.STRIKE,
+		SpellSkill.EffectKind.SLASH,
+		SpellSkill.EffectKind.PRISON,
+		SpellSkill.EffectKind.SIPHON,
+	]:
+		_elemental[ekind] = SoundSynth.make_elemental_sound(ekind)
 	_connect_signals()
 
 
@@ -66,6 +76,11 @@ func _connect_signals() -> void:
 	if barrage_rig:
 		barrage_rig.bolt_hit.connect(func(_i: int, _pos: Vector3, _dmg: float, _hb: Object) -> void:
 			_play(_bolt, -5.0))
+	if elemental:
+		elemental.elemental_triggered.connect(func(kind: int, _lvl: int, _orig: Vector3, _tgt: Vector3, _sk: SpellSkill) -> void:
+			_play(_elemental.get(kind) as AudioStreamWAV, -2.0))
+		elemental.secondary_strike.connect(func(_orig: Vector3, _tgt: Vector3, _rad: float, _sk: SpellSkill) -> void:
+			_play(_elemental.get(SpellSkill.EffectKind.STRIKE) as AudioStreamWAV, -6.0))
 	if barrier:
 		barrier.raised.connect(func(_lvl: int) -> void: _play(_ward[&"raise"], -3.0))
 		barrier.upgraded.connect(func(_lvl: int) -> void: _play(_ward[&"upgrade"], -3.0))

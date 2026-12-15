@@ -154,7 +154,7 @@ var average_ratio: float   # 0..1
 
 ## Bay (M7, đợt 1)
 
-`SpellSkill` thêm `enum EffectKind { BEAM, SELF_BUFF, BARRAGE }` và `@export var effect_kind` (chỉ thêm mục mới ở cuối). BARRAGE: xem mục Vạn Pháp Trận.
+`SpellSkill` thêm `enum EffectKind { BEAM, SELF_BUFF, BARRAGE, NOVA, STRIKE, SLASH, PRISON, SIPHON }` và `@export var effect_kind` (chỉ thêm mục mới ở cuối), kèm `@export var effect_duration_levels: PackedFloat32Array` & `duration_for(level: int) -> float`. BARRAGE: xem mục Vạn Pháp Trận; NOVA..SIPHON: xem mục Bộ Phép Nguyên Tố (M2B).
 
 `SpellCaster` thêm `signal buff_released(skill: SpellSkill, level: int)` (phép SELF_BUFF, không phát `released`) và `@export var flight`.
 
@@ -284,3 +284,16 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `FlightShadowFx` (`scripts/fx/flight_shadow_fx.gd`, export `ground_fx`): quad bóng tròn dưới chân.
 - `FlightRubbleFx` (`scripts/fx/flight_rubble_fx.gd`, exports `player/ground_fx/flight/flight_fx`): dải đá vụn (`GPUParticles3D`, trần 64 hạt) và vòng lõm khi `FlightController.dashed` (sát đất) và `FlightFx.hard_landing`, tối đa `DENT_MAX` vòng.
 - `player.tscn`: thêm nodes `FlightShadowFx`, `FlightRubbleFx`.
+
+## Bộ Phép Nguyên Tố — Milestone 2B (nhánh `feature/m2-arsenal`)
+
+- `SpellSkill`: mở rộng cuối `EffectKind`: `NOVA = 3`, `STRIKE = 4`, `SLASH = 5`, `PRISON = 6`, `SIPHON = 7`; thêm `@export var effect_duration_levels: PackedFloat32Array` và `duration_for(level: int) -> float`.
+- `SpellCaster`: thêm `@export var elemental: ElementalArsenal`. Trong `_fire(skill)`, phép `effect_kind >= NOVA` cập nhật aim/xoay `body`, gọi `elemental.execute(skill, level, yaw, aim_pitch)` và phát `shake_requested` (không bật `beam_hitbox` và không phát `released`). `SpellRig` bỏ qua `effect_kind >= BARRAGE`.
+- `ElementalArsenal` (`scripts/spell/elemental_arsenal.gd`, con của `Player`):
+  - Signal: `elemental_triggered(kind, level, origin, target_pos, skill)`, `secondary_strike(origin, target_pos, radius, skill)`, `slash_wave_spawned(origin, velocity, width, roll_rad, max_range, skill)`, `zone_ticked(kind, origin, radius, skill)`, `cleared`.
+  - API: `execute(skill, level, aim_yaw, aim_pitch)`, `tick(delta)`, `clear_active()`, `active_count()`.
+  - `ArenaDirector.reset_encounter()` gọi `elemental.clear_active()` để dọn sạch vùng cháy/tia phụ/kiếm khí/trận pháp còn sót.
+- `ElementalSpellFx` (`scripts/spell/elemental_spell_fx.gd`): chỉ nghe signal từ `ElementalArsenal` và `SpellCaster` (hiện vòng định vị khi `STRIKE` ở `READY` và vòng tụ lửa khi `NOVA` ở `CHALLENGE`/`CAST`/`CHARGE`).
+- `Boss`: thêm `signal chill_changed(active: bool)` và `apply_chill(multiplier: float, duration: float) -> void` (làm chậm tốc chạy & `_time_scale`, tự hết sau `duration` hoặc khi `apply_profile` / `_on_died`).
+- `Stamina`: thêm `restore(amount: float) -> void` (cộng tối đa `max_stamina`, phát `changed`).
+- `SoundSynth`: thêm `make_elemental_sound(kind: int) -> AudioStreamWAV`; `CombatAudio` thêm `@export var elemental: ElementalArsenal` phát qua bus `SFX`.

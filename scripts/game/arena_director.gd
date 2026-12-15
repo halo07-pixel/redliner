@@ -147,6 +147,9 @@ func reset_encounter() -> void:
 		if respawner:
 			respawner.cancel_pending()
 		heal_player_and_reset_cooldowns()
+		var elemental := player.get_node_or_null("ElementalArsenal") as ElementalArsenal
+		if elemental:
+			elemental.clear_active()
 		if player.has_method(&"reset_to_spawn"):
 			player.call(&"reset_to_spawn", _player_spawn)
 		var lock_on := player.get_node_or_null("LockOn") as LockOn

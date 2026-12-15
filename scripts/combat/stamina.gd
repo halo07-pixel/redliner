@@ -46,6 +46,14 @@ func drain(amount: float) -> void:
 		_spend(amount)
 
 
+## Phục hồi thể lực trực tiếp (không quá max_stamina, dùng cho Trận Pháp Hồi Nguyên).
+func restore(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	current = minf(current + amount, max_stamina)
+	changed.emit(current, max_stamina)
+
+
 func _spend(amount: float) -> void:
 	current = maxf(current - amount, 0.0)
 	_delay_left = regen_delay

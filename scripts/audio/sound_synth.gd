@@ -196,6 +196,102 @@ static func make_ward_sound(kind: StringName) -> AudioStreamWAV:
 	return _make_chime([440.0], 0.2, 0.0)
 
 
+## Tiếng 5 phép nguyên tố (NOVA, STRIKE, SLASH, PRISON, SIPHON).
+static func make_elemental_sound(kind: int) -> AudioStreamWAV:
+	match kind:
+		SpellSkill.EffectKind.NOVA:
+			return _make_fire_nova()
+		SpellSkill.EffectKind.STRIKE:
+			return _make_thunder_strike()
+		SpellSkill.EffectKind.SLASH:
+			return _make_crescent_slash()
+		SpellSkill.EffectKind.PRISON:
+			return _make_frost_prison()
+		SpellSkill.EffectKind.SIPHON:
+			return _make_chime([392.0, 587.33, 783.99], 0.58, 45.0)
+	return make_spell_beam()
+
+
+static func _make_fire_nova() -> AudioStreamWAV:
+	var length := 0.62
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 81
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var phase := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.45) * minf(float(i) / 55.0, 1.0)
+		phase += TAU * lerpf(135.0, 36.0, pow(t, 0.6)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.42, 0.09, t)
+		samples[i] = (sin(phase) * 0.65 + lp * 0.9) * env
+	return _make_wav(samples)
+
+
+static func _make_thunder_strike() -> AudioStreamWAV:
+	var length := 0.55
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 82
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var zap_p := 0.0
+	var boom_p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 20.0, 1.0)
+		var crack_env := pow(1.0 - minf(t * 4.5, 1.0), 2.0) * attack
+		var rumble_env := pow(1.0 - t, 1.6) * attack
+		zap_p += TAU * lerpf(2100.0, 280.0, minf(t * 5.0, 1.0)) / MIX_RATE
+		boom_p += TAU * lerpf(96.0, 32.0, t) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.65, 0.12, t)
+		samples[i] = (sin(zap_p) * 0.45 * crack_env + (sin(boom_p) * 0.6 + lp * 0.75) * rumble_env)
+	return _make_wav(samples)
+
+
+static func _make_crescent_slash() -> AudioStreamWAV:
+	var length := 0.26
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 83
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * pow(1.0 - t, 0.9)
+		p += TAU * lerpf(1350.0, 380.0, pow(t, 0.75)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.55, 0.18, t)
+		samples[i] = (sin(p) * 0.45 + lp * 0.85) * env
+	return _make_wav(samples)
+
+
+static func _make_frost_prison() -> AudioStreamWAV:
+	var length := 0.44
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 84
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	var prev_noise := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.7) * minf(float(i) / 40.0, 1.0)
+		p1 += TAU * lerpf(960.0, 640.0, t) / MIX_RATE
+		p2 += TAU * lerpf(1440.0, 960.0, t) / MIX_RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		var hp := (n - prev_noise) * 0.5
+		prev_noise = n
+		samples[i] = (sin(p1) * 0.4 + sin(p2) * 0.35 + hp * 0.55 * pow(1.0 - t, 1.2)) * env
+	return _make_wav(samples)
+
+
 static func _make_chime(freqs: Array, length: float, sweep: float) -> AudioStreamWAV:
 	var total := int(length * MIX_RATE)
 	var samples := PackedFloat32Array()

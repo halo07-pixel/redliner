@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SpellSkill" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/spell/spell_skill.gd" id="1_skill"]
+[ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="2_tier"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"spirit_siphon"
+display_name = "Trận Pháp Hồi Nguyên"
+description = "Đặt trận pháp cổ ngữ dưới chân: liên tục hồi Máu và Thể lực khi đứng trong vòng, đồng thời rút máu kẻ địch bên trong."
+tier = 2
+effect_kind = 7
+sequence = "VBCZ"
+challenge = ExtResource("2_tier")
+stamina_cost = 0.0
+mana_cost = 40.0
+cast_time = 0.5
+max_hold_time = 5.0
+fire_delay = 0.14
+release_time = 0.65
+recover_time = 0.35
+cooldown = 16.0
+charge_move_speed = 2.2
+damage_levels = PackedFloat32Array(4, 6, 8)
+beam_length_levels = PackedFloat32Array(4.5, 4.5, 4.5)
+knockback_levels = PackedFloat32Array(0, 0, 0)
+effect_duration_levels = PackedFloat32Array(4, 5, 6)
+color_main = Color(0.35, 0.95, 0.68, 1)
+color_accent = Color(1, 0.92, 0.55, 1)
+color_far = Color(0.95, 0.8, 0.35, 1)
