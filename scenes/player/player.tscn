@@ -66,6 +66,7 @@
 [ext_resource type="Resource" path="res://data/skills/spirit_siphon.tres" id="71_siphon"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_arsenal.gd" id="72_arsenal"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_spell_fx.gd" id="73_elementalfx"]
+[ext_resource type="Script" path="res://scripts/spell/elemental_cast_rig.gd" id="75_elementalcast"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -533,6 +534,12 @@ script = ExtResource("73_elementalfx")
 arsenal = NodePath("../ElementalArsenal")
 caster = NodePath("../Spell")
 player = NodePath("..")
+
+[node name="ElementalCastRig" type="Node3D" parent="." node_paths=PackedStringArray("caster", "character", "body")]
+script = ExtResource("75_elementalcast")
+caster = NodePath("../Spell")
+character = NodePath("..")
+body = NodePath("../Body")
 
 [node name="BarrageRig" type="Node3D" parent="Body"]
 script = ExtResource("54_barrage")

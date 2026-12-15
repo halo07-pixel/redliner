@@ -15,8 +15,8 @@ const ART: Array[Texture2D] = [
 ]
 ## Xương gắn: socket tay cầm gậy (trục +Y chạy dọc thân gậy, xem AttachmentPoints).
 const SOCKET_BONE := "Socket_HandRight"
-## Độ sáng chung (cùng mặc định với SpellRig.brightness).
-const BRIGHTNESS := 0.55
+## Độ sáng chung (rõ nét hơn khi bay).
+const BRIGHTNESS := 0.95
 const CHARGE_FOLLOW := 6.0  # 1/s
 const FLASH_DECAY := 4.0  # đơn vị/giây
 const SPIN_BOOST_DECAY := 2.5
@@ -112,6 +112,8 @@ func _on_phase_changed(phase: int, level: int) -> void:
 		SpellCaster.Phase.RELEASE:
 			_funnel_target = 1.0
 			_funnel_time = maxf(skill.fire_delay if skill else MIN_FUNNEL_TIME, MIN_FUNNEL_TIME)
+			if skill and skill.effect_kind >= SpellSkill.EffectKind.NOVA:
+				_on_released(level, 0.0)
 		SpellCaster.Phase.RECOVER, SpellCaster.Phase.IDLE:
 			_start_fade(FADE_TIME)
 

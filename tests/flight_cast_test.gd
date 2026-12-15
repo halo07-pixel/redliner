@@ -102,7 +102,8 @@ func _test_movement_while_casting() -> void:
 	await _frames(40)
 	_check(_caster.try_cast_slot(BEAM_SLOT), "go chuoi tren khong")
 	await _frames(40)
-	_check(absf(_player.velocity.length() - _caster.active_skill.charge_move_speed) < 0.05, "toc do bi gioi han: %s" % _player.velocity.length())
+	var expected_speed := maxf(_caster.active_skill.charge_move_speed, SpellCaster.AIR_CAST_MIN_SPEED)
+	_check(absf(_player.velocity.length() - expected_speed) < 0.05, "toc do khi bay giu muot: %s" % _player.velocity.length())
 	var height := _player.global_position.y
 	_type()
 	while _caster.phase != SpellCaster.Phase.RELEASE:
