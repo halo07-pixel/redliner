@@ -109,27 +109,38 @@ func active_count() -> int:
 # ------------------------------------------------------------ 5 phép nguyên tố
 func _cast_nova(skill: SpellSkill, level: int) -> void:
 	var origin := _origin_pos()
+	var zone_origin := _ground_below(origin) if not _is_grounded() else origin
 	var radius := maxf(skill.length_for(level), 1.0)
 	var dmg := _scaled_damage(skill.damage_for(level))
 	var kb := skill.knockback_for(level)
+	var hit_ids: Dictionary = {}
 	for hb in _query_sphere(origin + Vector3.UP * 1.0, radius):
+		hit_ids[hb.get_instance_id()] = true
 		var away := hb.global_position - origin
 		away.y = 0.0
 		var dir := away.normalized() if away.length_squared() > 0.0001 else Vector3.FORWARD
 		hb.hit(dmg, dir * kb, player)
+	if not _is_grounded() and origin.distance_to(zone_origin) > 1.5:
+		for hb in _query_sphere(zone_origin + Vector3.UP * 1.0, radius):
+			if hit_ids.has(hb.get_instance_id()):
+				continue
+			var away := hb.global_position - zone_origin
+			away.y = 0.0
+			var dir := away.normalized() if away.length_squared() > 0.0001 else Vector3.FORWARD
+			hb.hit(dmg, dir * kb, player)
 	var duration := skill.duration_for(level)
 	if duration <= 0.0:
 		duration = NOVA_DEFAULT_DURATION
 	var burn_dmg := _scaled_damage(NOVA_BURN_DAMAGE[level - 1])
 	_burn_zones.append({
-		"origin": origin,
+		"origin": zone_origin,
 		"radius": radius,
 		"damage": burn_dmg,
 		"left": duration,
 		"tick_acc": 0.0,
 		"skill": skill,
 	})
-	elemental_triggered.emit(SpellSkill.EffectKind.NOVA, level, origin, origin, skill)
+	elemental_triggered.emit(SpellSkill.EffectKind.NOVA, level, zone_origin, zone_origin, skill)
 
 
 func _cast_strike(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) -> void:
@@ -204,6 +215,7 @@ func _cast_prison(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: floa
 
 func _cast_siphon(skill: SpellSkill, level: int) -> void:
 	var origin := _origin_pos()
+	var zone_origin := _ground_below(origin) if not _is_grounded() else origin
 	var radius := skill.length_for(level)
 	if radius <= 0.0:
 		radius = SIPHON_DEFAULT_RADIUS
@@ -211,7 +223,7 @@ func _cast_siphon(skill: SpellSkill, level: int) -> void:
 	if duration <= 0.0:
 		duration = SIPHON_DEFAULT_DURATION
 	_siphon_zones.append({
-		"origin": origin,
+		"origin": zone_origin,
 		"radius": radius,
 		"heal": SIPHON_HEAL_LEVELS[level - 1],
 		"stamina": SIPHON_STAMINA_LEVELS[level - 1],
@@ -220,7 +232,7 @@ func _cast_siphon(skill: SpellSkill, level: int) -> void:
 		"tick_acc": 0.0,
 		"skill": skill,
 	})
-	elemental_triggered.emit(SpellSkill.EffectKind.SIPHON, level, origin, origin, skill)
+	elemental_triggered.emit(SpellSkill.EffectKind.SIPHON, level, zone_origin, zone_origin, skill)
 
 
 # ------------------------------------------------------------ cập nhật vùng & đạn
@@ -341,13 +353,44 @@ func _origin_pos() -> Vector3:
 
 
 func _resolve_target_pos(origin: Vector3, aim_yaw: float, aim_pitch: float, fallback_dist: float) -> Vector3:
+	return resolve_target_pos(origin, aim_yaw, aim_pitch, fallback_dist)
+
+
+## Tính điểm đích cho phép nguyên tố (hỗ trợ cả khi đang bay: raycast từ tâm ngắm hoặc chiếu xuống đất).
+func resolve_target_pos(origin: Vector3, aim_yaw: float, aim_pitch: float, fallback_dist: float) -> Vector3:
 	var target := assisted_target()
 	if target:
 		return target.global_position
 	var dir := Basis.from_euler(Vector3(aim_pitch, aim_yaw, 0.0)) * Vector3.FORWARD
+	var space := _space()
+	if space and (not _is_grounded() or aim_pitch < -0.05):
+		var start := origin + Vector3.UP * 1.3
+		var q := PhysicsRayQueryParameters3D.create(start, start + dir * 28.0, 1 | HURTBOX_MASK)
+		q.collide_with_areas = true
+		if player is CollisionObject3D:
+			q.exclude = [(player as CollisionObject3D).get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return hit["position"] as Vector3
 	var pos := origin + dir * fallback_dist
+	if not _is_grounded():
+		return _ground_below(pos)
 	pos.y = maxf(pos.y, 0.0)
 	return pos
+
+
+func _is_grounded() -> bool:
+	return not (player is CharacterBody3D) or (player as CharacterBody3D).is_on_floor()
+
+
+func _ground_below(pos: Vector3) -> Vector3:
+	var space := _space()
+	if space:
+		var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 50.0, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return hit["position"] as Vector3
+	return Vector3(pos.x, maxf(0.0, pos.y if _is_grounded() else 0.0), pos.z)
 
 
 func assisted_target() -> Node3D:

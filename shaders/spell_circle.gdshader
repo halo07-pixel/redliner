@@ -7,10 +7,10 @@ uniform sampler2D art : filter_linear, repeat_disable;
 uniform vec4 tint : source_color = vec4(0.25, 1.0, 0.7, 1.0);
 uniform vec4 accent : source_color = vec4(0.9, 1.0, 1.0, 1.0);
 uniform float intensity = 1.0;
-uniform float glow_near = 0.22;
-uniform float glow_far = 0.10;
+uniform float glow_near = 0.09;
+uniform float glow_far = 0.025;
 // Nét sắc trắng nóng ở đường vẽ chính (giữ cạnh vòng rõ khi quầng đã giảm).
-uniform float edge_hot = 0.35;
+uniform float edge_hot = 0.34;
 // Hiện dần: quét theo góc kết hợp lan từ tâm ra (0 = ẩn hết, 1 = hiện hết).
 uniform float reveal : hint_range(0.0, 1.0) = 1.0;
 // Tan dần thành hạt (0 = nguyên vẹn, 1 = biến mất).
@@ -32,7 +32,8 @@ void fragment() {
 	float r = length(c) * 2.0;
 	float ang = atan(c.y, c.x) / TAU + 0.5;
 	vec3 t = texture(art, UV).rgb;
-	float line = t.r + t.g * glow_near + t.b * glow_far;
+	float sharp = pow(clamp(t.r * 1.45, 0.0, 1.0), 0.85);
+	float line = sharp + t.g * glow_near + t.b * glow_far;
 
 	// hiện dần
 	float coord = ang * 0.65 + r * 0.35;
@@ -58,9 +59,9 @@ void fragment() {
 	// mờ dần sát mép ảnh
 	float rim = 1.0 - smoothstep(0.96, 1.0, r);
 
-	vec3 base = mix(tint.rgb, accent.rgb, clamp(t.r * 0.55, 0.0, 1.0));
+	vec3 base = mix(tint.rgb, accent.rgb, clamp(sharp * 0.65, 0.0, 1.0));
 	vec3 col = base * line * (1.0 + sweep * sweep_strength * 2.0);
-	col += accent.rgb * (edge * t.r * 2.5 + burn * t.r * 2.0 + t.r * edge_hot);
+	col += accent.rgb * (edge * sharp * 2.5 + burn * sharp * 2.0 + sharp * edge_hot);
 	col *= intensity * shown * keep * scan * rim;
 	ALBEDO = col;
 	ALPHA = 1.0;

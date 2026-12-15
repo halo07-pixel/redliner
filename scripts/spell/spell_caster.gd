@@ -11,6 +11,8 @@ enum Phase { IDLE, CAST, CHARGE, RELEASE, RECOVER, CHALLENGE, READY }
 
 ## Hồi chiêu ngắn của phép vừa bị hủy giữa chừng (giây).
 const CANCEL_COOLDOWN := 0.5
+## Tốc độ di chuyển tối thiểu khi đang gồng phép lúc bay (giữ không chiến mượt, không khựng đứng).
+const AIR_CAST_MIN_SPEED := 4.8
 ## Điểm ngắm của Vạn Pháp Trận: cao so với chân mục tiêu, và khoảng cách phía trước khi chưa khóa ai (m).
 const BARRAGE_TARGET_HEIGHT := 1.5
 const BARRAGE_AIM_DISTANCE := 12.0
@@ -416,7 +418,10 @@ func _enter(next: int) -> void:
 	var skill := active_skill
 	match next:
 		Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY:
-			casting_changed.emit(true, skill.charge_move_speed if skill else 1.5)
+			var move_speed := skill.charge_move_speed if skill else 1.5
+			if _is_flying():
+				move_speed = maxf(move_speed, AIR_CAST_MIN_SPEED)
+			casting_changed.emit(true, move_speed)
 		Phase.RELEASE:
 			casting_changed.emit(true, 0.0)
 		Phase.RECOVER:
@@ -576,7 +581,11 @@ func _summon_barrage(for_level: int) -> void:
 	if barrage == null or not _is_barrage(active_skill) or for_level == _barrage_level:
 		return
 	_barrage_level = for_level
+	if barrage.has_method(&"set_airborne"):
+		barrage.call(&"set_airborne", air_cast)
 	barrage.summon(for_level, randi())
+	if barrage.has_method(&"set_target_getter"):
+		barrage.call(&"set_target_getter", _barrage_target)
 
 
 func _dismiss_barrage() -> void:

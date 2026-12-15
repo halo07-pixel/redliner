@@ -20,14 +20,16 @@ void vertex() {
 void fragment() {
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float core = pow(facing, core_power);
-	float streak = 0.65 + 0.35 * sin(UV.x * 48.0 + along * 7.0 - TIME * scroll_speed);
-	float streak2 = 0.8 + 0.2 * sin(UV.x * 17.0 - along * 11.0 + TIME * scroll_speed * 0.6);
+	float streak = 0.62 + 0.38 * sin(UV.x * 48.0 + along * 8.0 - TIME * scroll_speed);
+	float streak2 = 0.78 + 0.22 * sin(UV.x * 17.0 - along * 13.0 + TIME * scroll_speed * 0.7);
+	float helix = pow(max(0.0, cos(UV.x * TAU * 2.0 + along * 14.0 - TIME * scroll_speed * 0.85)), 5.0) * 0.65;
 	float head = 1.0 - smoothstep(progress - 0.08, progress, along);
 	float tail = smoothstep(0.0, 0.04, along);
 	float far_fade = 1.0 - smoothstep(0.85, 1.0, along) * 0.8;
 	float d = (along - progress) * 14.0;
-	float tip = exp(-d * d) * step(progress, 0.999) * 1.5;
-	vec3 col = mix(tint.rgb, core_color.rgb, core) * (core * 0.9 + 0.35) * streak * streak2;
+	float tip = exp(-d * d) * step(progress, 0.999) * 1.6;
+	vec3 col = mix(tint.rgb, core_color.rgb, core) * (core * 0.95 + 0.32) * streak * streak2;
+	col += mix(tint.rgb, core_color.rgb, 0.55) * helix;
 	col += core_color.rgb * tip;
 	ALBEDO = col * intensity * head * tail * far_fade * fade;
 	ALPHA = 1.0;
