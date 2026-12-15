@@ -16,6 +16,7 @@ func _initialize() -> void:
 	h.damaged.connect(func(amount: float, _source: Node) -> void: _damaged_total += amount)
 	h.changed.connect(func(current: float, maximum: float) -> void: _last_changed = [current, maximum])
 	root.add_child(h)
+	await process_frame
 
 	_check(h.current == 50.0 and h.fraction() == 1.0, "day mau luc dau")
 	_check(_last_changed == [50.0, 50.0], "phat changed luc dau")
@@ -41,6 +42,9 @@ func _initialize() -> void:
 	_check(h.current == 35.0, "hurtbox chuyen sat thuong cho Health")
 	_check(_received == [5.0, Vector3(1, 0, 0)], "hurtbox phat hit_received kem xung luc")
 
+	hurtbox.queue_free()
+	h.queue_free()
+	await process_frame
 	print("health_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 	quit(0 if _failures == 0 else 1)
 

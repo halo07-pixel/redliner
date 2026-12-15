@@ -19,6 +19,8 @@ func _physics_process(_delta: float) -> bool:
 		_test_arena()
 		_test_player()
 		_test_boss()
+		_world.queue_free()
+	elif _frame == 5:
 		print("failures=", _failures)
 		quit(1 if _failures > 0 else 0)
 	return false

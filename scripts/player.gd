@@ -185,7 +185,7 @@ func knock_down(auto_recover: bool = true) -> void:
 	knocked_down.emit()
 
 
-## Mềm người ra và ngã theo vật lý (phím R, hoặc gọi từ ngoài khi trúng đòn/nổ).
+## Mềm người ra và ngã theo vật lý (chết hoặc gọi từ ngoài khi trúng đòn/nổ).
 func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
 	var was_flying := _state == State.FLY
 	if was_flying:
@@ -211,8 +211,7 @@ func _process_ragdoll(delta: float) -> void:
 	# Viên nang đi theo hông để camera bám theo thân đang lăn.
 	_follow_hips(_ragdoll.get_hips_position())
 	var settled := _state_timer >= ragdoll_min_time and _ragdoll.get_speed() < ragdoll_settle_speed
-	var skip := _state_timer >= ragdoll_min_time and _action_just_pressed("ragdoll")
-	if settled or skip or _state_timer >= ragdoll_max_time:
+	if settled or _state_timer >= ragdoll_max_time:
 		_end_ragdoll()
 
 
@@ -236,10 +235,6 @@ func _follow_hips(hips: Vector3) -> void:
 
 
 func _process_normal(delta: float) -> void:
-	if _action_just_pressed("ragdoll") and is_on_floor():
-		ragdoll()
-		return
-
 	if _action_just_pressed("roll") and is_on_floor() and _try_roll():
 		return
 
@@ -442,9 +437,6 @@ func end_flight(_reason: int = 0) -> void:
 
 
 func _process_fly(delta: float) -> void:
-	if _action_just_pressed("ragdoll"):
-		_flight.stop(FlightController.Reason.INTERRUPTED)  # trên không không ragdoll
-		return
 	if _action_pressed("crouch") and is_on_floor():
 		_flight.stop(FlightController.Reason.LANDED)
 		return

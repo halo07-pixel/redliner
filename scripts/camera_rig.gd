@@ -67,6 +67,8 @@ var _shoulder_tween: Tween
 
 func _ready() -> void:
 	top_level = true # không xoay theo nhân vật
+	# CameraRig cập nhật trực tiếp theo khung hình trong _process từ transform đã nội suy của Player.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_target_height = follow_height
 	var target := get_parent() as CollisionObject3D
 	if target:
@@ -205,9 +207,13 @@ func _process(delta: float) -> void:
 	follow_height = lerpf(follow_height, _target_height, 1.0 - exp(-height_smoothing * delta))
 	var target := get_parent() as Node3D
 	if target:
-		global_position = target.global_position + Vector3(0.0, follow_height, 0.0)
+		var target_pos := target.get_global_transform_interpolated().origin if target.is_inside_tree() else target.global_position
+		global_position = target_pos + Vector3(0.0, follow_height, 0.0)
 	if _is_locked():
-		var to := lock_point_of(_lock_target) - global_position
+		var lock_pos := lock_point_of(_lock_target)
+		if _lock_target.is_inside_tree():
+			lock_pos += _lock_target.get_global_transform_interpolated().origin - _lock_target.global_position
+		var to := lock_pos - global_position
 		var weight := 1.0 - exp(-lock_turn_speed * delta)
 		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), weight)
 		rotation.y = _yaw

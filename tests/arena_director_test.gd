@@ -26,6 +26,8 @@ func _physics_process(_delta: float) -> bool:
 		_test_reset_and_sandbox()
 	elif _frame == 10:
 		_verify_after_reset()
+		_world.queue_free()
+	elif _frame == 12:
 		print("arena_director_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 		quit(1 if _failures > 0 else 0)
 	return false

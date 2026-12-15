@@ -28,6 +28,10 @@ func _initialize() -> void:
 	await _test_hurtbox()
 	await _test_hud()
 	await _test_player_scene()
+	for child in root.get_children():
+		child.queue_free()
+	await process_frame
+	await process_frame
 	print("WardCaster test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
 

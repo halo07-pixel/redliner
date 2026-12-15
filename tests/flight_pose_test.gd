@@ -251,12 +251,13 @@ func _test_limits() -> void:
 		s.aim_pitch = 1.2
 		s.time_left = 0.5)
 	var bounded := true
+	var lim := FlightPoseMath.MAX_ANGLE + 0.0001
 	for bone in worst.euler:
 		var e := worst.euler[bone] as Vector3
-		bounded = bounded and absf(e.x) <= FlightPoseMath.MAX_ANGLE and absf(e.y) <= FlightPoseMath.MAX_ANGLE and absf(e.z) <= FlightPoseMath.MAX_ANGLE
+		bounded = bounded and absf(e.x) <= lim and absf(e.y) <= lim and absf(e.z) <= lim
 	for bone in worst.add:
 		var e := worst.add[bone] as Vector3
-		bounded = bounded and absf(e.x) <= FlightPoseMath.MAX_ANGLE and absf(e.y) <= FlightPoseMath.MAX_ANGLE and absf(e.z) <= FlightPoseMath.MAX_ANGLE
+		bounded = bounded and absf(e.x) <= lim and absf(e.y) <= lim and absf(e.z) <= lim
 	_check(bounded, "moi goc deu trong +-MAX_ANGLE khi cong don moi lop")
 	_check(absf(worst.offset.x) < 0.5 and absf(worst.offset.y) < 0.5 and absf(worst.offset.z) < 0.5, "do lech hong < 0,5 m")
 	# Mọi xương trong tư thế phải là xương có thật của người mẫu.

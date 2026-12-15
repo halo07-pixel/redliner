@@ -37,7 +37,7 @@ func _initialize() -> void:
 	await _test_landing()
 	await _test_death()
 	await _test_camera()
-	_release_all()
+	await _clear()
 	print("Flight test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -295,10 +295,8 @@ func _test_toggle_and_rules() -> void:
 	await _spawn()
 	_flight.start(3)
 	await _frames(30)
-	Input.action_press("ragdoll")
-	await _frames(2)
-	Input.action_release("ragdoll")
-	_check(_ended == [Reason.INTERRUPTED] and _player._state == _player.State.NORMAL, "R chi tat bay")
+	_player.ragdoll()
+	_check(_ended == [Reason.INTERRUPTED] and _player._state == _player.State.RAGDOLL, "goi ragdoll khi bay tat bay va vao RAGDOLL")
 
 
 func _test_landing() -> void:
@@ -450,7 +448,7 @@ func _frames(count: int) -> void:
 
 
 func _release_all() -> void:
-	for action in ["move_forward", "jump", "crouch", "roll", "ragdoll"]:
+	for action in ["move_forward", "jump", "crouch", "roll"]:
 		Input.action_release(action)
 
 
