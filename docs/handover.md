@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-15 (Đã hoàn thành **Gói 1C — Cải tạo Rig & Skinning Model Người chơi** trên nhánh `feature/p1c-player-rig` và gộp vào `main`; mục tiêu kế tiếp: **Gói 2**).
+> Cập nhật lần cuối: 2026-12-15 (Đã hoàn thành **Port Model `X Bot` & `IdleBreathing`** trên nhánh `feature/xbot-player-model` và gộp vào `main`; mục tiêu kế tiếp: **Gói 2**).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ---
@@ -13,7 +13,7 @@
 
 ### Các quyết định kỹ thuật đã chốt với người dùng
 - **Âm thanh**: Tiếp tục tổng hợp bằng code (`AudioStreamWAV` procedural) nối tiếp mẫu của `ChallengeAudio` và `FlightAudio` (không phụ thuộc file âm thanh ngoài).
-- **Nhân vật, Boss & Khung xương**: Được phép mở rộng khung xương và sử dụng model `.glb` ngoài phù hợp (khi nâng cấp nhân vật, boss, vũ khí ở các giai đoạn mở rộng).
+- **Nhân vật, Boss & Khung xương**: Được phép mở rộng khung xương và sử dụng model `.glb` ngoài phù hợp (khi nâng cấp nhân vật, boss, vũ khí ở các giai đoạn mở rộng). Tài liệu bàn giao kế thừa model `X Bot` & pose đứng thẳng từ phiên thử nghiệm Unity (Phương án A, không Ponytail): [docs/xbot_model_port_handoff.md](xbot_model_port_handoff.md).
 - **Đấu trường**: Nâng cấp `ArenaBuilder` với hệ thống `ArenaTheme` (`Resource`), khởi đầu với 3 chủ đề: *Tàn tích Chạng vạng*, *Thành trì Tàn tro*, *Thánh địa Băng giá*.
 - **Kiểm chứng từng giai đoạn**: Luôn chạy test headless + chụp screenshot bằng Godot Engine (local `D:\Godot_v4.7.2-stable_win64*.exe` hoặc tải bản cloud/GitHub `godotengine/godot-builds` nếu ở môi trường mới) để người dùng kiểm tra trực quan sau mỗi giai đoạn.
 
@@ -24,7 +24,7 @@
 ### Hệ thống đã hoàn thiện & chạy ổn định
 - **Nhân vật & Di chuyển** (`scripts/player.gd`, `player_animation.gd`, `camera_rig.gd`, `ragdoll_controller.gd`, `character_variant.gd`):
   - Đi, chạy nhanh, nhảy, ngồi, ngắm, lăn né (`Q`, có i-frame + tốn thể lực), khóa mục tiêu (`Chuột giữa`); ragdoll vật lý (`RagdollController`, đã gỡ nút `R` thủ công khỏi input/UI ở Gói 1A).
-  - Model `assets/characters/player.glb` dựng từ `tools/build_player.py` (52 xương: thêm `Clavicle_L/R`, `UpperArmTwist_L/R`, `ForearmTwist_L/R`, 20 xương ngón 2 đốt, ~32.008 tam giác; giữ đủ 6 socket `head`, `back`, `hand_right`, `hand_left`, `hip_right`, `hip_left`). Boss dùng `use_legacy_rig()` giữ nguyên 54/56 xương.
+  - Model `assets/characters/player.glb`: chuyển sang `X Bot` dựng từ `tools/build_player_xbot.py` (`49.112` tam giác, không Decimate, không Ponytail, nâng `MAX_TRIANGLES = 100000` trong `tests/model_anatomy_test.gd`), giữ đủ 52 xương + 6 socket chuẩn (`head`, `back`, `hand_right`, `hand_left`, `hip_right`, `hip_left`), 2 vật liệu `Mannequin`/`Joint` cho `CharacterVariant`, clip `idle` đứng thẳng (không thở trong clip) và `IdleBreathing` (`SkeletonModifier3D`, qua `IdleBreathingRig`, `1.5°` mỗi xương `Spine`/`Chest`, đặt `Animator` trước `Body` trong `player.tscn`). Boss dùng `use_legacy_rig()` giữ nguyên 54/56 xương.
 - **Túi đồ & Chỉ số** (`scripts/inventory.gd`, `item_data.gd`, `scripts/loadout/loadout.gd`, `stat_modifier.gd`):
   - Lưới ba lô 6x3 + ô trang bị (đầu, lưng, tay phải/trái, hông); cộng/nhân chỉ số (`MELEE_DAMAGE`, `SPELL_DAMAGE`, `MAX_MANA`, `MANA_REGEN`).
   - Món mẫu (`data/items/`): `baton`, `hat`, `backpack`, `flashlight`.
@@ -59,6 +59,7 @@
   - **Gói 1A**: Bật `Jolt Physics` + `physics/common/physics_interpolation=true`, `CameraRig` đọc `get_global_transform_interpolated()` cho màn 144 Hz, tách layer `PlayerBody` (`8`) và `EnemyBody` (`32`), gỡ phím `R` ragdoll.
   - **Gói 1B**: `RagdollController` dùng khớp 6DOF chuẩn giải phẫu cho Jolt (gối/khuỷu tay không gập ngược), `linear_damp`/`angular_damp`/`friction`/`bounce`, kiểm tra vận tốc toàn bộ 16 xương, đồng bộ `CharacterVariant`, truyền xung lực theo vị trí trúng đòn, đứng dậy dùng `test_move`/shape-check né kẹt cột, đòn Boss nặng (`>= 28 dmg` / xung lực mạnh) đẩy lùi 3D có quán tính + đánh ngã ragdoll ngắn (`0.75–1.0 s`) rồi tự đứng dậy; viết lại lăn `Q` bằng clip `roll` sát đất (tinh chỉnh `build_player.py` bằng Blender 5.3) + thu gọn capsule + kiểm tra khoảng hở trên đầu; di chuyển vector phẳng 2D (`deceleration = 30.0`), nhảy (`fall_gravity_multiplier`, jump-cut, `coyote_time`, `jump_buffer`), leo bậc `0.16 m` mượt; hit-stop cục bộ qua `LocalHitStop` trên Boss/TrainingDummy/PlayerAnimation (không chạm `Engine.time_scale`, không lag input ở 144 Hz). Đạt 40/40 bài test (`EXIT=0`, gồm `mannequin_physics_test.gd`) và đã kiểm tra 5 ảnh `Forward+` (`p1b_roll`, `p1b_ragdoll`, `p1b_getup`, `p1b_steps`, `p1b_hitstop`).
   - **Gói 1C**: Bổ sung `Clavicle_L/R`, `UpperArmTwist_L/R`, `ForearmTwist_L/R` trong `tools/build_player.py` (xuất bằng Blender 5.3.0: 52 xương gồm 20 xương ngón 2 đốt, 32.008 tam giác), nâng cấp pha trọng số không gian đa vòng cho vai/áo choàng/tay/hông & khớp cầu gradient thay `0.5/0.5`, đồng bộ `anatomy.py`, `player_animation.gd`, `flight_pose_math.gd`, `ragdoll_controller.gd`, `model_anatomy_test.gd`, tách biệt `use_legacy_rig()` cho `build_boss.py`/`build_boss_variants.py` (giữ nguyên 54/56 xương). Đạt `138` script 0 lỗi, `40/40` test `EXIT=0`, và đã kiểm tra 4 ảnh cận cảnh `Forward+` (`p1c_spell_cast`, `p1c_flight_up`, `p1c_attack`, `p1c_ragdoll`).
+  - **Port `X Bot` & `IdleBreathing` (Đã xong trên `feature/xbot-player-model` & gộp vào `main`)**: Tạo `tools/build_player_xbot.py` gập tay từ T-pose về rest pose xuôi tay (`4°` vai + `79°` tay), gộp `Beta_Surface`/`Beta_Joints` thành `PlayerMesh` (`49.112` tam giác, `Mannequin`/`Joint`), cập nhật clip `idle` đứng thẳng (không thở trong clip), thêm `IdleBreathing` + `IdleBreathingRig` (`1.5°` sin trên `Spine`/`Chest`, chu kỳ `4.0 s`), đặt `Animator` trước `Body` trong `player.tscn` để `AnimationTree` không ghi đè `SkeletonModifier3D`, thêm `tests/idle_breathing_test.gd` và cập nhật `docs/xbot_model_port_handoff.md`. Đạt `141` script 0 lỗi, `41/41` test `EXIT=0`, và đã duyệt ảnh `Forward+` 3 góc (`m2_idle_front`, `m2_idle_back`, `m2_idle_left`).
 - **Title Screen & Lưu tiến trình**: Chưa có Title Screen 3D và `SaveManager` (thuộc Milestone 3-4).
 - **Nội dung mở rộng**: Đã có 3 Boss + `TrainingDummy` (Đợt 2A) và 8 phép thuật (Đợt 2B); mới có 1 vũ khí (`baton`), sẽ mở rộng thêm vũ khí & cơ chế mở khóa qua Boss Rush ở Milestone 3.
 - **Bộ Skill đã cài (`.agents/skills/`)**: 20 skill từ `DietrichGebert/ponytail` (`ponytail`, `ponytail-review`) và `gamedev-skills/awesome-gamedev-agent-skills` (nhóm Godot 4.7 3D/Physics/Audio/Shaders/Animation/Testing và các discipline Game Feel, Camera, Physics Tuning, Audio Design, Asset 3D), kèm `.agents/.gdignore`.

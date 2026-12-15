@@ -364,6 +364,40 @@ def _build_armature_from_spec(collection, mesh_obj, bone_spec: dict):
     return arm_obj
 
 
+def _build_idle_hold_action(arm_obj):
+    """Clip idle đứng thẳng tự nhiên trên rest pose xuôi tay của X Bot (không thở trong clip)."""
+    stand = {
+        "loc:Hips": (0.0, -0.004, 0.0),
+        "Hips": (0.0, 0.0, 0.0),
+        # X Bot rest có độ ngả lưng ~8°; bù nhẹ để chậu trung tính & lưng thẳng tự nhiên (~1.8°).
+        "Spine": (-0.088, 0.0, 0.0),
+        "Chest": (-0.048, 0.0, 0.0),
+        "Neck": (0.10, 0.0, 0.0),
+        "Head": (0.025, 0.0, 0.0),
+        # Vai thả lỏng, cánh tay xuôi ngoài đùi có khoảng hở, khuỷu gập nhẹ, lòng bàn tay hướng vào đùi.
+        "Clavicle_L": (0.02, 0.0, -0.04),
+        "Clavicle_R": (0.02, 0.0, 0.04),
+        "UpperArm_L": (0.04, 0.0, -0.03),
+        "UpperArm_R": (0.04, 0.0, 0.03),
+        "LowerArm_L": (0.16, 0.0, 0.0),
+        "LowerArm_R": (0.16, 0.0, 0.0),
+        "Hand_L": (0.0, 0.0, 0.03),
+        "Hand_R": (0.0, 0.0, -0.03),
+        # Chân mở rộng bằng vai (~0.305 m), gối duỗi tự nhiên (~171.5°), bàn chân chạm sàn phẳng xoè ~9.5°.
+        "UpperLeg_L": (0.045, 0.130, -0.085),
+        "UpperLeg_R": (0.045, -0.130, 0.085),
+        "LowerLeg_L": (-0.075, 0.0, 0.0),
+        "LowerLeg_R": (-0.075, 0.0, 0.0),
+        "Foot_L": (0.03, 0.0, 0.0),
+        "Foot_R": (0.03, 0.0, 0.0),
+        "Toe_L": (0.0, 0.0, 0.0),
+        "Toe_R": (0.0, 0.0, 0.0),
+        "fist_L": 0.0,
+        "fist_R": 0.0,
+    }
+    return bp.key_poses(arm_obj, "idle", [(1, stand), (31, stand)])
+
+
 def build(export_path=None, fbx_path=DEFAULT_XBOT_FBX):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -387,8 +421,16 @@ def build(export_path=None, fbx_path=DEFAULT_XBOT_FBX):
     bone_spec = _build_52_bone_spec_from_xbot(joints, z_shift, mesh_obj)
     arm_obj = _build_armature_from_spec(coll, mesh_obj, bone_spec)
 
-    # Dùng lại bộ sinh animation của build_player.py (Mốc 1 giữ nguyên, Mốc 2 cập nhật idle).
+    # Dùng lại bộ sinh animation của build_player.py rồi thay thế clip idle đứng thẳng (không thở trong clip).
     actions = bp.build_animations(arm_obj)
+    old_idle = next((a for a in actions if a.name == "idle"), None)
+    if old_idle is not None:
+        idx = actions.index(old_idle)
+        bpy.data.actions.remove(old_idle)
+        actions[idx] = _build_idle_hold_action(arm_obj)
+    else:
+        actions.insert(0, _build_idle_hold_action(arm_obj))
+    arm_obj.animation_data.action = actions[0]
     scene.frame_start, scene.frame_end = 1, 91
 
     bpy.context.view_layer.objects.active = mesh_obj
