@@ -7,7 +7,7 @@
 script = ExtResource("1_skill")
 id = &"wind_ascend"
 display_name = "Phong Thăng"
-description = "Cưỡi gió bay lên. Gõ càng nhanh bay càng lâu (6 / 8 / 10 giây). Khi bay: Q lướt, giữ Q tăng tốc, giữ Ctrl tới sàn để đáp, bấm lại phím phép để tắt."
+description = "Cưỡi gió bay lên. Gõ càng nhanh bay càng lâu (12 / 16 / 20 giây). Khi bay: Q lướt, giữ Q tăng tốc, giữ Ctrl tới sàn để đáp, bấm lại phím phép để tắt."
 tier = 2
 effect_kind = 1
 sequence = "GGBV"

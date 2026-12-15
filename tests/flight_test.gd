@@ -46,9 +46,9 @@ func _initialize() -> void:
 func _test_clock() -> void:
 	for level in [1, 2, 3]:
 		await _setup()
-		_check(_flight.start(level) and is_equal_approx(_flight.time_left, [6.0, 8.0, 10.0][level - 1]), "thoi gian cap %d" % level)
+		_check(_flight.start(level) and is_equal_approx(_flight.time_left, [12.0, 16.0, 20.0][level - 1]), "thoi gian cap %d" % level)
 	_check(not _flight.start(1), "dang bay thi khong bat dau lai")
-	_flight.tick(9.9)
+	_flight.tick(19.9)
 	_check(_flight.is_flying(), "chua het gio")
 	_flight.tick(0.2)
 	_check(not _flight.is_flying() and _ended == [Reason.TIMEOUT], "het gio: %s" % [_ended])
@@ -126,17 +126,17 @@ func _test_boost_drain() -> void:
 # ------------------------------------------------------------ gia hạn
 func _test_sustain_request() -> void:
 	await _setup_sustain()
-	_flight.start(1)  # 6 s, ngưỡng 35% = 2,1 s
-	_flight.tick(3.8)
+	_flight.start(1)  # 12 s, ngưỡng 35% = 4,2 s
+	_flight.tick(7.6)
 	_check(_requests == 0 and not _flight.is_sustaining(), "chua toi nguong")
-	_flight.tick(0.2)
+	_flight.tick(0.4)
 	_check(_requests == 1 and _flight.is_sustaining() and _sustain.is_running(), "toi nguong thi phai go")
 	var before := _mana.current
 	_flight.tick(1.0)
-	_flight.tick(3.0)
+	_flight.tick(4.0)
 	_check(_requests == 1, "dung mot lan moi chu ky")
 	_check(_flight.is_flying() and _flight.time_left == 0.0, "dang go thi chua roi vi het gio")
-	_check(is_equal_approx(before - _mana.current, 16.0), "van hut mana khi go")
+	_check(is_equal_approx(before - _mana.current, 20.0), "van hut mana khi go")
 	_mana.current = 0.01
 	_flight.tick(0.1)
 	_check(_ended == [Reason.NO_MANA] and not _sustain.is_running(), "het mana thi van roi, huy luot go")
@@ -144,30 +144,34 @@ func _test_sustain_request() -> void:
 
 func _test_sustain_bonus() -> void:
 	# [thời gian mỗi phím (µs), giây được cộng]
-	for case in [[100_000, 8.0], [600_000, 5.0], [1_000_000, 5.0]]:
+	for case in [[100_000, 16.0], [600_000, 10.0], [1_000_000, 10.0]]:
 		await _setup_sustain()
 		_flight.start(1)
-		_flight.tick(4.0)
+		_flight.tick(8.0)
 		var before := _mana.current
 		_type_sustain(case[0])
-		_check(_extensions == [case[1]] and is_equal_approx(_flight.time_left, 2.0 + case[1]), "cong gio: %s %s" % [case, _flight.time_left])
+		_check(_extensions == [case[1]] and is_equal_approx(_flight.time_left, 4.0 + case[1]), "cong gio: %s %s" % [case, _flight.time_left])
 		_check(_mana.current == before and not _flight.is_sustaining(), "gia han khong ton mana")
 	await _setup_sustain()
+	_mana.max_mana = 999.0
+	_mana.current = 999.0
 	_flight.start(3)
-	_flight.tick(6.6)
+	_flight.tick(13.2)
 	_type_sustain(100_000)
-	_check(_flight.time_left == 10.0 and _flight.duration == 10.0, "toi da 10 s")
-	_flight.tick(6.6)
+	_check(_flight.time_left == 20.0 and _flight.duration == 20.0, "toi da 20 s")
+	_flight.tick(13.2)
 	_check(_requests == 2, "chu ky moi thi phai go lai")
-	_flight.tick(9.0)
+	_flight.tick(18.0)
 	_type_sustain(100_000)
-	_check(_flight.is_flying() and _flight.time_left == 8.0, "go xong luc het gio van duoc cong")
+	_check(_flight.is_flying() and _flight.time_left == 16.0, "go xong luc het gio van duoc cong")
 
 
 func _test_sustain_fail() -> void:
 	await _setup_sustain()
+	_mana.max_mana = 999.0
+	_mana.current = 999.0
 	_flight.start(3)
-	_flight.tick(6.6)  # còn 3,4 s
+	_flight.tick(13.2)  # còn 6,8 s
 	var before := _mana.current
 	_fail_sustain()
 	_check(not _flight.is_sustaining() and _flight.is_flying() and _mana.current == before, "hong: khong mat them mana, van bay")
@@ -175,15 +179,17 @@ func _test_sustain_fail() -> void:
 	_check(not _sustain.is_running(), "cho 1 s moi thu lai")
 	_flight.tick(0.2)
 	_check(_sustain.is_running() and _requests == 1, "thu lai sau 1 s")
-	_flight.tick(5.0)
+	_flight.tick(9.0)
 	_fail_sustain()
 	_check(_ended == [Reason.TIMEOUT] and _extensions.is_empty(), "hong khi het gio thi roi")
 
 
 func _test_sustain_interrupts() -> void:
 	await _setup_sustain()
+	_mana.max_mana = 999.0
+	_mana.current = 999.0
 	_flight.start(3)
-	_flight.tick(6.6)
+	_flight.tick(13.2)
 	_health.take_damage(5.0)
 	_check(_flight.is_flying() and not _sustain.is_running(), "bi danh: ngat luot go, van bay")
 	_flight.tick(1.1)
@@ -202,7 +208,7 @@ func _test_sustain_interrupts() -> void:
 	_flight.stop(Reason.TOGGLED)
 	_check(not _sustain.is_running() and not _flight.is_sustaining(), "tat bay thi huy luot go")
 	_flight.start(3)
-	_flight.tick(6.4)
+	_flight.tick(12.8)
 	_check(not _sustain.is_running(), "chuyen bay moi tinh lai tu dau")
 
 
@@ -212,15 +218,15 @@ func _test_sustain_scene() -> void:
 	_check(sustain != null and sustain != _caster.challenge, "player.tscn co CastChallenge rieng")
 	var hud: ChallengeHud = _player.get_node("SustainHud")
 	_flight.start(3)
-	_flight.tick(6.6)
+	_flight.tick(13.2)
 	_check(sustain.is_running() and hud.is_showing(), "HUD hien chu gia han")
 	_check(not _caster.try_cast_slot(0) and _denied.back() == "Đang gia hạn bay.", "bam phep khac bi tu choi")
 	_check(_flight.try_dash() and sustain.is_running(), "luot khong huy gia han")
 	for key in RuneSequence.keys_for("VBG"):
 		sustain.feed(key, true, Time.get_ticks_usec())
 		sustain.feed(key, false, Time.get_ticks_usec())
-	_check(_flight.time_left == 10.0, "go VBG thi duoc cong gio")
-	_flight.tick(6.6)
+	_check(_flight.time_left == 20.0, "go VBG thi duoc cong gio")
+	_flight.tick(13.2)
 	_player.get_node("UI/InventoryUI").opened.emit(true)
 	_check(not sustain.is_running(), "InventoryUI da noi toi Flight")
 
@@ -237,7 +243,7 @@ func _test_takeoff() -> void:
 	_check(is_equal_approx(before - _mana.current, 35.0), "ton 35 mana")
 	_type_sequence()
 	await _frames(90)
-	_check(_flight.is_flying() and _flight.duration == 10.0, "cat canh cap 3")
+	_check(_flight.is_flying() and _flight.duration == 20.0, "cat canh cap 3")
 	_check(_player.is_flying() and shots.is_empty(), "trang thai FLY, khong ban tia")
 	_check(_player.global_position.y > 0.5, "nhac len khoi san: %s" % _player.global_position.y)
 	var height := _player.global_position.y
