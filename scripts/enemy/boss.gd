@@ -17,6 +17,7 @@ signal glow_changed(amount: float)
 ## Đòn chạm đất: boss đáp xuống (strength 1.0) hoặc đòn trúng (0.5). Hiệu ứng nghe signal này.
 signal ground_impact(at: Vector3, strength: float)
 signal profile_applied(profile: BossProfile)
+signal chill_changed(active: bool)
 
 enum State { IDLE, CHASE, ATTACK, ROAR, DEAD }
 
@@ -79,6 +80,7 @@ var _pads: Array[BossPad] = []
 var _telegraph: Telegraph
 var _overlay: StandardMaterial3D
 var _flash_overlay: StandardMaterial3D
+var _chill_overlay: StandardMaterial3D
 var _glow_amount: float = 0.0
 ## Độ chớp trắng khi bị đánh (0..1); chớp ưu tiên hơn ánh sáng báo đòn trong lúc còn sáng.
 var flash_amount: float = 0.0:
@@ -93,6 +95,8 @@ var _rng := RandomNumberGenerator.new()
 
 var _think_left: float = 0.8
 var _roar_left: float = 0.0
+var _chill_multiplier: float = 1.0
+var _chill_left: float = 0.0
 var _last_attack: BossAttack
 var _repeat_count: int = 0
 
@@ -124,6 +128,10 @@ func _ready() -> void:
 	_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
+	_chill_overlay = StandardMaterial3D.new()
+	_chill_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_chill_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_chill_overlay.albedo_color = Color(0.45, 0.88, 1.0, 0.28)
 	_telegraph = Telegraph.new()
 	add_child(_telegraph)
 	_telegraph.set_color(glow_color)
@@ -155,6 +163,7 @@ func apply_profile(p: BossProfile) -> void:
 	_pending_enrage = false
 	_last_attack = null
 	_repeat_count = 0
+	_clear_chill()
 	if health:
 		health.max_health = p.max_health
 		health.set_invulnerable(false)
@@ -180,6 +189,10 @@ func apply_profile(p: BossProfile) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _chill_left > 0.0 and _state != State.DEAD:
+		_chill_left = maxf(_chill_left - delta, 0.0)
+		if _chill_left <= 0.0:
+			_clear_chill()
 	if not is_on_floor() and not _is_hovering():
 		velocity.y -= _gravity * delta
 	if _state == State.DEAD or not ai_enabled:
@@ -309,7 +322,7 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 	_last_attack = attack
 	_attack = attack
 	_state = State.ATTACK
-	_time_scale = enraged_time_scale if _phase > 1 else 1.0
+	_time_scale = _base_time_scale() * _chill_multiplier
 	_attack_time = 0.0
 	_hit_base = 0.0
 	_hits_enabled = not attack.is_jump()
@@ -522,7 +535,38 @@ func _find_target() -> Node3D:
 
 
 func _speed() -> float:
-	return chase_speed * (enraged_speed_multiplier if _phase > 1 else 1.0)
+	return chase_speed * (enraged_speed_multiplier if _phase > 1 else 1.0) * _chill_multiplier
+
+
+func apply_chill(multiplier: float, duration: float) -> void:
+	if _state == State.DEAD or duration <= 0.0:
+		return
+	var clamped := clampf(multiplier, 0.1, 1.0)
+	var was_chilled := _chill_left > 0.0
+	_chill_multiplier = minf(_chill_multiplier, clamped) if was_chilled else clamped
+	_chill_left = maxf(_chill_left, duration)
+	_time_scale = _base_time_scale() * _chill_multiplier
+	if _anim and _state == State.ATTACK:
+		_anim.speed_scale = _time_scale
+	_refresh_overlay()
+	if not was_chilled:
+		chill_changed.emit(true)
+
+
+func _clear_chill() -> void:
+	var was_chilled := _chill_left > 0.0 or _chill_multiplier < 0.999
+	_chill_left = 0.0
+	_chill_multiplier = 1.0
+	_time_scale = _base_time_scale()
+	if _anim and _state == State.ATTACK:
+		_anim.speed_scale = _time_scale
+	_refresh_overlay()
+	if was_chilled:
+		chill_changed.emit(false)
+
+
+func _base_time_scale() -> float:
+	return enraged_time_scale if _phase > 1 else 1.0
 
 
 func _apply_move(move: Vector3, delta: float) -> void:
@@ -568,7 +612,7 @@ func _set_glow(amount: float) -> void:
 	_refresh_overlay()
 
 
-## Chọn lớp phủ cho thân boss: chớp trắng (bị đánh) > đỏ báo đòn > không có.
+## Chọn lớp phủ cho thân boss: chớp trắng (bị đánh) > đỏ báo đòn > sương băng > không có.
 func _refresh_overlay() -> void:
 	var overlay: Material = null
 	if flash_amount > 0.02 and _flash_overlay:
@@ -576,6 +620,8 @@ func _refresh_overlay() -> void:
 		overlay = _flash_overlay
 	elif _glow_amount > 0.02:
 		overlay = _overlay
+	elif _chill_left > 0.0 and _chill_overlay:
+		overlay = _chill_overlay
 	for mesh in _meshes:
 		mesh.material_overlay = overlay
 
@@ -705,6 +751,7 @@ func _on_damaged(amount: float, source: Node) -> void:
 
 func _on_died() -> void:
 	_state = State.DEAD
+	_clear_chill()
 	remove_from_group(&"lock_target")
 	hitbox.deactivate()
 	_telegraph.clear()

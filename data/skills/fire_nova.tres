@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SpellSkill" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/spell/spell_skill.gd" id="1_skill"]
+[ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="2_tier"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"fire_nova"
+display_name = "Hỏa Ngục Bùng Nổ"
+description = "Kích nổ cầu lửa quanh thân và đốt cháy mặt đất trong 3 giây."
+tier = 2
+effect_kind = 3
+sequence = "BVXC"
+challenge = ExtResource("2_tier")
+stamina_cost = 0.0
+mana_cost = 35.0
+cast_time = 0.55
+max_hold_time = 5.0
+fire_delay = 0.14
+release_time = 0.7
+recover_time = 0.35
+cooldown = 7.0
+charge_move_speed = 1.8
+damage_levels = PackedFloat32Array(45, 85, 140)
+beam_length_levels = PackedFloat32Array(5.5, 7.5, 9.5)
+knockback_levels = PackedFloat32Array(10, 14, 18)
+effect_duration_levels = PackedFloat32Array(3, 3, 3)
+color_main = Color(1, 0.38, 0.1, 1)
+color_accent = Color(1, 0.88, 0.45, 1)
+color_far = Color(1, 0.2, 0.05, 1)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=73 format=3]
+[gd_scene load_steps=80 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -59,6 +59,13 @@
 [ext_resource type="Script" path="res://scripts/ui/ward_slot_hud.gd" id="58_wardhud"]
 [ext_resource type="Resource" path="res://data/challenges/tier2_medium.tres" id="59_wardprofile"]
 [ext_resource type="Script" path="res://scripts/audio/combat_audio.gd" id="65_combataudio"]
+[ext_resource type="Resource" path="res://data/skills/fire_nova.tres" id="67_nova"]
+[ext_resource type="Resource" path="res://data/skills/thunder_strike.tres" id="68_strike"]
+[ext_resource type="Resource" path="res://data/skills/crescent_slash.tres" id="69_slash"]
+[ext_resource type="Resource" path="res://data/skills/frost_prison.tres" id="70_prison"]
+[ext_resource type="Resource" path="res://data/skills/spirit_siphon.tres" id="71_siphon"]
+[ext_resource type="Script" path="res://scripts/spell/elemental_arsenal.gd" id="72_arsenal"]
+[ext_resource type="Script" path="res://scripts/spell/elemental_spell_fx.gd" id="73_elementalfx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -123,8 +130,8 @@ inventory = NodePath("../Inventory")
 
 [node name="SpellBook" type="Node" parent="."]
 script = ExtResource("36_book")
-catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("46_wind")])
-starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"wind_ascend"])
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("46_wind"), ExtResource("67_nova"), ExtResource("68_strike"), ExtResource("69_slash"), ExtResource("70_prison"), ExtResource("71_siphon")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"wind_ascend", &"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"])
 
 [node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
 script = ExtResource("37_bar")
@@ -190,7 +197,7 @@ flight = NodePath("../Flight")
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
 
-[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "barrier")]
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier")]
 script = ExtResource("65_combataudio")
 player = NodePath("..")
 combat = NodePath("../Combat")
@@ -198,6 +205,7 @@ melee_hitbox = NodePath("../Body/Hitbox")
 spell_hitbox = NodePath("../Body/SpellHitbox")
 spell_caster = NodePath("../Spell")
 barrage_rig = NodePath("../Body/BarrageRig")
+elemental = NodePath("../ElementalArsenal")
 barrier = NodePath("../Barrier")
 
 [node name="FlightPoseRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "caster", "flight")]
@@ -483,7 +491,7 @@ character = NodePath("..")
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../CastChallenge")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "air_aim", "lock_on", "barrage")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "air_aim", "lock_on", "elemental", "barrage")]
 script = ExtResource("28_caster")
 challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
@@ -498,7 +506,23 @@ beam_shape = NodePath("../Body/SpellHitbox/Shape")
 flight = NodePath("../Flight")
 air_aim = NodePath("../FlightAim")
 lock_on = NodePath("../LockOn")
+elemental = NodePath("../ElementalArsenal")
 barrage = NodePath("../Body/BarrageRig")
+
+[node name="ElementalArsenal" type="Node" parent="." node_paths=PackedStringArray("player", "body", "lock_on", "loadout", "health", "stamina")]
+script = ExtResource("72_arsenal")
+player = NodePath("..")
+body = NodePath("../Body")
+lock_on = NodePath("../LockOn")
+loadout = NodePath("../Loadout")
+health = NodePath("../Health")
+stamina = NodePath("../Stamina")
+
+[node name="ElementalSpellFx" type="Node3D" parent="." node_paths=PackedStringArray("arsenal", "caster", "player")]
+script = ExtResource("73_elementalfx")
+arsenal = NodePath("../ElementalArsenal")
+caster = NodePath("../Spell")
+player = NodePath("..")
 
 [node name="BarrageRig" type="Node3D" parent="Body"]
 script = ExtResource("54_barrage")

@@ -349,8 +349,8 @@ func _make_burst(art: Texture2D, flat: bool) -> Burst:
 
 # ------------------------------------------------------------------ signal từ SpellCaster
 func _on_phase_changed(phase: int, level: int) -> void:
-	if caster.active_skill and caster.active_skill.effect_kind == SpellSkill.EffectKind.BARRAGE:
-		return  # Vạn Pháp Trận có BarrageRig riêng, không dựng vòng tia
+	if caster.active_skill and caster.active_skill.effect_kind >= SpellSkill.EffectKind.BARRAGE:
+		return  # Vạn Pháp Trận và các phép nguyên tố có rig riêng, không dựng vòng tia
 	# Mini game và chờ ngắm trông như đang gồng.
 	if phase == SpellCaster.Phase.CHALLENGE or phase == SpellCaster.Phase.READY:
 		phase = SpellCaster.Phase.CHARGE

@@ -67,9 +67,14 @@ func _ready() -> void:
 
 func _build() -> void:
 	add_child(_make_label("Phép đã học (kéo vào ô bên dưới)"))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(660, 270)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
 	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
-	add_child(_list)
+	scroll.add_child(_list)
 	add_child(_make_label("Thanh phép: bấm phím 1-5 để dùng  ·  Chuột phải ô: bỏ gán"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -101,6 +106,9 @@ func _make_row(skill: SpellSkill) -> SkillRow:
 	var row := SkillRow.new()
 	row.skill = skill
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.custom_minimum_size = Vector2(630, 0)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.text = "%s   ·   Mana %d   ·   Tầng %d\n%s" % [skill.display_name, roundi(skill.mana_cost), skill.tier, skill.description]
 	row.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	return row

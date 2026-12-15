@@ -34,6 +34,7 @@ var _equip_slots: Dictionary = {}  # tên socket -> ItemSlot
 
 
 func _ready() -> void:
+	z_index = 10
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build()

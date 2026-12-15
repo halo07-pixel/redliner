@@ -11,8 +11,9 @@ extends Resource
 @export_range(1, 3) var tier: int = 1
 
 ## BEAM bắn tia; SELF_BUFF tác dụng lên chính mình (phép bay); BARRAGE xả đàn vòng phép bay
-## truy đuổi và bắn từng mũi (Vạn Pháp Trận, sát thương theo `BarragePlan`). Chỉ thêm mục mới ở cuối.
-enum EffectKind { BEAM, SELF_BUFF, BARRAGE }
+## truy đuổi và bắn từng mũi (Vạn Pháp Trận, sát thương theo `BarragePlan`);
+## NOVA/STRIKE/SLASH/PRISON/SIPHON thực thi qua ElementalArsenal. Chỉ thêm mục mới ở cuối.
+enum EffectKind { BEAM, SELF_BUFF, BARRAGE, NOVA, STRIKE, SLASH, PRISON, SIPHON }
 @export var effect_kind: EffectKind = EffectKind.BEAM
 
 @export_group("Mini game")
@@ -48,6 +49,7 @@ enum EffectKind { BEAM, SELF_BUFF, BARRAGE }
 @export var beam_length_levels: PackedFloat32Array = PackedFloat32Array([14.0, 20.0, 28.0])
 @export var beam_width_levels: PackedFloat32Array = PackedFloat32Array([1.4, 2.2, 3.4])
 @export var knockback_levels: PackedFloat32Array = PackedFloat32Array([6.0, 10.0, 16.0])
+@export var effect_duration_levels: PackedFloat32Array = PackedFloat32Array()
 
 @export_group("Màu")
 @export var color_main: Color = Color(0.25, 1.0, 0.7, 1.0)
@@ -90,6 +92,10 @@ func width_for(level: int) -> float:
 
 func knockback_for(level: int) -> float:
 	return _at(knockback_levels, level)
+
+
+func duration_for(level: int) -> float:
+	return _at(effect_duration_levels, level)
 
 
 func _at(values: PackedFloat32Array, level: int) -> float:

@@ -53,6 +53,8 @@ signal buff_released(skill: SpellSkill, level: int)
 @export var air_aim: FlightAim
 ## Khóa mục tiêu: Vạn Pháp Trận bay về mục tiêu đang khóa (không khóa thì ngắm thẳng phía trước).
 @export var lock_on: LockOn
+## Bộ thực thi 5 phép nguyên tố (NOVA, STRIKE, SLASH, PRISON, SIPHON).
+@export var elemental: ElementalArsenal
 ## Đàn vòng phép của phép BARRAGE. Mỗi `bolt_hit` gây sát thương qua Hurtbox.
 @export var barrage: BarrageRig:
 	set(value):
@@ -446,6 +448,15 @@ func _fire(skill: SpellSkill) -> void:
 		return
 	if skill.effect_kind == SpellSkill.EffectKind.BARRAGE:
 		_fire_barrage()
+		return
+	if skill.effect_kind >= SpellSkill.EffectKind.NOVA:
+		_update_aim()
+		var elemental_yaw := _aim_yaw if aim_airborne else _yaw
+		if body:
+			body.rotation.y = elemental_yaw
+		if elemental:
+			elemental.execute(skill, level, elemental_yaw, aim_pitch)
+		shake_requested.emit(0.03 + 0.025 * level, 0.3 + 0.08 * level)
 		return
 	_update_aim()
 	var yaw := _aim_yaw if aim_airborne else _yaw

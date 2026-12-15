@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-15 (Đã gộp Milestone 2A `feature/m2-bosses` và `feature/flight-camera-depth` vào `main`).
+> Cập nhật lần cuối: 2026-12-15 (Đã hoàn thành và gộp trọn bộ Milestone 2 — Đợt 2A & 2B vào `main`).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ---
@@ -33,10 +33,16 @@
   - Cận chiến bằng gậy có `ImpactTier` (hit-stop, rung camera, giật lùi, tia lửa `MeleeFX`, vệt chém `swing_arc.gdshader`).
 - **Hệ thống Phép & Mini-game RUNE** (`scripts/spell/`, `scripts/flight/`):
   - `SpellBook` (`learn(id)` là cửa mở khóa), `SkillBar` (5 ô `1-5`), `SpellCaster` + `CastChallenge` (gõ RUNE `Z X V B G C`, có chế độ **RUNE toàn Z** bật mặc định và tắt được trong menu `Tab`, `ChallengeAudio`, `ChallengeHud`).
-  - 3 phép đã hoàn chỉnh:
+  - Bộ **8 phép thuật** (`SpellBook.catalog` & `starting_known`, đã mở hết ở M2B để thử nghiệm; 5 ô `1-5` mặc định gồm 3 phép gốc + *Hỏa Ngục Bùng Nổ*, *Lôi Đình Giáng Thế*; 3 phép còn lại kéo-thả từ Tab **Phép** trong túi đồ `T`):
     1. `arcane_barrage.tres` (*Pháp Trận Xung Kích*): tia xuyên vòng phép 3 cấp nạp (`SpellRig`).
     2. `arcane_barrage_grand.tres` (*Vạn Pháp Trận*): vòng lớn sau lưng + 8/16/28 vòng vệ tinh truy đuổi bắn tia (`BarrageRig`, `ready_hold`).
     3. `wind_ascend.tres` (*Phong Thăng*): bay trên không, lướt `Q`, giữ `Q` tăng tốc, cảm giác tốc độ (`FlightFeel`, `FlightFx`, `FlightGroundFx`, `FlightAudio`), nghiêng camera theo hướng rẽ (`fly_roll_deg`), bóng chân đọc độ cao (`FlightShadowFx`), đá vụn & vòng lõm mặt đất (`FlightRubbleFx`), tư thế bay procedural (`FlightPose` / `SkeletonModifier3D`), gia hạn RUNE `VBG`, và bắn phép trên không (`FlightAim`, `AirCastRig`).
+    4. `fire_nova.tres` (*Hỏa Ngục Bùng Nổ* — `NOVA`): nổ cầu lửa AOE + đẩy lùi + vùng cháy đốt sàn 3 s.
+    5. `thunder_strike.tres` (*Lôi Đình Giáng Thế* — `STRIKE`, `ready_hold`): giáng cột sét vào mục tiêu `LockOn` (kể cả Boss đang bay) + 2/4 tia phụ ở cấp 2/3.
+    6. `crescent_slash.tres` (*Nguyệt Ảnh Kiếm Khí* — `SLASH`): kiếm khí bay quét `Hurtbox`, cấp 3 phóng 2 lưỡi chéo chữ X.
+    7. `frost_prison.tres` (*Băng Ngục Trói Chân* — `PRISON`): vòng trụ băng nổ + làm chậm Boss 0.65x (`Boss.apply_chill`).
+    8. `spirit_siphon.tres` (*Trận Pháp Hồi Nguyên* — `SIPHON`): trận pháp cổ ngữ hồi HP + Thể lực cho người chơi trong vòng & rút máu địch.
+  - Kiến trúc tách biệt: `ElementalArsenal` (logic vùng/đạn, dọn sạch khi `ArenaDirector.reset_encounter()`), `ElementalSpellFx` (mesh/particle/shader theo signal), `SoundSynth.make_elemental_sound` + `CombatAudio` qua bus `SFX`, `SpellRig` giữ nguyên 675 dòng.
   - Phòng thủ phím `F` (*Thất Tinh Kết Giới*): `WardCaster`, `Barrier` (chắn cung ±70° phía trước, 1/3/7 layer hấp thụ 40/90/160), `WardRig`, gia cố RUNE 2-3 chữ.
 - **Boss, Biến thể & Bia tập** (`scripts/enemy/`, `scenes/enemy/`, `data/boss/`):
   - 3 Boss cấu hình qua `BossProfile` (`data/boss/profiles/`): *Thiết Khôi* (`boss.glb`), *Băng Vệ* (`boss_frost.glb` — vương miện/gai tinh thể, clip `cast_frost`, bắn đạn băng đơn/quạt), *Thiên Khôi* (`boss_sky.glb` — mở rộng 2 xương cánh `Wing_L`/`Wing_R` trên `Chest`, clip `sky_hover`/`sky_dive`, bay lơ lửng bắn chùm đạn vàng).
@@ -51,7 +57,7 @@
 ### Điểm còn thiếu & Lưu ý kỹ thuật
 - **Vật lý 3D**: `project.godot` hiện chưa khai báo `[physics]` (chạy `GodotPhysics3D` mặc định, chưa bật `Jolt Physics`). Nếu đổi sang Jolt sau này cần kiểm tra lại `ragdoll_controller.gd` (`PhysicalBone3D`) và `Hitbox`/`Hurtbox`.
 - **Title Screen & Lưu tiến trình**: Chưa có Title Screen 3D và `SaveManager` (thuộc Milestone 3-4).
-- **Nội dung mở rộng**: Đã có 3 Boss + `TrainingDummy` (Đợt 2A); mới có 3 phép và 1 vũ khí (`baton`) (Đợt 2B tiếp theo).
+- **Nội dung mở rộng**: Đã có 3 Boss + `TrainingDummy` (Đợt 2A) và 8 phép thuật (Đợt 2B); mới có 1 vũ khí (`baton`), sẽ mở rộng thêm vũ khí & cơ chế mở khóa qua Boss Rush ở Milestone 3.
 - **Bộ Skill đã cài (`.agents/skills/`)**: 20 skill từ `DietrichGebert/ponytail` (`ponytail`, `ponytail-review`) và `gamedev-skills/awesome-gamedev-agent-skills` (nhóm Godot 4.7 3D/Physics/Audio/Shaders/Animation/Testing và các discipline Game Feel, Camera, Physics Tuning, Audio Design, Asset 3D), kèm `.agents/.gdignore`.
 
 ---
@@ -63,8 +69,8 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 | Milestone | Mục tiêu chính | Trạng thái |
 | :--- | :--- | :--- |
 | **Milestone 1** | **Âm thanh toàn diện** (`default_bus_layout.tres`, `SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** (chi tiết: [milestone_1_plan.md](milestone_1_plan.md)) | **Đã xong & gộp vào `main`** — Đã kiểm thử headless (`sound_synth_test`, `arena_theme_test`, `arena_director_test`, `visual_materials_test`, `check_scripts_compile`, `check_audio_buses`) & duyệt 7 ảnh Forward+ qua `world_shots.gd` |
-| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B** (`feature/m2-arsenal`): 5 phép thuật mới (*Hỏa Ngục Bùng Nổ*, *Lôi Đình Giáng Thế*, *Nguyệt Ảnh Kiếm Khí*, *Băng Ngục Trói Chân*, *Trận Pháp Hồi Nguyên*) + `ElementalArsenal` + `ElementalSpellFx` + âm thanh `SoundSynth` (chi tiết: [milestone_2b_plan.md](milestone_2b_plan.md)) | **Đợt 2A đã xong & gộp vào `main`** (`a5bddc8`), kèm `feature/flight-camera-depth` (`9f5c094`)<br>*Đợt 2B đã lập đặc tả — Sẵn sàng triển khai trên nhánh `feature/m2-arsenal`* |
-| **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | Chưa bắt đầu |
+| **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B** (`feature/m2-arsenal`): 5 phép thuật mới (*Hỏa Ngục Bùng Nổ*, *Lôi Đình Giáng Thế*, *Nguyệt Ảnh Kiếm Khí*, *Băng Ngục Trói Chân*, *Trận Pháp Hồi Nguyên*) + `ElementalArsenal` + `ElementalSpellFx` + âm thanh `SoundSynth` (chi tiết: [milestone_2b_plan.md](milestone_2b_plan.md)) | **Đã xong trọn bộ & gộp vào `main`** (`a5bddc8` Đợt 2A, `feature/flight-camera-depth` `9f5c094`, và Đợt 2B) — pass toàn bộ test & duyệt ảnh Forward+ |
+| **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | *Mục tiêu kế tiếp — Chờ phân tích & đề xuất* |
 | **Milestone 4** | **Hoàn thiện Vòng lặp Game**: Title Screen 3D, màn Tùy biến nhân vật (`CharacterVariant`), Chiến dịch Boss Rush nối tiếp các đấu trường | Chưa bắt đầu |
 
 ---
