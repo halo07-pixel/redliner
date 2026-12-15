@@ -584,6 +584,8 @@ func _summon_barrage(for_level: int) -> void:
 	if barrage.has_method(&"set_airborne"):
 		barrage.call(&"set_airborne", air_cast)
 	barrage.summon(for_level, randi())
+	if barrage.has_method(&"set_target_getter"):
+		barrage.call(&"set_target_getter", _barrage_target)
 
 
 func _dismiss_barrage() -> void:

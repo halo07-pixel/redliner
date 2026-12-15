@@ -28,14 +28,17 @@ const PHASE_PURSUE := 1
 const PHASE_HOVER := 2
 const PHASE_SPENT := 3
 
-# Vòng cổ ngữ chính trước ngực (thay cho vòng lớn sau lưng).
+# Vòng cổ ngữ chính trước ngực (nhỏ gọn, làm tâm tụ).
 const CORE_OFFSET_Z := -0.68
-const CORE_RADII: Array[float] = [0.68, 1.12]
-const CORE_Z: Array[float] = [0.0, -0.32]
+const CORE_RADII: Array[float] = [0.42, 0.72]
+const CORE_Z: Array[float] = [0.0, -0.28]
 const CORE_SPINS_DEG: Array[float] = [68.0, -42.0]
 const CORE_AIR_SCALE := 0.72
 
-# Vòng nhỏ & quỹ đạo xoay quanh người.
+# Vòng nhỏ & quỹ đạo Fibonacci 360° quanh người (trước, sau, 2 bên).
+const GOLDEN_ANGLE := 2.39996323  # π * (3 - √5) rad (~137.508°)
+const SQRT2_FRAC := 0.41421356    # √2 - 1 độc lập với tỷ lệ vàng để vòng không tụ thành vệt 1D
+const AIM_BLEND_HOLD := 0.50
 const REVEAL_TIME := 0.38
 const FADE_OUT_TIME := 0.55
 const HOLD_BREATH_SPEED := 2.4
@@ -43,11 +46,11 @@ const HOLD_BREATH_AMOUNT := 0.22
 const FLASH_DECAY := 4.5
 const FIRE_FLASH := 1.6
 const CENTER_HEIGHT := 1.45
-const HALO_RADIUS_GROUND := Vector2(1.55, 2.75)
-const HALO_RADIUS_AIR := Vector2(1.9, 3.1)
-const HALO_HEIGHT_GROUND := Vector2(1.4, 3.2)
-const HALO_HEIGHT_AIR := Vector2(0.8, 2.4)
-const HALO_ORBIT_SPEED := 18.0
+const HALO_RADIUS_GROUND := Vector2(1.85, 3.85)
+const HALO_RADIUS_AIR := Vector2(2.10, 4.15)
+const HALO_HEIGHT_GROUND := Vector2(0.85, 3.45)
+const HALO_HEIGHT_AIR := Vector2(0.40, 2.95)
+const HALO_ORBIT_SPEED := 12.0
 
 # Bay truy đuổi.
 const PURSUE_SPEED := 32.0
@@ -155,6 +158,10 @@ func set_airborne(value: bool) -> void:
 	_airborne = value
 
 
+func set_target_getter(getter: Callable) -> void:
+	_target_getter = getter
+
+
 # ------------------------------------------------------------------ dựng
 ## Dựng vòng cổ ngữ trước ngực và đàn vòng nhỏ cho `level` (1..3).
 ## Khi đang gồng và lên cấp cao hơn, chỉ BỔ SUNG thêm vòng mới mượt mà (không xóa dựng lại nên hết khựng).
@@ -167,7 +174,7 @@ func summon(level: int, seed_value: int) -> void:
 		var start_idx := _flyers.size()
 		for i in range(start_idx, more.size()):
 			var f := _build_circle(i, more[i], more.size())
-			f.spawn_age = _age + float(i - start_idx) * 0.025
+			f.spawn_age = _age + float(i - start_idx) * 0.018
 			f.flash = 0.9
 			_flyers.append(f)
 		for existing in _flyers:
@@ -181,7 +188,7 @@ func summon(level: int, seed_value: int) -> void:
 	var circles := BarragePlan.layout(BarragePlan.circle_count(_level), seed_value)
 	for i in circles.size():
 		var f := _build_circle(i, circles[i], circles.size())
-		f.spawn_age = float(i) * 0.03
+		f.spawn_age = float(i) * 0.018
 		_flyers.append(f)
 	_age = 0.0
 	_fade_age = 0.0
@@ -214,26 +221,32 @@ func _build_core() -> void:
 		_core_angles[i] = float(i) * 45.0
 
 
-func _build_circle(i: int, plan: BarragePlan.Circle, total_count: int) -> Flyer:
+func _build_circle(i: int, plan: BarragePlan.Circle, _total_count: int) -> Flyer:
 	var f := Flyer.new()
 	f.plan = plan
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _seed * 9973 + i * 313 + 7
-	var side := -1.0 if i % 2 == 0 else 1.0
-	var spread_t := float(i) / float(maxi(total_count - 1, 1))
-	# Xếp vòng vệ tinh sang 2 bên cánh & hơi cao khi bay để thoáng tâm ngắm giữa màn hình.
-	var az_min := deg_to_rad(30.0 if _airborne else 18.0)
-	var az_max := deg_to_rad(125.0)
-	f.orbit_angle = side * lerpf(az_min, az_max, fmod(spread_t * 1.7 + rng.randf() * 0.25, 1.0))
+	var max_slots := float(BarragePlan.COUNTS[BarragePlan.COUNTS.size() - 1])
+	var shell_t := sqrt((float(i) + 0.5) / max_slots)  # vỏ xoắn Fibonacci mở rộng dần theo cấp 1->2->3
+	var height_frac := fmod(float(i) * SQRT2_FRAC + 0.17, 1.0)
+	# Góc phương vị theo góc vàng Fibonacci phủ đủ 4 phía: trước (-Z), sau (+Z) và 2 bên (±X).
+	var az := wrapf(float(i) * GOLDEN_ANGLE, -PI, PI)
 	var rr: Vector2 = HALO_RADIUS_AIR if _airborne else HALO_RADIUS_GROUND
 	var hh: Vector2 = HALO_HEIGHT_AIR if _airborne else HALO_HEIGHT_GROUND
-	f.orbit_radius = lerpf(rr.x, rr.y, float(plan.depth_layer) / 2.0) + rng.randf_range(-0.2, 0.2)
-	f.orbit_height = rng.randf_range(hh.x, hh.y)
-	f.orbit_speed = deg_to_rad(HALO_ORBIT_SPEED * rng.randf_range(0.6, 1.3)) * (-side)
+	var rad := lerpf(rr.x, rr.y, shell_t)
+	var height := lerpf(hh.x, hh.y, height_frac)
+	# Sau lưng nâng cao thành hào quang khỏi vướng camera; chính diện trước mặt chừa thoáng tâm ngắm.
+	if cos(az) < -0.60:
+		height = maxf(height, 2.15)
+		rad = maxf(rad, 2.30)
+	elif cos(az) > 0.78 and height > 0.95 and height < 2.25:
+		height = 2.38 if i % 2 == 0 else 0.78
+	f.orbit_angle = az
+	f.orbit_radius = rad
+	f.orbit_height = height
+	f.orbit_speed = deg_to_rad(HALO_ORBIT_SPEED * lerpf(0.75, 1.2, 1.0 - shell_t)) * (1.0 if i % 2 == 0 else -1.0)
 
 	var node := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	var sz := clampf(plan.size * 0.55, 0.65, 1.45)
+	var sz := clampf(plan.size * 0.52, 0.62, 1.38)
 	quad.size = Vector2(sz, sz)
 	node.mesh = quad
 	node.material_override = _materials[plan.variant]
@@ -247,12 +260,26 @@ func _build_circle(i: int, plan: BarragePlan.Circle, total_count: int) -> Flyer:
 
 
 func _place_held_flyer(i: int, f: Flyer) -> void:
-	var ang := f.orbit_angle + sin(_age * 1.1 + float(i)) * 0.12 + _age * f.orbit_speed * 0.35
-	var bob := sin(_age * 2.2 + float(i) * 0.9) * 0.18
-	var pos := Vector3(sin(ang) * f.orbit_radius, f.orbit_height + bob, -cos(ang) * f.orbit_radius * 0.72)
+	var ang := f.orbit_angle + _age * f.orbit_speed * 0.25 + sin(_age * 1.1 + float(i)) * 0.06
+	var bob := sin(_age * 2.1 + float(i) * 0.9) * 0.14
+	var pos := Vector3(sin(ang) * f.orbit_radius, f.orbit_height + bob, -cos(ang) * f.orbit_radius * 0.88)
 	f.node.position = pos
-	# Hướng mặt vòng hướng ra phía trước (-Z) hơi chụm về mục tiêu.
-	f.node.rotation = Vector3(f.plan.tilt.x * 0.25, -ang * 0.35, f.plan.tilt.z * 0.25)
+	# Mặt phẳng xếp xoắn theo dãy Fibonacci rồi slerp nhẹ (50%) về hướng Boss.
+	var fib_yaw := sin(ang) * 0.44 + cos(float(i) * GOLDEN_ANGLE) * 0.26
+	var fib_pitch := clampf((pos.y - CENTER_HEIGHT) * 0.20 + sin(float(i) * GOLDEN_ANGLE) * 0.22, -0.58, 0.58)
+	var fib_q := Basis.from_euler(Vector3(fib_pitch, -fib_yaw, 0.0)).get_rotation_quaternion()
+	var local_target := Vector3(0.0, CENTER_HEIGHT, -12.0)
+	if _target_getter.is_valid():
+		var world_target := _read_target()
+		local_target = to_local(world_target) if is_inside_tree() else world_target
+	var to_boss := local_target - pos
+	if to_boss.length_squared() > 0.001:
+		var dir := to_boss.normalized()
+		if absf(dir.dot(Vector3.UP)) > 0.98:
+			dir = (dir + Vector3.RIGHT * 0.06).normalized()
+		var boss_q := Basis.looking_at(dir, Vector3.UP).get_rotation_quaternion()
+		fib_q = fib_q.slerp(boss_q, AIM_BLEND_HOLD)
+	f.node.basis = Basis(fib_q)
 
 
 # ------------------------------------------------------------------ điều khiển
@@ -347,7 +374,7 @@ func _update_core(delta: float) -> void:
 		node.visible = rev > 0.01 and dissolve < 0.99
 		mat.set_shader_parameter("reveal", rev)
 		mat.set_shader_parameter("dissolve", dissolve)
-		mat.set_shader_parameter("intensity", 0.85 * lvl_mul * (1.0 - 0.3 * dissolve))
+		mat.set_shader_parameter("intensity", 0.58 * lvl_mul * (1.0 - 0.3 * dissolve))
 
 
 func _update_flyer(i: int, f: Flyer, delta: float) -> void:

@@ -90,6 +90,30 @@ func _test_barrage_no_grand_smooth_levelup() -> void:
 	_check(rig.circle_total() == 28 and rig._flyers[0] == first_flyer, "len cap 3 bo sung du 28 vong muot ma")
 	_check(rig._bolt_material is ShaderMaterial, "tia dan Barrage dung ShaderMaterial")
 
+	var has_front := false
+	var has_back := false
+	var has_left := false
+	var has_right := false
+	for fl in rig._flyers:
+		var p: Vector3 = fl.node.position
+		if p.z < -0.5:
+			has_front = true
+		if p.z > 0.5:
+			has_back = true
+		if p.x < -0.5:
+			has_left = true
+		if p.x > 0.5:
+			has_right = true
+	_check(has_front and has_back and has_left and has_right,
+		"Fibonacci 360 phu du 4 phia (F:%s B:%s L:%s R:%s)" % [has_front, has_back, has_left, has_right])
+
+	var fwd_default: Vector3 = -first_flyer.node.basis.z
+	rig.set_target_getter(func() -> Vector3: return Vector3(16.0, 2.0, -4.0))
+	rig._process(0.05)
+	var fwd_boss: Vector3 = -first_flyer.node.basis.z
+	_check(fwd_boss.x > fwd_default.x + 0.1 and fwd_boss.x < 0.9,
+		"mat phang huong nhe ve Boss (%.2f -> %.2f)" % [fwd_default.x, fwd_boss.x])
+
 	rig.dismiss()
 	_check(not rig.is_busy(), "dang tan khong khoa luot sau")
 	rig.queue_free()
