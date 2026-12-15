@@ -36,7 +36,7 @@
   - Bộ **8 phép thuật** (`SpellBook.catalog` & `starting_known`, đã mở hết ở M2B để thử nghiệm; 5 ô `1-5` mặc định gồm 3 phép gốc + *Hỏa Ngục Bùng Nổ*, *Lôi Đình Giáng Thế*; 3 phép còn lại kéo-thả từ Tab **Phép** trong túi đồ `T`):
     1. `arcane_barrage.tres` (*Pháp Trận Xung Kích*): tia xuyên vòng phép 3 cấp nạp (`SpellRig`).
     2. `arcane_barrage_grand.tres` (*Vạn Pháp Trận*): vòng lớn sau lưng + 8/16/28 vòng vệ tinh truy đuổi bắn tia (`BarrageRig`, `ready_hold`).
-    3. `wind_ascend.tres` (*Phong Thăng*): bay trên không, lướt `Q`, giữ `Q` tăng tốc, cảm giác tốc độ (`FlightFeel`, `FlightFx`, `FlightGroundFx`, `FlightAudio`), nghiêng camera theo hướng rẽ (`fly_roll_deg`), bóng chân đọc độ cao (`FlightShadowFx`), đá vụn & vòng lõm mặt đất (`FlightRubbleFx`), tư thế bay procedural (`FlightPose` / `SkeletonModifier3D`), gia hạn RUNE `VBG`, và bắn phép trên không (`FlightAim`, `AirCastRig`).
+    3. `wind_ascend.tres` (*Phong Thăng*): bay trên không (12 / 16 / 20 s, gia hạn +10/+16 s tối đa 20 s), lướt `Q`, giữ `Q` tăng tốc, cảm giác tốc độ (`FlightFeel`, `FlightFx`, `FlightGroundFx`, `FlightAudio`), nghiêng camera theo hướng rẽ (`fly_roll_deg`), bóng chân đọc độ cao (`FlightShadowFx`), đá vụn & vòng lõm mặt đất (`FlightRubbleFx`), tư thế bay procedural (`FlightPose` / `SkeletonModifier3D`), gia hạn RUNE `VBG`, và bắn phép trên không (`FlightAim`, `AirCastRig`).
     4. `fire_nova.tres` (*Hỏa Ngục Bùng Nổ* — `NOVA`): nổ cầu lửa AOE + đẩy lùi + vùng cháy đốt sàn 3 s.
     5. `thunder_strike.tres` (*Lôi Đình Giáng Thế* — `STRIKE`, `ready_hold`): giáng cột sét vào mục tiêu `LockOn` (kể cả Boss đang bay) + 2/4 tia phụ ở cấp 2/3.
     6. `crescent_slash.tres` (*Nguyệt Ảnh Kiếm Khí* — `SLASH`): kiếm khí bay quét `Hurtbox`, cấp 3 phóng 2 lưỡi chéo chữ X.

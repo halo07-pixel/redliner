@@ -6,7 +6,7 @@ extends Node
 enum Reason { TIMEOUT, NO_MANA, LANDED, TOGGLED, INTERRUPTED, DEAD }
 
 ## Thời gian bay (giây) theo cấp gõ 1/2/3.
-const DURATIONS: Array[float] = [6.0, 8.0, 10.0]
+const DURATIONS: Array[float] = [12.0, 16.0, 20.0]
 const HOVER_DRAIN := 4.0
 ## Tăng tốc (giữ Q): tổng mana/s giảm dần từ START xuống END trong RAMP giây.
 const BOOST_DRAIN_START := 14.0
@@ -18,10 +18,10 @@ const DASH_MIN_INTERVAL := 0.3
 ## Gia hạn: còn từng này phần thời gian thì phải gõ chuỗi; cấp 3 cộng nhiều hơn.
 const SUSTAIN_THRESHOLD := 0.35
 const SUSTAIN_SEQUENCE := "VBG"
-const SUSTAIN_BONUS_TOP := 8.0
-const SUSTAIN_BONUS := 5.0
+const SUSTAIN_BONUS_TOP := 16.0
+const SUSTAIN_BONUS := 10.0
 const SUSTAIN_RETRY := 1.0
-const MAX_TIME := 10.0
+const MAX_TIME := 20.0
 const MAX_HEAT := 4.0
 const HEAT_COOL_TIME := 1.5
 const _EPSILON := 0.001
