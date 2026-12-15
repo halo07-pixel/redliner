@@ -11,6 +11,9 @@ extends Node
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "p1c_shots" in args:
+		call_deferred(&"_run_p1c")
+		return
 	if "p1b_shots" in args:
 		call_deferred(&"_run_p1b")
 		return
@@ -345,3 +348,120 @@ func _shot_p1b_hitstop() -> void:
 	await _wait_physics(2)
 	await _wait_frames(1)
 	_save("p1b_hitstop")
+
+
+func _run_p1c() -> void:
+	var shot_dir := OS.get_environment("SHOT")
+	print("WorldShots P1C renderer=", RenderingServer.get_current_rendering_method(), " dir=", shot_dir)
+	await _wait_frames(8)
+	if director:
+		director.set_boss_ai_enabled(false)
+	await _shot_p1c_spell()
+	await _shot_p1c_flight()
+	await _shot_p1c_attack()
+	await _shot_p1c_ragdoll()
+	get_tree().quit(0)
+
+
+func _frame_player_front(player: Node3D, yaw_offset: float = 2.55, pitch: float = -0.12, zoom: float = 2.5) -> void:
+	var body := player.get_node_or_null("Body") as Node3D
+	var body_yaw := body.rotation.y if body else 0.0
+	var cam := player.get_node_or_null("CameraRig") as CameraRig
+	if cam:
+		cam._yaw = body_yaw + yaw_offset
+		cam._pitch = pitch
+		cam._zoom_length = zoom
+		cam.rotation.y = cam._yaw
+		cam.get_node("SpringArm3D").rotation.x = cam._pitch
+
+
+func _shot_p1c_spell() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	if not is_instance_valid(player):
+		return
+	player.global_position = Vector3(0.0, 0.0, 4.0)
+	var body := player.get_node_or_null("Body") as Node3D
+	if body:
+		body.rotation.y = 0.0
+	_frame_player_front(player, 2.55, -0.12, 2.5)
+	var anim := player.get_node_or_null("Animator")
+	if anim:
+		anim.on_spell_phase(SpellCaster.Phase.CAST, 1)
+		await _wait_physics(16)
+		anim.on_spell_phase(SpellCaster.Phase.CHARGE, 2)
+		await _wait_physics(10)
+	await _wait_frames(3)
+	_save("p1c_spell_cast")
+	if anim:
+		anim.on_spell_phase(SpellCaster.Phase.IDLE, 0)
+	await _wait_physics(12)
+
+
+func _shot_p1c_flight() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	if not is_instance_valid(player):
+		return
+	var flight := player.get_node_or_null("Flight") as FlightController
+	if flight:
+		flight.start(3)
+	player.global_position = Vector3(0.0, 4.5, 4.0)
+	var body := player.get_node_or_null("Body") as Node3D
+	if body:
+		body.rotation.y = 0.0
+	for _i in 18:
+		player.velocity = Vector3(0.0, 7.5, -2.0)
+		await get_tree().physics_frame
+	_frame_player_front(player, 2.35, -0.18, 2.6)
+	await _wait_frames(2)
+	_save("p1c_flight_up")
+	if flight:
+		flight.stop(FlightController.Reason.TOGGLED)
+	await _wait_physics(6)
+
+
+func _shot_p1c_attack() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	if not is_instance_valid(player):
+		return
+	player.global_position = Vector3(0.0, 0.0, 4.0)
+	var body := player.get_node_or_null("Body") as Node3D
+	if body:
+		body.rotation.y = 0.0
+	_frame_player_front(player, 2.45, -0.10, 2.4)
+	var anim := player.get_node_or_null("Animator")
+	if anim:
+		anim.on_attacked()
+	await _wait_physics(9)
+	await _wait_frames(2)
+	_save("p1c_attack")
+	await _wait_physics(14)
+
+
+func _shot_p1c_ragdoll() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	var boss := director.boss as Node3D
+	if not is_instance_valid(player) or not is_instance_valid(boss):
+		return
+	player.global_position = boss.global_position + Vector3(0.0, 0.0, 2.5)
+	_frame_player_front(player, 2.35, -0.35, 3.2)
+	await _wait_frames(4)
+	player.call(&"apply_hit", 30.0, Vector3(1.2, 3.0, 6.5), boss)
+	await _wait_physics(40)
+	await _wait_frames(2)
+	_save("p1c_ragdoll")

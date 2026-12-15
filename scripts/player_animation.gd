@@ -59,7 +59,10 @@ const HIT_CLIP: StringName = &"hit_react"
 ## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
 const ROLL_CLIP: StringName = &"roll"
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
-const SPELL_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head", "UpperArm", "LowerArm", "Hand"]
+const SPELL_BONES: Array[String] = [
+	"Spine", "Chest", "Neck", "Head",
+	"Clavicle", "UpperArm", "UpperArmTwist", "LowerArm", "ForearmTwist", "Hand",
+]
 const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",

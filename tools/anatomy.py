@@ -16,9 +16,9 @@ import math
 ANATOMY_STRENGTH = 1.6
 FACE_EDGE = (0.10, 0.65)  # n·hướng: dưới 0.10 = không ảnh hưởng, trên 0.65 = ảnh hưởng đủ
 
-TORSO = ("Hips", "Spine", "Chest")
-ARM_U = ("UpperArm_L", "UpperArm_R", "Chest")
-ARM_L = ("LowerArm_L", "LowerArm_R", "UpperArm_L", "UpperArm_R")
+TORSO = ("Hips", "Spine", "Chest", "Clavicle_L", "Clavicle_R")
+ARM_U = ("UpperArm_L", "UpperArm_R", "UpperArmTwist_L", "UpperArmTwist_R", "Clavicle_L", "Clavicle_R", "Chest")
+ARM_L = ("LowerArm_L", "LowerArm_R", "ForearmTwist_L", "ForearmTwist_R", "UpperArm_L", "UpperArm_R")
 LEG_U = ("UpperLeg_L", "UpperLeg_R", "Hips")
 LEG_L = ("LowerLeg_L", "LowerLeg_R", "UpperLeg_L", "UpperLeg_R")
 NECK = ("Neck", "Chest", "Head")
