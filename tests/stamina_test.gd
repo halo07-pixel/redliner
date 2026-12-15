@@ -11,6 +11,7 @@ func _initialize() -> void:
 	s.regen_rate = 35.0
 	s.regen_delay = 0.9
 	root.add_child(s)
+	await process_frame
 	_check(s.current == 100.0, "day the luc luc dau")
 	_check(s.try_use(30.0) and s.current == 70.0, "tru 30")
 	s.tick(0.5)
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	var h := Health.new()
 	h.max_health = 100.0
 	root.add_child(h)
+	await process_frame
 	h.set_invulnerable(true)
 	_check(h.take_damage(30.0) == 0.0 and h.current == 100.0, "bat tu thi khong tru mau")
 	h.set_invulnerable(false)
@@ -38,6 +40,7 @@ func _initialize() -> void:
 	var counter := [0]
 	hb.hit_received.connect(func(_d: float, _i: Vector3, _s: Node) -> void: counter[0] += 1)
 	root.add_child(hb)
+	await process_frame
 	h.set_invulnerable(true)
 	hb.hit(10.0, Vector3.RIGHT)
 	_check(counter[0] == 0 and h.current == 70.0, "bat tu: hurtbox khong phat hit_received (khong bi day lui)")
@@ -45,6 +48,9 @@ func _initialize() -> void:
 	hb.hit(10.0, Vector3.RIGHT)
 	_check(counter[0] == 1 and h.current == 60.0, "het bat tu thi nhan don binh thuong")
 
+	for child in root.get_children():
+		child.queue_free()
+	await process_frame
 	print("stamina_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 	quit(0 if _failures == 0 else 1)
 

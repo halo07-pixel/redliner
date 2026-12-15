@@ -21,6 +21,10 @@ func _initialize() -> void:
 	await _test_rig()
 	await _test_barrage()
 	await _test_player_scene()
+	for child in root.get_children():
+		child.queue_free()
+	await process_frame
+	await process_frame
 	print("SpellCaster challenge test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -28,7 +32,9 @@ func _initialize() -> void:
 ## Che do toan Z: chuoi gui cho mini game doi het thanh Z, do dai giu nguyen; giu phim khong tinh hai lan.
 func _test_all_z() -> void:
 	await _setup()
-	_check(SpellCaster.new().all_z, "mac dinh bat toan Z")
+	var tmp_caster := SpellCaster.new()
+	_check(tmp_caster.all_z, "mac dinh bat toan Z")
+	tmp_caster.free()
 	_caster.all_z = true
 	var started: Array = []
 	_challenge.started.connect(func(keys: PackedInt32Array) -> void: started.append(keys))

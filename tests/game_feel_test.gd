@@ -134,8 +134,10 @@ func _physics_process(_delta: float) -> bool:
 	if _frame == 22:
 		_check(_boss._state == _boss.State.ATTACK, "dang dong don thi bi danh van giu don")
 		_check(Vector2(_boss.velocity.x, _boss.velocity.z).length() < 0.5, "dang danh thi khong bi giat lui")
-	if _frame >= 40:
+	if _frame == 40:
 		_check(_boss.flash_amount < 0.05, "chop trang da tat")
+		_world.queue_free()
+	if _frame == 42:
 		print("failures=", _failures)
 		quit(1 if _failures > 0 else 0)
 	return false

@@ -24,6 +24,8 @@ func _physics_process(_delta: float) -> bool:
 		_run_checks()
 	elif _frame == 4:
 		_check_no_node_leak()
+		_world.queue_free()
+	elif _frame == 6:
 		print("arena_theme_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 		quit(1 if _failures > 0 else 0)
 	return false

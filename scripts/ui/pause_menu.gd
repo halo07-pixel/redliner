@@ -17,7 +17,6 @@ const KEYS := [
 	["Chuột giữa", "Khóa mục tiêu"],
 	["1 - 5", "Thi triển phép"],
 	["F", "Thất Tinh Kết Giới"],
-	["R", "Ragdoll"],
 	["T", "Túi đồ & Sách phép"],
 	["F1", "Bảng Sandbox"],
 	["Tab", "Menu"],

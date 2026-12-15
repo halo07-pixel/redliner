@@ -36,6 +36,18 @@ func _ready() -> void:
 		_bind_boss_internal(boss)
 
 
+func _exit_tree() -> void:
+	_disconnect_bound()
+	if _tween and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+	for player_node: AudioStreamPlayer in [_a, _b]:
+		if is_instance_valid(player_node):
+			player_node.stop()
+			player_node.stream = null
+	_loops.clear()
+
+
 func bind_boss(new_boss: Boss) -> void:
 	boss = new_boss
 	if is_inside_tree():

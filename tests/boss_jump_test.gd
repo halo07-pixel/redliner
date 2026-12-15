@@ -9,6 +9,7 @@ var _frame: int = 0
 var _impacts: int = 0
 var _failures: int = 0
 var _was_attacking: bool = false
+var _quit_at: int = -1
 
 
 func _initialize() -> void:
@@ -32,16 +33,21 @@ func _physics_process(_delta: float) -> bool:
 		flat.y = 0.0
 		_boss._start_attack(atk, _player, flat)
 		_was_attacking = true
+	if _quit_at > 0:
+		if _frame >= _quit_at:
+			print("failures=", _failures)
+			quit(1 if _failures > 0 else 0)
+		return false
 	if _was_attacking and _frame > 20 and _boss._state != _boss.State.ATTACK:
 		_check(_impacts == 2, "ground_impact dung 2 lan (dap dat + giam), thuc te %d" % _impacts)
 		_check(_frame < 300, "chieu nhay ket thuc trong 5 giay (khung %d)" % _frame)
 		_check(_boss._state == _boss.State.CHASE, "boss quay lai CHASE")
-		print("failures=", _failures)
-		quit(1 if _failures > 0 else 0)
+		_world.queue_free()
+		_quit_at = _frame + 2
 	if _frame == 400:
 		_check(false, "chieu nhay khong bao gio ket thuc")
-		print("failures=", _failures)
-		quit(1 if _failures > 0 else 0)
+		_world.queue_free()
+		_quit_at = _frame + 2
 	return false
 
 

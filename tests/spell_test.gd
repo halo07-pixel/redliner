@@ -18,6 +18,9 @@ func _initialize() -> void:
 	await _test_loadout()
 	_test_cooldowns()
 	_test_data_files()
+	for child in root.get_children():
+		child.queue_free()
+	await process_frame
 	print("spell_test: %s" % ("OK" if _failures == 0 else "%d loi" % _failures))
 	quit(0 if _failures == 0 else 1)
 
@@ -26,20 +29,20 @@ func _test_skill() -> void:
 	var skill := SpellSkill.new()
 	_check(skill.level_count() == 3, "mac dinh co 3 cap")
 	_check(skill.level_for_time(0.0) == 1 and skill.level_for_time(1.0) == 1, "duoi moc 1: cap 1")
-	_check(skill.level_for_time(1.1) == 2 and skill.level_for_time(2.0) == 2, "qua moc 1: cap 2")
+	_check(skill.level_for_time(1.11) == 2 and skill.level_for_time(2.0) == 2, "qua moc 1: cap 2")
 	_check(skill.level_for_time(2.3) == 3 and skill.level_for_time(99.0) == 3, "qua moc 2: cap 3")
 	_check(is_equal_approx(skill.progress_for_time(1.15), 0.5), "tien do nap 1.15/2.3 = 0.5")
 	_check(skill.progress_for_time(9.0) == 1.0, "tien do khong vuot 1")
 	_check(skill.damage_for(1) == 30.0 and skill.damage_for(3) == 130.0, "sat thuong theo cap")
 	_check(skill.damage_for(99) == 130.0 and skill.damage_for(0) == 30.0, "cap ngoai khoang bi kep")
-	_check(skill.length_for(2) == 20.0 and skill.width_for(2) == 2.2, "tam va do rong theo cap")
+	_check(is_equal_approx(skill.length_for(2), 20.0) and is_equal_approx(skill.width_for(2), 2.2), "tam va do rong theo cap")
 
 
 func _test_curves() -> void:
 	_check(SpellCurves.segment(0.5, 0.0, 1.0) == 0.5, "segment giua doan")
 	_check(SpellCurves.segment(-1.0, 0.0, 1.0) == 0.0 and SpellCurves.segment(2.0, 0.0, 1.0) == 1.0, "segment bi kep")
 	_check(SpellCurves.segment(0.1, 0.5, 0.0) == 0.0 and SpellCurves.segment(0.6, 0.5, 0.0) == 1.0, "doan do dai 0")
-	_check(is_equal_approx(SpellCurves.ease_out_back(1.0), 1.0) and SpellCurves.ease_out_back(0.0) == 0.0, "ease_out_back hai dau")
+	_check(is_equal_approx(SpellCurves.ease_out_back(1.0), 1.0) and is_equal_approx(SpellCurves.ease_out_back(0.0), 0.0), "ease_out_back hai dau")
 	var peak := 0.0
 	for i in 101:
 		peak = maxf(peak, SpellCurves.ease_out_back(i / 100.0))

@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-15 (Đã hoàn thành và gộp trọn bộ Milestone 2 — Đợt 2A & 2B vào `main`).
+> Cập nhật lần cuối: 2026-12-15 (Đã hoàn thành và gộp **Gói 1A — Nền móng Vật lý 144 Hz, Jolt, Tách layer, Gỡ phím R & Sửa 39/39 Test** vào `main`; mục tiêu kế tiếp: **Gói 1B**).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ---
@@ -23,7 +23,7 @@
 
 ### Hệ thống đã hoàn thiện & chạy ổn định
 - **Nhân vật & Di chuyển** (`scripts/player.gd`, `player_animation.gd`, `camera_rig.gd`, `ragdoll_controller.gd`, `character_variant.gd`):
-  - Đi, chạy nhanh, nhảy, ngồi, ngắm, lăn né (`Q`, có i-frame + tốn thể lực), khóa mục tiêu (`Chuột giữa`), ragdoll vật lý (`R`).
+  - Đi, chạy nhanh, nhảy, ngồi, ngắm, lăn né (`Q`, có i-frame + tốn thể lực), khóa mục tiêu (`Chuột giữa`); ragdoll vật lý (`RagdollController`, đã gỡ nút `R` thủ công khỏi input/UI ở Gói 1A).
   - Model `assets/characters/player.glb` dựng từ `tools/build_player.py` (54 xương, có socket `head`, `back`, `hand_right`, `hand_left`, `hip_right`, `hip_left`).
 - **Túi đồ & Chỉ số** (`scripts/inventory.gd`, `item_data.gd`, `scripts/loadout/loadout.gd`, `stat_modifier.gd`):
   - Lưới ba lô 6x3 + ô trang bị (đầu, lưng, tay phải/trái, hông); cộng/nhân chỉ số (`MELEE_DAMAGE`, `SPELL_DAMAGE`, `MAX_MANA`, `MANA_REGEN`).
@@ -55,7 +55,7 @@
 - **Khung Boss Rush / Sandbox (Milestone 1)**: `ArenaDirector` (`Mode { SANDBOX, BOSS_RUSH }`, `MatchState { READY, FIGHTING, VICTORY, DEFEAT }`, thống kê thời gian + sát thương, `reset_encounter`, `set_boss_ai_enabled`), `MatchOverlay` (`ĐÃ HẠ GỤC` / `GỤC NGÃ`), `SandboxPanel` (`F1` Reset Boss, Ép Phase 2, AI Boss, Hồi đầy & Reset Cooldown, Mở hết phép, Đổi 3 `ArenaTheme`, Đổi `CharacterVariant`), và `scripts/dev/world_shots.gd` (`-- auto_shots`).
 
 ### Điểm còn thiếu & Lưu ý kỹ thuật
-- **Vật lý 3D**: `project.godot` hiện chưa khai báo `[physics]` (chạy `GodotPhysics3D` mặc định, chưa bật `Jolt Physics`). Nếu đổi sang Jolt sau này cần kiểm tra lại `ragdoll_controller.gd` (`PhysicalBone3D`) và `Hitbox`/`Hurtbox`.
+- **Vật lý 3D (Đã xong Gói 1A trên `feature/p1a-physics-core`)**: Đã bật `Jolt Physics` + `physics/common/physics_interpolation=true`, `CameraRig` đọc `get_global_transform_interpolated()` cho màn 144 Hz, tách layer `PlayerBody` (`8`) và `EnemyBody` (`32`), gỡ phím `R` ragdoll, sửa sạch 39/39 bài test đạt `EXIT=0`. Còn mở cho **Gói 1B** (khớp/damping ragdoll, lăn né `Q` theo clip + co capsule, tách `deceleration`, coyote/jump buffer, leo bậc `0.16 m`, hit-stop không lag input, đòn Boss nặng đánh ngã ragdoll) và **Gói 1C** (xương đòn/xoắn `build_player.py`).
 - **Title Screen & Lưu tiến trình**: Chưa có Title Screen 3D và `SaveManager` (thuộc Milestone 3-4).
 - **Nội dung mở rộng**: Đã có 3 Boss + `TrainingDummy` (Đợt 2A) và 8 phép thuật (Đợt 2B); mới có 1 vũ khí (`baton`), sẽ mở rộng thêm vũ khí & cơ chế mở khóa qua Boss Rush ở Milestone 3.
 - **Bộ Skill đã cài (`.agents/skills/`)**: 20 skill từ `DietrichGebert/ponytail` (`ponytail`, `ponytail-review`) và `gamedev-skills/awesome-gamedev-agent-skills` (nhóm Godot 4.7 3D/Physics/Audio/Shaders/Animation/Testing và các discipline Game Feel, Camera, Physics Tuning, Audio Design, Asset 3D), kèm `.agents/.gdignore`.
@@ -70,7 +70,8 @@ Thứ tự ưu tiên: **Hình ảnh/Môi trường/Âm thanh (M1) → Mở rộn
 | :--- | :--- | :--- |
 | **Milestone 1** | **Âm thanh toàn diện** (`default_bus_layout.tres`, `SoundSynth`, `CombatAudio`, `BossAudio`, `AmbientMusic`, chỉnh volume `PauseMenu`) + **Nâng cấp Môi trường** (`ArenaTheme` x3, vòng cổ ngữ, hạt khí quyển) + **FX & Damage Numbers** + **Khung Boss Rush / Sandbox** (`ArenaDirector`, `SandboxPanel`, `MatchOverlay`) + **Script chụp screenshot tự động** (chi tiết: [milestone_1_plan.md](milestone_1_plan.md)) | **Đã xong & gộp vào `main`** — Đã kiểm thử headless (`sound_synth_test`, `arena_theme_test`, `arena_director_test`, `visual_materials_test`, `check_scripts_compile`, `check_audio_buses`) & duyệt 7 ảnh Forward+ qua `world_shots.gd` |
 | **Milestone 2** | **Đợt 2A** (`feature/m2-bosses`): `BossProfile` + 2 Boss mới sinh `.glb` & clip riêng bằng Blender 5.3 (*Băng Vệ* bắn đạn băng, *Thiên Khôi* mở rộng xương cánh không chiến) + `BossProjectile` + `TrainingDummy` DPS Sandbox (chi tiết: [milestone_2a_plan.md](milestone_2a_plan.md))<br>**Đợt 2B** (`feature/m2-arsenal`): 5 phép thuật mới (*Hỏa Ngục Bùng Nổ*, *Lôi Đình Giáng Thế*, *Nguyệt Ảnh Kiếm Khí*, *Băng Ngục Trói Chân*, *Trận Pháp Hồi Nguyên*) + `ElementalArsenal` + `ElementalSpellFx` + âm thanh `SoundSynth` (chi tiết: [milestone_2b_plan.md](milestone_2b_plan.md)) | **Đã xong trọn bộ & gộp vào `main`** (`a5bddc8` Đợt 2A, `feature/flight-camera-depth` `9f5c094`, và Đợt 2B) — pass toàn bộ test & duyệt ảnh Forward+ |
-| **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | *Mục tiêu kế tiếp — Chờ phân tích & đề xuất* |
+| **Nâng cấp Lõi Vật lý, Rig & Đấu Phép Tương tác** | **Gói 1A** (`feature/p1a-physics-core`): `Jolt Physics`, `physics_interpolation`, `CameraRig` nội suy 144 Hz, tách layer `Player`/`Boss`, gỡ phím `R`, sửa toàn bộ `39/39` test<br>**Gói 1B** (`feature/p1b-mannequin-movement`): Ragdoll giới hạn khớp/damping + đánh ngã khi ăn đòn Boss nặng, viết lại Roll `Q` dùng clip + co capsule, tách `deceleration`/Vector2 move + nhảy/coyote/jump buffer + leo bậc `0.16 m`, hit-stop không lag input, `mannequin_physics_test.gd`<br>**Gói 1C** (`feature/p1c-player-rig`): Xương đòn & xương xoắn `tools/build_player.py`<br>**Gói 2** (*Small Magic x Grimoire Showdown*): Đấu trường phá hủy, `F` Parry/Chém đạn, Hố Đen, `BossPoise` & 3 Phản ứng Nguyên tố | **Gói 1A đã xong & gộp vào `main`** (`39/39` test `EXIT=0`, đã duyệt ảnh Forward+) — Kế tiếp: **Gói 1B** |
+| **Milestone 3** | **Tiến trình & Phần thưởng**: Mở khóa phép qua `SpellBook.learn()`, rơi trang bị `StatModifier` khi hạ Boss, `SaveManager` (lưu JSON phép, đồ, kỷ lục, cài đặt) | *Sau khi hoàn tất nâng cấp Vật lý & Đấu Phép* |
 | **Milestone 4** | **Hoàn thiện Vòng lặp Game**: Title Screen 3D, màn Tùy biến nhân vật (`CharacterVariant`), Chiến dịch Boss Rush nối tiếp các đấu trường | Chưa bắt đầu |
 
 ---

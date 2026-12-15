@@ -21,6 +21,12 @@ func _initialize() -> void:
 
 func _physics_process(_delta: float) -> bool:
 	_frame += 1
+	if _frame >= 142:
+		print("failures=", _failures)
+		quit(1 if _failures > 0 else 0)
+		return false
+	if not is_instance_valid(_anim):
+		return false
 	var model: Node3D = _anim.model
 	if _frame == 3:
 		_check(_anim._has_hit, "co clip hit_react trong model")
@@ -69,8 +75,7 @@ func _physics_process(_delta: float) -> bool:
 		_anim._down = true
 		_anim.on_landed(14.0)
 		_check(_anim._squash == 0.0, "dang nga/ragdoll thi khong squash")
-		print("failures=", _failures)
-		quit(1 if _failures > 0 else 0)
+		_world.queue_free()
 	return false
 
 
