@@ -65,10 +65,31 @@ const DASH_FLASH_COLOR := Color(0.85, 0.95, 1.0)
 const DASH_FLASH_ALPHA := 0.22
 const DASH_FLASH_TIME := 0.18
 
-const TAKEOFF_COUNT := 32
-const TAKEOFF_LIFETIME := 0.55
-const TAKEOFF_RADIUS := 0.5
-const TAKEOFF_COLOR := Color(0.75, 0.9, 1.0, 0.6)
+const TAKEOFF_COUNT := 16
+const TAKEOFF_LIFETIME := 0.45
+const TAKEOFF_RADIUS := 0.55
+const TAKEOFF_COLOR := Color(0.65, 0.92, 1.0, 0.45)
+
+const CIRCLE_SHADER := preload("res://shaders/spell_circle.gdshader")
+const SPRING_ARTS := [
+	preload("res://assets/spell/ring_ground.png"),
+	preload("res://assets/spell/ring_outer.png"),
+	preload("res://assets/spell/ring_mid.png"),
+	preload("res://assets/spell/ring_core.png"),
+]
+const WIND_MAIN := Color(0.45, 0.85, 1.0)
+const WIND_ACCENT := Color(0.92, 0.99, 1.0)
+const SPRING_RADII: Array[float] = [1.45, 1.12, 0.84, 0.58]
+const SPRING_HEIGHTS: Array[float] = [0.16, 0.72, 1.38, 2.10]
+const SPRING_SPINS_DEG: Array[float] = [210.0, -270.0, 330.0, -390.0]
+const SPRING_DURATION := 0.52
+const SPRING_INTENSITY := 1.05
+const DASH_PAD_COUNT := 3
+const DASH_PAD_DELAY := 0.04
+const DASH_PAD_DURATION := 0.38
+const DASH_PAD_RADII: Array[float] = [1.18, 0.88, 0.62]
+const DASH_PAD_OFFSETS: Array[float] = [-1.45, -0.78, -0.18]
+const DASH_PAD_INTENSITY := 0.95
 
 const LAND_DUST_COUNT := 22
 const LAND_DUST_LIFETIME := 0.65
@@ -106,6 +127,7 @@ var _flash: ColorRect
 var _flash_tween: Tween
 var _takeoff: GPUParticles3D
 var _land_dust: GPUParticles3D
+var _rings: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -260,6 +282,7 @@ func _on_flight_changed(flying: bool) -> void:
 		_time_left = 99.0
 		set_process(true)
 		_fire(_takeoff, player.global_position)
+		_spawn_takeoff_spring(player.global_position)
 
 
 func _on_flight_speed_changed(level: int) -> void:
@@ -296,6 +319,7 @@ func on_dashed() -> void:
 # ---------------------------------------------------------------- mỗi khung
 func _process(delta: float) -> void:
 	_clock += delta
+	_update_rings(delta)
 	var speed := player.velocity.length() if _flying else 0.0
 	if speed >= FAST_LAND_SPEED:
 		_last_fast_msec = Time.get_ticks_msec()
@@ -314,7 +338,7 @@ func _process(delta: float) -> void:
 		var local := camera_rig.global_basis.inverse() * player.velocity
 		roll_target = FlightFeel.roll_for(local.x, FlightPose.SIDE_FULL_SPEED)
 	_roll = FlightFeel.follow(_roll, roll_target, FlightFeel.ROLL_RATE_UP, FlightFeel.ROLL_RATE_DOWN, delta)
-	if not _flying and _is_settled():
+	if not _flying and _is_settled() and _rings.is_empty():
 		_settle()
 		return
 	_apply_to_camera()
@@ -403,26 +427,112 @@ func _flash_screen() -> void:
 	_flash_tween.tween_property(_flash, "color:a", 0.0, DASH_FLASH_TIME)
 
 
-## Vòng sóng khí vuông góc với hướng lướt, nở ra rồi mờ dần ở chỗ xuất phát.
+## Đệm bật vòng phép vuông góc với hướng lướt: 3 vòng cổ ngữ bung nối tiếp như đệm bật.
 func _spawn_ring(origin: Vector3, direction: Vector3) -> void:
 	var dir := direction.normalized()
 	if dir.length_squared() < 0.5:
 		return
-	var mat := _unshaded_material(DASH_RING_COLOR)
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = DASH_RING_RADII.x
-	mesh.outer_radius = DASH_RING_RADII.y
-	mesh.rings = 32
-	mesh.ring_segments = 6
-	mesh.material = mat
-	var ring := MeshInstance3D.new()
-	ring.mesh = mesh
-	ring.top_level = true
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	ring.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, dir)), origin)
-	ring.scale = Vector3.ONE * DASH_RING_SCALE.x
-	var tween := ring.create_tween().set_parallel(true)
-	tween.tween_property(ring, "scale", Vector3.ONE * DASH_RING_SCALE.y, DASH_RING_TIME)
-	tween.tween_property(mat, "albedo_color:a", 0.0, DASH_RING_TIME)
-	tween.chain().tween_callback(ring.queue_free)
+	var q := Quaternion(Vector3.RIGHT, PI) if dir.dot(Vector3.UP) < -0.999 else Quaternion(Vector3.UP, dir)
+	var basis := Basis(q)
+	var main_c := WIND_MAIN.lerp(TRAIL_HEAT_COLOR, FlightFeel.heat_blend(_heat))
+	for i in DASH_PAD_COUNT:
+		var art := SPRING_ARTS[(i + 1) % SPRING_ARTS.size()] as Texture2D
+		var entry := _make_magic_ring(art, main_c, WIND_ACCENT, DASH_PAD_INTENSITY)
+		var node := entry["node"] as MeshInstance3D
+		var pos := origin + dir * DASH_PAD_OFFSETS[i]
+		entry["basis"] = basis
+		entry["start_pos"] = pos
+		entry["end_pos"] = pos - dir * 0.35
+		entry["start_scale"] = DASH_PAD_RADII[i] * 0.45
+		entry["end_scale"] = DASH_PAD_RADII[i] * 1.3
+		entry["spin"] = (240.0 + 70.0 * i) * (1.0 if i % 2 == 0 else -1.0)
+		entry["delay"] = float(i) * DASH_PAD_DELAY
+		entry["duration"] = DASH_PAD_DURATION
+		entry["peak_intensity"] = DASH_PAD_INTENSITY
+		node.global_transform = Transform3D(basis.scaled(Vector3.ONE * 0.01), pos)
+		node.visible = false
+		_rings.append(entry)
+	set_process(true)
+
+
+## Lò xo vòng phép dưới chân khi bấm đôi Space: 4 vòng cổ ngữ xếp tầng giãn dọc theo trục Y.
+func _spawn_takeoff_spring(origin: Vector3) -> void:
+	var base := origin + Vector3.UP * 0.08
+	for i in SPRING_RADII.size():
+		var art := SPRING_ARTS[i] as Texture2D
+		var entry := _make_magic_ring(art, WIND_MAIN, WIND_ACCENT, SPRING_INTENSITY)
+		var node := entry["node"] as MeshInstance3D
+		entry["basis"] = Basis.IDENTITY
+		entry["start_pos"] = base + Vector3.UP * (0.04 * float(i))
+		entry["end_pos"] = base + Vector3.UP * SPRING_HEIGHTS[i]
+		entry["start_scale"] = SPRING_RADII[i] * 0.7
+		entry["end_scale"] = SPRING_RADII[i] * 1.15
+		entry["spin"] = SPRING_SPINS_DEG[i]
+		entry["delay"] = float(i) * 0.025
+		entry["duration"] = SPRING_DURATION
+		entry["peak_intensity"] = SPRING_INTENSITY
+		node.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.01), base)
+		node.visible = false
+		_rings.append(entry)
+	set_process(true)
+
+
+func _make_magic_ring(art: Texture2D, main_c: Color, accent_c: Color, intensity: float) -> Dictionary:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	quad.orientation = PlaneMesh.FACE_Y
+	var mat := ShaderMaterial.new()
+	mat.shader = CIRCLE_SHADER
+	mat.set_shader_parameter("art", art)
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("intensity", intensity)
+	mat.set_shader_parameter("glow_near", 0.14)
+	mat.set_shader_parameter("glow_far", 0.04)
+	mat.set_shader_parameter("edge_hot", 0.25)
+	mat.set_shader_parameter("reveal", 1.0)
+	mat.set_shader_parameter("dissolve", 0.0)
+	mat.set_shader_parameter("sweep_strength", 0.45)
+	mat.set_shader_parameter("scan_strength", 0.0)
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.material_override = mat
+	node.top_level = true
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return {
+		"node": node,
+		"mat": mat,
+		"age": 0.0,
+		"angle": randf_range(0.0, TAU),
+	}
+
+
+func _update_rings(delta: float) -> void:
+	for i in range(_rings.size() - 1, -1, -1):
+		var r: Dictionary = _rings[i]
+		r["age"] = float(r["age"]) + delta
+		var age := float(r["age"]) - float(r["delay"])
+		var node := r["node"] as MeshInstance3D
+		if age < 0.0:
+			continue
+		var dur := float(r["duration"])
+		if age >= dur:
+			if is_instance_valid(node):
+				node.queue_free()
+			_rings.remove_at(i)
+			continue
+		var t := clampf(age / dur, 0.0, 1.0)
+		var ease_t := 1.0 - pow(1.0 - t, 3.0)
+		var pos := (r["start_pos"] as Vector3).lerp(r["end_pos"] as Vector3, ease_t)
+		var scl := lerpf(float(r["start_scale"]), float(r["end_scale"]), ease_t)
+		var angle := float(r["angle"]) + deg_to_rad(float(r["spin"])) * age
+		var basis := (r["basis"] as Basis) * Basis(Vector3.UP, angle)
+		node.visible = true
+		node.global_transform = Transform3D(basis.scaled(Vector3.ONE * maxf(scl, 0.01)), pos)
+		var mat := r["mat"] as ShaderMaterial
+		var reveal := clampf(t / 0.18, 0.0, 1.0)
+		var dissolve := clampf((t - 0.45) / 0.55, 0.0, 1.0)
+		mat.set_shader_parameter("reveal", reveal)
+		mat.set_shader_parameter("dissolve", dissolve)
+		mat.set_shader_parameter("intensity", float(r["peak_intensity"]) * (1.0 - 0.5 * t))

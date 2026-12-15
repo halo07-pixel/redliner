@@ -590,7 +590,7 @@ func on_spell_phase(phase: int, _level: int) -> void:
 		SpellCaster.Phase.CAST:
 			_spell_target = 1.0
 			_spell_playback.start(&"Cast")
-		SpellCaster.Phase.CHARGE:
+		SpellCaster.Phase.CHARGE, SpellCaster.Phase.READY:
 			if _spell_playback.get_current_node() != &"Hold":
 				_spell_playback.travel(&"Hold")
 		SpellCaster.Phase.RELEASE:

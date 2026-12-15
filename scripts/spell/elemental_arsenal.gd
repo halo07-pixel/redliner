@@ -44,6 +44,7 @@ const SIPHON_STAMINA_LEVELS: Array[float] = [6.0, 9.0, 12.0]
 @export var player: Node3D
 @export var body: Node3D
 @export var lock_on: LockOn
+@export var camera_rig: CameraRig
 @export var loadout: Loadout
 @export var health: Health
 @export var stamina: Stamina
@@ -340,12 +341,21 @@ func _origin_pos() -> Vector3:
 
 
 func _resolve_target_pos(origin: Vector3, aim_yaw: float, aim_pitch: float, fallback_dist: float) -> Vector3:
-	if lock_on and is_instance_valid(lock_on.target):
-		return lock_on.target.global_position
+	var target := assisted_target()
+	if target:
+		return target.global_position
 	var dir := Basis.from_euler(Vector3(aim_pitch, aim_yaw, 0.0)) * Vector3.FORWARD
 	var pos := origin + dir * fallback_dist
 	pos.y = maxf(pos.y, 0.0)
 	return pos
+
+
+func assisted_target() -> Node3D:
+	if lock_on and is_instance_valid(lock_on.target):
+		return lock_on.target
+	if camera_rig and camera_rig.is_aiming():
+		return AimAssist.find_target(camera_rig.camera_node(), get_tree() if is_inside_tree() else null, lock_on)
+	return null
 
 
 func _is_player_inside(origin: Vector3, radius: float) -> bool:

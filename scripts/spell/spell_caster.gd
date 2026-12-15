@@ -32,6 +32,8 @@ signal beat
 signal fizzled
 ## Phép tác dụng lên bản thân gõ xong (không phát `released` nên không có tia).
 signal buff_released(skill: SpellSkill, level: int)
+## Ô phép đang chọn trên thanh 1-5 (-1 = không chọn, chuột trái về đánh gậy).
+signal selected_slot_changed(slot: int)
 
 @export var loadout: Loadout
 ## Chạy lượt gõ chuỗi cho phép có `challenge`.
@@ -64,10 +66,13 @@ signal buff_released(skill: SpellSkill, level: int)
 		if barrage:
 			barrage.bolt_hit.connect(_on_bolt_hit)
 
+## Chế độ RUNE cho phép 1-5 (tạm tắt mặc định, bật bằng công tắc trong menu Tab). Phím F vẫn dùng RUNE.
+@export var rune_enabled: bool = false
 ## Chế độ RUNE toàn Z: mọi phép gõ chuỗi chỉ gồm phím Z (độ dài giữ nguyên). Chỉ đổi chuỗi đem ra gõ,
 ## không sửa dữ liệu phép. Đổi giữa chừng thì áp từ lượt niệm sau. Bật bằng menu Tab (PauseMenu).
 var all_z: bool = true
 var blocked: bool = false
+var selected_slot: int = -1
 var phase: int = Phase.IDLE
 var level: int = 1
 var charge_time: float = 0.0
@@ -97,6 +102,8 @@ var _flight_skill: SpellSkill
 var _aim_yaw: float = 0.0
 ## Lượt này bắt đầu lúc đang bay: hết giờ giữa chừng vẫn ngắm được khi đang rơi.
 var _cast_in_air: bool = false
+## Ngắm hút nhẹ về mục tiêu (LockOn hoặc AimAssist khi giữ chuột phải) dù đang đứng đất.
+var _has_aim_target: bool = false
 ## Cấp đàn vòng đang dựng (0 = chưa dựng), để chỉ dựng lại khi lên cấp.
 var _barrage_level: int = 0
 
@@ -113,6 +120,8 @@ func _ready() -> void:
 		challenge.finished.connect(_on_challenge_finished)
 	if flight:
 		flight.ended.connect(_on_flight_ended)
+	if skill_bar:
+		skill_bar.changed.connect(_on_skill_bar_changed)
 
 
 ## Menu tạm dừng không dừng đồng hồ thực của mini game, nên phải hủy lượt gõ (và phép đang chờ ngắm).
@@ -134,12 +143,17 @@ func set_all_z(value: bool) -> void:
 	all_z = value
 
 
+## Nối từ PauseMenu.rune_enabled_changed.
+func set_rune_enabled(value: bool) -> void:
+	rune_enabled = value
+
+
 func set_crouching(value: bool) -> void:
 	_crouching = value
 
 
 ## Nối với `rolled`, `knocked_down`, `ragdoll_started` của Player.
-func cancel(_ignored: Variant = null) -> void:
+func cancel(_ignored: Variant = null, full_cooldown: bool = false) -> void:
 	if phase == Phase.IDLE:
 		return
 	var was_charging := _is_winding_up()
@@ -151,7 +165,7 @@ func cancel(_ignored: Variant = null) -> void:
 		beam_hitbox.deactivate()
 	_hit_left = 0.0
 	if active_skill:
-		_cooldowns[active_skill.id] = CANCEL_COOLDOWN
+		_cooldowns[active_skill.id] = maxf(active_skill.cooldown, CANCEL_COOLDOWN) if full_cooldown else CANCEL_COOLDOWN
 	_enter(Phase.IDLE)
 	if was_charging:
 		_dismiss_barrage()
@@ -185,14 +199,49 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not InputMap.has_action(action):
 			continue
 		if event.is_action_pressed(action):
-			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm phím phép lại.")
-				return
-			try_cast_slot(slot)
+			select_slot(slot)
+			get_viewport().set_input_as_handled()
 			return
-		if event.is_action_released(action) and slot == _active_slot:
-			set_held(false)
+	if selected_slot < 0:
+		return
+	if event.is_action_pressed(&"attack"):
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
+		try_cast_slot(selected_slot)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_released(&"attack"):
+		set_held(false)
+
+
+## Chọn / bỏ chọn ô phép `slot` (0-4). Bấm lại đúng ô đang chọn thì bỏ chọn (chuột trái về đánh gậy).
+func select_slot(slot: int) -> bool:
+	if blocked or _down or phase != Phase.IDLE:
+		return false
+	if slot < 0 or slot >= SkillBar.SLOT_COUNT:
+		_set_selected_slot(-1)
+		return false
+	if selected_slot == slot:
+		_set_selected_slot(-1)
+		return false
+	var skill: SpellSkill = skill_bar.skill_at(slot) if skill_bar else null
+	if skill == null:
+		_deny("Ô phép trống.")
+		return false
+	_set_selected_slot(slot)
+	return true
+
+
+func _set_selected_slot(slot: int) -> void:
+	if selected_slot == slot:
+		return
+	selected_slot = slot
+	selected_slot_changed.emit(slot)
+
+
+func _on_skill_bar_changed() -> void:
+	if selected_slot >= 0 and (skill_bar == null or skill_bar.skill_at(selected_slot) == null):
+		_set_selected_slot(-1)
 
 
 ## Bấm ô phép `slot` (0-4). Ô rỗng thì báo lý do; còn lại như `begin`.
@@ -246,7 +295,7 @@ func begin(skill: SpellSkill) -> bool:
 	if stamina and skill.stamina_cost > 0.0 and stamina.current <= 0.0:
 		_deny("Hết thể lực.")
 		return false
-	if skill.challenge and (challenge == null or RuneSequence.error_for(skill.sequence) != ""):
+	if _use_challenge(skill) and (challenge == null or RuneSequence.error_for(skill.sequence) != ""):
 		_deny("Phép này đang lỗi chuỗi phím.")
 		return false
 	if mana and not mana.try_use(skill.mana_cost):
@@ -265,12 +314,18 @@ func begin(skill: SpellSkill) -> bool:
 	aim_pitch = 0.0
 	aim_airborne = false
 	_enter(Phase.CAST)
-	if skill.challenge:
+	_barrage_level = 0
+	if _use_challenge(skill):
 		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
 		challenge.start(RuneSequence.effective(skill.sequence, all_z), skill.challenge)
-		_barrage_level = 0
+		_summon_barrage(1)
+	else:
 		_summon_barrage(1)
 	return true
+
+
+func _use_challenge(skill: SpellSkill) -> bool:
+	return rune_enabled and skill != null and skill.challenge != null
 
 
 func _tick_cooldowns(delta: float) -> void:
@@ -314,16 +369,22 @@ func tick(delta: float) -> void:
 		Phase.CAST:
 			_phase_time += delta
 			if _phase_time >= skill.cast_time:
-				_enter(Phase.CHARGE if _held else Phase.RELEASE)
+				if _held:
+					_enter(Phase.CHARGE)
+				else:
+					_enter(Phase.READY if skill.ready_hold else Phase.RELEASE)
 		Phase.CHARGE:
 			charge_time += delta
 			var new_level := skill.level_for_time(charge_time)
 			if new_level != level:
 				level = new_level
+				_summon_barrage(level)
 				phase_changed.emit(phase, level)
 			charge_updated.emit(skill.progress_for_time(charge_time), level)
-			if not _held or charge_time >= skill.max_hold_time:
+			if charge_time >= skill.max_hold_time:
 				_enter(Phase.RELEASE)
+			elif not _held:
+				_enter(Phase.READY if skill.ready_hold else Phase.RELEASE)
 		Phase.CHALLENGE:
 			_phase_time += delta
 			if _pending_level > 0 and _phase_time >= skill.cast_time:
@@ -408,15 +469,42 @@ func _fail_spell() -> void:
 	_enter(Phase.IDLE)
 
 
-## Trên không: đang bay, hoặc lượt bắt đầu khi bay và còn đang rơi.
+## Trên không hoặc đang ngắm có mục tiêu (LockOn / AimAssist khi giữ chuột phải).
 func _update_aim() -> void:
+	var aiming := _is_aiming()
 	aim_airborne = air_aim != null and (_is_flying() or (_cast_in_air and not air_aim.on_floor()))
-	if not aim_airborne:
+	_has_aim_target = false
+	if air_aim == null:
 		aim_pitch = 0.0
 		return
-	var solution := air_aim.solve(beam_height)
-	_aim_yaw = solution["yaw"]
-	aim_pitch = solution["pitch"]
+	if aim_airborne:
+		var solution := air_aim.solve(beam_height, aiming)
+		_aim_yaw = solution["yaw"]
+		aim_pitch = solution["pitch"]
+		return
+	if aiming or (lock_on != null and is_instance_valid(lock_on.target)):
+		var target := _assisted_target(aiming)
+		if target:
+			var chest := (body.global_position if body else Vector3.ZERO) + Vector3.UP * beam_height
+			var angles := FlightAim.angles_to(chest, CameraRig.lock_point_of(target))
+			_aim_yaw = angles.x
+			aim_pitch = angles.y
+			_has_aim_target = true
+			return
+	aim_pitch = 0.0
+
+
+func _is_aiming() -> bool:
+	return camera_rig != null and camera_rig.has_method(&"is_aiming") and bool(camera_rig.call(&"is_aiming"))
+
+
+func _assisted_target(use_assist: bool) -> Node3D:
+	if lock_on and is_instance_valid(lock_on.target):
+		return lock_on.target
+	if not use_assist or camera_rig == null or not camera_rig.has_method(&"camera_node"):
+		return null
+	var cam := camera_rig.call(&"camera_node") as Camera3D
+	return AimAssist.find_target(cam, get_tree() if is_inside_tree() else null, lock_on)
 
 
 ## Đang thi triển, gõ chuỗi hoặc chờ ngắm (chưa bắn): bị đánh hay hủy thì tính là bị ngắt.
@@ -451,7 +539,7 @@ func _fire(skill: SpellSkill) -> void:
 		return
 	if skill.effect_kind >= SpellSkill.EffectKind.NOVA:
 		_update_aim()
-		var elemental_yaw := _aim_yaw if aim_airborne else _yaw
+		var elemental_yaw := _aim_yaw if (aim_airborne or _has_aim_target) else _yaw
 		if body:
 			body.rotation.y = elemental_yaw
 		if elemental:
@@ -459,7 +547,7 @@ func _fire(skill: SpellSkill) -> void:
 		shake_requested.emit(0.03 + 0.025 * level, 0.3 + 0.08 * level)
 		return
 	_update_aim()
-	var yaw := _aim_yaw if aim_airborne else _yaw
+	var yaw := _aim_yaw if (aim_airborne or _has_aim_target) else _yaw
 	if body:
 		body.rotation.y = yaw
 	var length := skill.length_for(level)
@@ -503,10 +591,11 @@ func _fire_barrage() -> void:
 
 ## Điểm đích toàn cục, được rig hỏi mỗi khung.
 func _barrage_target() -> Vector3:
-	if lock_on and is_instance_valid(lock_on.target):
-		return lock_on.target.global_position + Vector3.UP * BARRAGE_TARGET_HEIGHT
+	var target := _assisted_target(_is_aiming())
+	if target:
+		return CameraRig.lock_point_of(target)
 	var origin := body.global_position if body else Vector3.ZERO
-	var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+	var forward := Basis.from_euler(Vector3(aim_pitch, _yaw, 0.0)) * Vector3.FORWARD
 	return origin + forward * BARRAGE_AIM_DISTANCE + Vector3.UP * BARRAGE_TARGET_HEIGHT
 
 
@@ -530,4 +619,4 @@ func _on_yaw_changed(yaw: float) -> void:
 
 func _on_damaged(_amount: float, _source: Node) -> void:
 	if _is_winding_up():
-		cancel()
+		cancel(null, true)

@@ -11,16 +11,16 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | --- | --- |
 | W A S D | Di chuyển |
 | Shift | Chạy nhanh |
-| Space | Nhảy |
-| Ctrl (giữ) | Ngồi (đi khom) |
-| Q | Lăn né theo hướng đang bấm (không bấm thì bước lùi); có khung bất tử ngắn; tốn thể lực |
+| Space | Nhảy; bấm đôi (0.25 s) khi đang trên không để bật Phong Thăng (tốn 10 mana) |
+| Ctrl (giữ / bấm đôi) | Ngồi (trên đất); hạ độ cao & chạm sàn để đáp, hoặc bấm đôi giữa trời để tắt Phong Thăng |
+| Q | Lăn né (trên đất) / Lướt đệm vòng phép, giữ Q tăng tốc khi bay Phong Thăng |
 | Chuột giữa | Khóa / nhả mục tiêu (boss): camera bám theo, nhân vật quay mặt về mục tiêu, đi ngang |
-| Chuột trái | Đánh (cần đang mặc món có sát thương ở tay, vd gậy; sát thương nhân theo chỉ số `MELEE_DAMAGE` của trang bị). Máu người chơi 100; hết máu thì ngã rồi hồi sinh tại chỗ xuất phát |
-| 1 2 3 4 5 (giữ rồi nhả) | Phép ở ô tương ứng trên thanh phép (cần mặc gậy ở tay, tức món `enables_casting`; ô rỗng hoặc thiếu gậy thì báo lý do): bấm để thi triển (các vòng phép mọc ra), GIỮ để nạp (3 cấp, các vòng co lại và quay nhanh dần), NHẢ để bắn tia xuyên qua các vòng. Tốn mana (`SpellSkill.mana_cost`; hết mana thì báo "Hết mana."); hồi chiêu tính riêng từng phép (`SpellSkill.cooldown`); tháo gậy giữa lượt thì phép hủy; sát thương nhân theo `SPELL_DAMAGE` của trang bị; bị đánh, lăn hay ngã giữa chừng thì mất phép |
+| Chuột trái | Đánh gậy (khi chưa chọn phép); khi đã chọn ô phép 1–5 thì giữ để gồng qua 3 cấp và nhả để bắn (Vạn Pháp Trận / Lôi Đình: nhả vào chờ ngắm, bấm lại chuột trái để xả) |
+| 1 2 3 4 5 | Chọn / bỏ chọn ô phép trên thanh phép (cần mặc gậy `enables_casting`; bấm lại cùng số để về đánh gậy). Ô 1: Pháp Trận Xung Kích, ô 2: Vạn Pháp Trận, ô 3–5: các phép nguyên tố |
 | F | Thất Tinh Kết Giới (ô phòng thủ, không thuộc thanh phép 1-5): dựng ngay kết giới cấp 1 chắn đòn từ cung phía trước (mana 25, hồi chiêu 8 s tính từ lúc kết giới hết giờ hoặc vỡ), rồi gõ chuỗi RUNE 2-3 chữ (mặc định C X Z) để gia cố lên cấp 2/3. F cũng hủy phép đang niệm. Không dùng khi ngã, ragdoll, lăn, mở túi hoặc đang hồi chiêu |
-| Chuột phải (giữ) | Ngắm: nhân vật quay mặt theo camera, đi ngang và lùi được |
+| Chuột phải (giữ) | Ngắm: camera zoom gần, hiện tâm ngắm, nhân vật quay mặt theo camera và tự hút nhẹ phép về mục tiêu trong nón 12.5° (cả dưới đất lẫn khi bay; khóa mục tiêu chuột giữa vẫn ưu tiên) |
 | T | Mở / đóng túi đồ: ô trang bị (đầu, lưng, tay, hông) + lưới ba lô 6x3. Mặc đồ vào ô trang bị là đang cầm/dùng món đó (không còn ô cầm nhanh 1/2/3). Kéo thả để đổi chỗ / mặc đồ, Shift+click chuyển nhanh, chuột phải ô trang bị để tháo về ba lô. Tab "Phép": danh sách phép đã học, kéo vào 5 ô phím 1-5 (kéo ô sang ô để đổi chỗ, chuột phải ô để bỏ gán) |
-| Tab | Menu: bảng phím và độ nhạy chuột (game tạm dừng) |
+| Tab | Menu: bật/tắt Mini game RUNE & RUNE toàn Z, âm lượng, bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
 Ba lô mặc sẵn ở ô "Lưng" và gậy mặc sẵn ở "Tay phải" (đều tháo ra được); đèn pin và mũ nằm trong ba lô (mũ cộng 20 mana tối đa khi mặc). Mỗi món khai báo `equip_slots` trong `data/items/*.tres` để biết mặc được vào ô nào. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.

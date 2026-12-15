@@ -59,12 +59,19 @@ func _flat(color: Color) -> StyleBoxFlat:
 	return style
 
 
-func _on_started(_duration: float) -> void:
+func _on_started(duration: float) -> void:
 	visible = true
+	_bar.visible = duration > 0.0
+	_label.text = "Phong Thăng"
 	_on_heat_changed(0.0)
 
 
 func _on_time_changed(left: float, total: float) -> void:
+	if total <= 0.0:
+		_bar.visible = false
+		_label.text = "Phong Thăng"
+		return
+	_bar.visible = true
 	_bar.max_value = total
 	_bar.value = left
 	var title := "GÕ ĐỂ GIA HẠN" if flight.is_sustaining() else "Phong Thăng"

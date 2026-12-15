@@ -23,6 +23,7 @@ signal attacked
 
 var blocked: bool = false
 var _casting: bool = false
+var _spell_selected: bool = false
 var _flying: bool = false
 var _yaw: float = 0.0
 var _cooldown_left: float = 0.0
@@ -52,14 +53,21 @@ func set_flying(value: bool) -> void:
 	_flying = value
 
 
+## Nối với `selected_slot_changed` của SpellCaster: đang chọn phép thì chuột trái dùng cho phép.
+func set_spell_selected(slot: int) -> void:
+	_spell_selected = slot >= 0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"attack"):
+		# Chuột chưa khóa thì cú click này chỉ để camera bắt lại chuột, không tính là đánh.
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
 		try_attack()
 
 
 func try_attack() -> bool:
-	# Chuột chưa khóa thì cú click này chỉ để camera bắt lại chuột, không tính là đánh.
-	if blocked or _casting or _flying or _cooldown_left > 0.0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if blocked or _casting or _spell_selected or _flying or _cooldown_left > 0.0:
 		return false
 	if health and health.is_dead:
 		return false

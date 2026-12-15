@@ -116,6 +116,7 @@ func _test_cancel_spell() -> void:
 	var spell_challenge := CastChallenge.new()
 	spell_challenge.clock = func() -> int: return _now
 	var caster := SpellCaster.new()
+	caster.rune_enabled = true
 	caster.challenge = spell_challenge
 	caster.mana = _mana
 	caster.health = Health.new()

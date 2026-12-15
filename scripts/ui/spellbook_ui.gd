@@ -75,7 +75,7 @@ func _build() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_list)
-	add_child(_make_label("Thanh phép: bấm phím 1-5 để dùng  ·  Chuột phải ô: bỏ gán"))
+	add_child(_make_label("Thanh phép: phím 1-5 chọn ô, chuột trái để niệm  ·  Chuột phải ô: bỏ gán"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)

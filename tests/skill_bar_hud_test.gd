@@ -66,6 +66,9 @@ func _initialize() -> void:
 	_check(hud.slot_state(0)["cooldown"] == 0.0, "het gio: khong con hoi chieu")
 	_check(hud.slot_state(-1)["skill"] == null and hud.slot_state(9)["skill"] == null, "o ngoai khoang an toan")
 
+	_check(caster.select_slot(0) and hud.slot_state(0)["selected"], "chon o 1: HUD to sang")
+	_check(not caster.select_slot(0) and not hud.slot_state(0)["selected"], "bam lai o 1: bo chon")
+
 	print("skill_bar_hud_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 	quit(0 if _failures == 0 else 1)
 
