@@ -43,6 +43,7 @@ const SHOULDER_TIME := 0.4
 
 @export var camera_rig: CameraRig
 @export var player: CharacterBody3D
+@export var player_animator: Node
 @export var player_health: Health
 @export var boss: Boss:
 	set(value):
@@ -52,7 +53,6 @@ const SHOULDER_TIME := 0.4
 @export var lock_on: LockOn
 @export var spell_caster: SpellCaster
 
-var _slow_token: int = 0
 var _bound_boss: Boss
 
 
@@ -60,8 +60,14 @@ func _ready() -> void:
 	if camera_rig == null:
 		push_warning("CinematicCamera: chưa gán camera_rig.")
 		return
+	if player_animator == null and player:
+		player_animator = player.get_node_or_null("Animator")
 	if player and ROLL_TILT_ENABLED and player.has_signal(&"rolled"):
 		player.connect(&"rolled", _on_rolled)
+	if player and DEAL_STOP_ENABLED:
+		var melee_hitbox := player.get_node_or_null("Body/Hitbox") as Hitbox
+		if melee_hitbox and not melee_hitbox.hit_landed.is_connected(_on_player_hit_landed):
+			melee_hitbox.hit_landed.connect(_on_player_hit_landed)
 	if player_health and HIT_STOP_ENABLED:
 		player_health.damaged.connect(_on_damage_taken)
 	if boss:
@@ -99,10 +105,6 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 		_bound_boss.defeated.connect(_on_boss_defeated)
 
 
-func _exit_tree() -> void:
-	Engine.time_scale = 1.0  # không để game kẹt slow-mo nếu node bị gỡ giữa chừng
-
-
 # ---------------------------------------------------------------- signal
 func _on_rolled() -> void:
 	# Hướng lăn: đọc vận tốc ở khung vật lý kế tiếp (lúc phát signal, vận tốc chưa được đặt).
@@ -118,15 +120,31 @@ func _on_rolled() -> void:
 		camera_rig.tilt_to(0.0, ROLL_TILT_OUT)
 
 
-func _on_damage_taken(amount: float, _source: Node) -> void:
-	if amount >= HIT_STOP_MIN_DAMAGE:
-		_slow_motion(HIT_STOP_SCALE, HIT_STOP_TIME)
+func _on_damage_taken(amount: float, source: Node) -> void:
+	if amount < HIT_STOP_MIN_DAMAGE:
+		return
+	_trigger_local_hit_stop(source, HIT_STOP_TIME, HIT_STOP_SCALE)
 
 
 func _on_boss_hurt(amount: float, _source: Node) -> void:
-	if amount >= DEAL_STOP_MIN_DAMAGE:
-		var stop: Vector2 = ImpactTier.for_damage(amount)["hit_stop"]
-		_slow_motion(stop.x, stop.y)
+	if amount < DEAL_STOP_MIN_DAMAGE:
+		return
+	var stop: Vector2 = ImpactTier.for_damage(amount)["hit_stop"]
+	_trigger_local_hit_stop(_bound_boss, stop.y, stop.x)
+
+
+func _on_player_hit_landed(hurtbox: Hurtbox) -> void:
+	if hurtbox == null:
+		return
+	var owner_node := hurtbox.get_parent()
+	if owner_node == null or owner_node == _bound_boss:
+		return
+	if owner_node.has_method(&"apply_hit_stop"):
+		var melee_hitbox := player.get_node_or_null("Body/Hitbox") as Hitbox if player else null
+		var dmg := melee_hitbox.damage if melee_hitbox else DEAL_STOP_MIN_DAMAGE
+		if dmg >= DEAL_STOP_MIN_DAMAGE:
+			var stop: Vector2 = ImpactTier.for_damage(dmg)["hit_stop"]
+			_trigger_local_hit_stop(owner_node, stop.y, stop.x)
 
 
 func _on_spell_released(level: int, _yaw: float) -> void:
@@ -147,7 +165,8 @@ func _on_boss_phase_changed(phase: int) -> void:
 
 
 func _on_boss_defeated() -> void:
-	_slow_motion(DEATH_SLOW_SCALE, DEATH_SLOW_TIME)
+	if is_instance_valid(_bound_boss) and _bound_boss.has_method(&"apply_hit_stop"):
+		_bound_boss.apply_hit_stop(DEATH_SLOW_TIME, DEATH_SLOW_SCALE)
 	camera_rig.zoom_fov(DEATH_ZOOM_FOV, DEATH_ZOOM_IN)
 	await get_tree().create_timer(DEATH_SLOW_TIME, true, false, true).timeout
 	if is_instance_valid(camera_rig):
@@ -158,13 +177,15 @@ func _on_lock_target_changed(target: Node3D) -> void:
 	camera_rig.shoulder_to(SHOULDER_METERS if target != null else 0.0, SHOULDER_TIME)
 
 
-# ---------------------------------------------------------------- slow-mo
-## Giảm Engine.time_scale trong `real_seconds` giây THỰC (timer bỏ qua time_scale), rồi trả về 1.0.
-## Slow-mo mới ghi đè cái cũ; token đảm bảo timer cũ không trả về sớm.
-func _slow_motion(scale: float, real_seconds: float) -> void:
-	_slow_token += 1
-	var token := _slow_token
-	Engine.time_scale = scale
-	await get_tree().create_timer(real_seconds, true, false, true).timeout
-	if token == _slow_token:
-		Engine.time_scale = 1.0
+# ---------------------------------------------------------------- hit-stop cục bộ
+## Khựng cục bộ mục tiêu bị đánh + animation nhân vật trong `real_seconds` giây THỰC;
+## Engine.time_scale giữ nguyên 1.0 để input và camera ở 144 Hz luôn phản hồi tức thì.
+func _trigger_local_hit_stop(target: Node, real_seconds: float, scale: float) -> void:
+	if real_seconds <= 0.0:
+		return
+	if is_instance_valid(target) and target.has_method(&"apply_hit_stop"):
+		target.call(&"apply_hit_stop", real_seconds, scale)
+	var anim := player_animator if is_instance_valid(player_animator) else (
+		player.get_node_or_null("Animator") if is_instance_valid(player) else null)
+	if is_instance_valid(anim) and anim.has_method(&"apply_hit_stop"):
+		anim.call(&"apply_hit_stop", real_seconds, scale)

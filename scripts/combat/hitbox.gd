@@ -8,6 +8,8 @@ signal hit_landed(hurtbox: Hurtbox)
 @export var damage: float = 10.0
 ## Tốc độ đẩy lùi (m/s) theo hướng từ kẻ đánh tới mục tiêu.
 @export var knockback: float = 5.0
+## Lực hất lên theo trục Y (m/s) khi trúng đòn nặng.
+@export var knockback_up: float = 0.0
 ## Kẻ gây đòn: để tính hướng đẩy lùi và báo nguồn sát thương.
 @export var source: Node3D
 
@@ -38,5 +40,7 @@ func _on_area_entered(area: Area3D) -> void:
 	var direction := hurtbox.global_position - origin
 	direction.y = 0.0
 	direction = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.ZERO
-	hurtbox.hit(damage, direction * knockback, source)
+	var impulse := direction * knockback
+	impulse.y = knockback_up
+	hurtbox.hit(damage, impulse, source)
 	hit_landed.emit(hurtbox)

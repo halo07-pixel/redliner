@@ -29,17 +29,27 @@ signal flight_speed_changed(level: int)
 @export var crouch_speed: float = 2.5
 ## Tốc độ khi giữ chuột phải (ngắm): nhân vật luôn quay mặt theo hướng camera.
 @export var aim_speed: float = 3.0
-@export var jump_velocity: float = 4.5
+@export var jump_velocity: float = 4.8
+@export var fall_gravity_multiplier: float = 2.2
+@export_range(0.1, 1.0) var jump_cut_multiplier: float = 0.45
+@export var coyote_time: float = 0.12
+@export var jump_buffer_time: float = 0.12
+@export var max_step_height: float = 0.22
 ## Thể lực: nước rút tốn mỗi giây, lăn tốn mỗi lần.
 @export var sprint_stamina_per_second: float = 10.0
 @export var roll_stamina_cost: float = 25.0
-## Lăn né: thời gian, tốc độ (giảm dần), và đoạn thời gian (tỉ lệ 0-1) có khung bất tử.
+## Lăn né: thời gian, tốc độ (giảm dần), chiều cao capsule khi lăn, và đoạn thời gian (tỉ lệ 0-1) có khung bất tử.
 @export var roll_duration: float = 0.55
 @export var roll_speed: float = 7.0
+@export var roll_height: float = 0.95
 @export_range(0.0, 1.0) var roll_invulnerable_start: float = 0.05
 @export_range(0.0, 1.0) var roll_invulnerable_end: float = 0.6
 @export var acceleration: float = 14.0
+@export var deceleration: float = 30.0
 @export var air_acceleration: float = 5.0
+@export var air_deceleration: float = 4.0
+@export var knockback_drag: float = 5.0
+@export var knockback_stun_time: float = 0.22
 @export var turn_speed: float = 12.0
 ## Tốc độ rơi tối thiểu để tính là "tiếp đất" (bước xuống bậc thấp không tính).
 @export var landing_min_speed: float = 4.0
@@ -53,10 +63,15 @@ signal flight_speed_changed(level: int)
 ## Phím C: nằm xuống và giữ nguyên; tối thiểu phải nằm từng này giây (cho clip ngã chạy xong).
 @export var min_lying_time: float = 1.0
 @export var get_up_duration: float = 0.9
-## Ragdoll: nằm tối thiểu, tối đa bao lâu; hông chậm hơn ngưỡng này (m/s) thì coi là đã yên.
+## Ragdoll: nằm tối thiểu, tối đa bao lâu; toàn bộ xương chậm hơn ngưỡng này (m/s) thì coi là đã yên.
 @export var ragdoll_min_time: float = 1.0
 @export var ragdoll_max_time: float = 6.0
+@export var ragdoll_hit_min_time: float = 0.75
+@export var ragdoll_hit_max_time: float = 1.0
 @export var ragdoll_settle_speed: float = 0.25
+@export var heavy_knockdown_damage: float = 28.0
+@export var heavy_knockdown_impulse: float = 9.0
+@export var heavy_knockback_lift: float = 3.0
 ## Bay: vận tốc nhấc lên lúc cất cánh, thời gian một cú lướt, ngưỡng tính là "bay nhanh".
 @export var takeoff_speed: float = 5.0
 @export var dash_duration: float = 0.25
@@ -72,7 +87,9 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
 @onready var _collision: CollisionShape3D = $Collision
+@onready var _hurtbox_shape := get_node_or_null("Hurtbox/Shape") as CollisionShape3D
 @onready var _ragdoll := get_node_or_null("Ragdoll") as RagdollController
+@onready var _health := get_node_or_null("Health") as Health
 @onready var _stamina := get_node_or_null("Stamina") as Stamina
 @onready var _flight := get_node_or_null("Flight") as FlightController
 @onready var _barrier := get_node_or_null("Barrier") as Barrier
@@ -86,21 +103,28 @@ var _flight_speed_level: int = 0
 var _floor_snap: float = 0.0
 ## Ngã khi đang ở trên không: viên nang phải theo cả độ cao của thân.
 var _ragdoll_airborne: bool = false
+var _ragdoll_min_override: float = -1.0
+var _ragdoll_max_override: float = -1.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _state: State = State.NORMAL
 var _state_timer: float = 0.0
 var _auto_recover: bool = true
 var _crouching: bool = false
+var _stand_forced_crouch: bool = false
 var _sprinting: bool = false
 var _was_on_floor: bool = true
+var _coyote_left: float = 0.0
+var _jump_buffer_left: float = 0.0
+var _knockback_stun_left: float = 0.0
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _roll_direction: Vector3 = Vector3.ZERO
-var _roll_flip: float = 1.0  # +1 lộn tới trước, -1 lộn ra sau (bước lùi)
+var _roll_flip: float = 1.0  # +1 lăn tới trước, -1 né lùi
 var _roll_invulnerable: bool = false
 var _body_rest_position: Vector3 = Vector3.ZERO
 var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
+var _base_hurt_radius: float = 0.4
 ## Tắt khi bảng túi đồ đang mở (UI báo qua signal): nhân vật đứng yên, không nhận phím điều khiển.
 var _input_enabled: bool = true
 ## Đang thi triển / nạp phép (SpellCaster báo qua signal): đi chậm, quay mặt theo camera, không nhảy.
@@ -117,6 +141,8 @@ func _ready() -> void:
 	var capsule := _collision.shape as CapsuleShape3D
 	if capsule:
 		_base_radius = capsule.radius
+	if _hurtbox_shape and _hurtbox_shape.shape is CapsuleShape3D:
+		_base_hurt_radius = (_hurtbox_shape.shape as CapsuleShape3D).radius
 	var variant := get_node_or_null("Variant")
 	if variant:
 		variant.connect(&"build_changed", _on_build_changed)
@@ -152,8 +178,22 @@ func _physics_process(delta: float) -> void:
 		_process_ragdoll(delta)
 		return
 
+	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
+	if is_on_floor() and velocity.y <= 0.05:
+		_coyote_left = coyote_time
+	else:
+		_coyote_left = maxf(_coyote_left - delta, 0.0)
+
+	if _state == State.NORMAL and _action_just_pressed("jump"):
+		_jump_buffer_left = jump_buffer_time
+	else:
+		_jump_buffer_left = maxf(_jump_buffer_left - delta, 0.0)
+
 	if _state != State.FLY and not is_on_floor():
-		velocity.y -= _gravity * delta
+		var grav_mult := fall_gravity_multiplier if velocity.y < 0.0 else 1.0
+		velocity.y -= _gravity * grav_mult * delta
+	if _state == State.NORMAL and velocity.y > 0.0 and _input_enabled and Input.is_action_just_released("jump"):
+		velocity.y *= jump_cut_multiplier
 
 	match _state:
 		State.NORMAL:
@@ -164,8 +204,14 @@ func _physics_process(delta: float) -> void:
 			_process_roll(delta)
 		State.FLY:
 			_process_fly(delta)
+
+	var pre_pos := global_position
+	var pre_vel := velocity
+	var pre_on_floor := is_on_floor() or _coyote_left > 0.0
 	var fall_speed := -velocity.y
 	move_and_slide()
+	if (_state == State.NORMAL or _state == State.ROLL) and pre_on_floor and pre_vel.y <= 0.1:
+		_try_step_up(pre_pos, pre_vel, delta)
 	_track_landing(fall_speed)
 	if _barrier:
 		_barrier.set_facing(-_body.global_basis.z)
@@ -185,21 +231,33 @@ func knock_down(auto_recover: bool = true) -> void:
 	knocked_down.emit()
 
 
-## Mềm người ra và ngã theo vật lý (chết hoặc gọi từ ngoài khi trúng đòn/nổ).
-func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO) -> void:
+## Mềm người ra và ngã theo vật lý (chết hoặc trúng đòn cực nặng từ Boss).
+func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.INF,
+		duration_range: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	var was_flying := _state == State.FLY
-	if was_flying:
+	if was_flying and _flight:
 		_flight.stop(FlightController.Reason.INTERRUPTED)  # tắt bay trước, rồi mới ngã
-	if _state != State.NORMAL or _ragdoll == null:
+	if _state == State.ROLL:
+		roll_ended.emit()
+		_body.rotation.x = 0.0
+		_body.position = _body_rest_position
+		if _roll_invulnerable:
+			_roll_invulnerable = false
+			invulnerable_changed.emit(false)
+		_state = State.NORMAL
+	if (_state != State.NORMAL and _state != State.DOWN) or _ragdoll == null:
 		return
 	_set_crouching(false)
+	_stand_forced_crouch = false
 	_set_aiming(false)
 	_set_sprinting(false)
 	var start_velocity := velocity + impulse_velocity
-	if not _ragdoll.start(start_velocity):
+	if not _ragdoll.start(start_velocity, hit_position, impulse_velocity):
 		return
 	_state = State.RAGDOLL
 	_state_timer = 0.0
+	_ragdoll_min_override = duration_range.x
+	_ragdoll_max_override = duration_range.y
 	_ragdoll_airborne = was_flying or not is_on_floor()
 	_collision.disabled = true
 	velocity = Vector3.ZERO
@@ -210,8 +268,10 @@ func _process_ragdoll(delta: float) -> void:
 	_state_timer += delta
 	# Viên nang đi theo hông để camera bám theo thân đang lăn.
 	_follow_hips(_ragdoll.get_hips_position())
-	var settled := _state_timer >= ragdoll_min_time and _ragdoll.get_speed() < ragdoll_settle_speed
-	if settled or _state_timer >= ragdoll_max_time:
+	var min_time := _ragdoll_min_override if _ragdoll_min_override > 0.0 else ragdoll_min_time
+	var max_time := _ragdoll_max_override if _ragdoll_max_override > 0.0 else ragdoll_max_time
+	var settled := _state_timer >= min_time and _ragdoll.get_speed() < ragdoll_settle_speed
+	if settled or _state_timer >= max_time:
 		_end_ragdoll()
 
 
@@ -220,8 +280,15 @@ func _end_ragdoll() -> void:
 	var hips := _ragdoll.get_hips_position()
 	var face_down := _ragdoll.is_face_down()
 	_body.rotation.y = _ragdoll.get_lying_yaw()
-	_ragdoll.stop(0.25)
+	_ragdoll.stop(0.28)
+	_ragdoll_min_override = -1.0
+	_ragdoll_max_override = -1.0
 	_follow_hips(hips)
+	_apply_capsule_shape(stand_height)
+	var safe_pos := _find_safe_stand_position(global_position)
+	if not safe_pos.is_equal_approx(global_position):
+		global_position = safe_pos
+		reset_physics_interpolation()
 	_collision.disabled = false
 	_state = State.GETTING_UP
 	_state_timer = get_up_duration
@@ -235,14 +302,21 @@ func _follow_hips(hips: Vector3) -> void:
 
 
 func _process_normal(delta: float) -> void:
-	if _action_just_pressed("roll") and is_on_floor() and _try_roll():
+	if _action_just_pressed("roll") and (is_on_floor() or _coyote_left > 0.0) and _try_roll():
 		return
 
-	_set_crouching(_action_pressed("crouch") and is_on_floor())
+	var want_crouch := _action_pressed("crouch") and is_on_floor()
+	if not want_crouch and (_crouching or _stand_forced_crouch) and not _can_stand_up():
+		want_crouch = true
+	else:
+		_stand_forced_crouch = false
+	_set_crouching(want_crouch)
 	_set_aiming(_action_pressed("aim") and not _crouching)
 
-	if is_on_floor() and not _crouching and not _casting and _action_just_pressed("jump"):
+	if _jump_buffer_left > 0.0 and _coyote_left > 0.0 and not _crouching and not _casting and _can_stand_up():
 		velocity.y = jump_velocity
+		_jump_buffer_left = 0.0
+		_coyote_left = 0.0
 
 	var input := Vector2.ZERO
 	if _input_enabled:
@@ -262,9 +336,18 @@ func _process_normal(delta: float) -> void:
 	_set_sprinting(speed == sprint_speed and direction.length_squared() > 0.0001)
 	var target := direction * speed
 
-	var accel := acceleration if is_on_floor() else air_acceleration
-	velocity.x = move_toward(velocity.x, target.x, accel * delta)
-	velocity.z = move_toward(velocity.z, target.z, accel * delta)
+	var horiz := Vector2(velocity.x, velocity.z)
+	var target_horiz := Vector2(target.x, target.z)
+	var rate: float
+	if _knockback_stun_left > 0.0:
+		rate = knockback_drag
+	elif is_on_floor():
+		rate = acceleration if target_horiz.length_squared() > 0.0001 else deceleration
+	else:
+		rate = air_acceleration if target_horiz.length_squared() > 0.0001 else air_deceleration
+	horiz = horiz.move_toward(target_horiz, rate * delta)
+	velocity.x = horiz.x
+	velocity.z = horiz.y
 
 	if _cast_face_lock:
 		pass  # đang bắn phép: giữ nguyên hướng mặt
@@ -277,8 +360,9 @@ func _process_normal(delta: float) -> void:
 
 
 func _process_down(delta: float) -> void:
-	velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
-	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+	var horiz := Vector2(velocity.x, velocity.z).move_toward(Vector2.ZERO, deceleration * delta)
+	velocity.x = horiz.x
+	velocity.z = horiz.y
 	if _state == State.DOWN and not _auto_recover:
 		_state_timer = maxf(_state_timer - delta, 0.0)
 		if _state_timer == 0.0 and _action_just_pressed("fall"):
@@ -328,15 +412,26 @@ func _set_aiming(value: bool) -> void:
 
 
 func _apply_crouch_shape() -> void:
-	# Khung va chạm và camera co giãn theo thân hình (cao/thấp/vạm vỡ).
-	var height := (crouch_height if _crouching else stand_height) * _build_scale.y
+	var target_h := roll_height if _state == State.ROLL else (crouch_height if _crouching else stand_height)
+	_apply_capsule_shape(target_h)
+
+
+func _apply_capsule_shape(base_height: float) -> void:
+	# Khung va chạm và camera co giãn theo thân hình (cao/thấp/vạm vỡ) và trạng thái ngồi/lăn.
+	var height := base_height * _build_scale.y
+	var radial := (_build_scale.x + _build_scale.z) * 0.5
 	var capsule := _collision.shape as CapsuleShape3D
 	if capsule:
-		capsule.radius = _base_radius * (_build_scale.x + _build_scale.z) * 0.5
+		capsule.radius = _base_radius * radial
 		capsule.height = maxf(height, capsule.radius * 2.0)
-	_collision.position.y = height * 0.5
+	_collision.position.y = capsule.height * 0.5 if capsule else height * 0.5
+	if _hurtbox_shape and _hurtbox_shape.shape is CapsuleShape3D:
+		var hcap := _hurtbox_shape.shape as CapsuleShape3D
+		hcap.radius = _base_hurt_radius * radial
+		hcap.height = maxf(height, hcap.radius * 2.0)
+		_hurtbox_shape.position.y = hcap.height * 0.5
 	# Call down: đổi độ cao điểm bám của camera.
-	var camera_height := crouch_camera_height if _crouching else standing_camera_height
+	var camera_height := crouch_camera_height if (_crouching or _state == State.ROLL) else standing_camera_height
 	_camera_rig.set_follow_height(camera_height * _build_scale.y)
 
 
@@ -345,7 +440,7 @@ func set_lock_target(target: Node3D) -> void:
 	_locked = target != null
 
 
-## Lăn né: theo hướng đang bấm, không bấm thì bước lùi ra sau. Tốn thể lực.
+## Lăn né: theo hướng đang bấm, không bấm thì bước lùi ra sau. Thu gọn capsule và dùng clip `roll`.
 func _try_roll() -> bool:
 	var input := Vector2.ZERO
 	if _input_enabled:
@@ -359,6 +454,7 @@ func _try_roll() -> bool:
 	if _stamina and not _stamina.try_use(roll_stamina_cost):
 		return false
 	_set_crouching(false)
+	_stand_forced_crouch = false
 	_set_aiming(false)
 	_set_sprinting(false)
 	_roll_direction = direction.normalized()
@@ -367,6 +463,7 @@ func _try_roll() -> bool:
 		_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
 	_state = State.ROLL
 	_state_timer = roll_duration
+	_apply_capsule_shape(roll_height)
 	rolled.emit()
 	return true
 
@@ -378,13 +475,6 @@ func _process_roll(delta: float) -> void:
 	var speed := roll_speed * (1.7 * pow(1.0 - t, 1.5) + 0.35)
 	velocity.x = _roll_direction.x * speed
 	velocity.z = _roll_direction.z * speed
-	# Lộn một vòng quanh tâm người (chưa có clip lăn riêng): xoay Body quanh trục ngang
-	# và dời Body để tâm người đứng yên.
-	var angle := TAU * t
-	_body.rotation.x = -_roll_flip * angle
-	var centre := 0.9
-	_body.position = _body_rest_position + Basis(Vector3.UP, _body.rotation.y) * \
-		Vector3(0.0, centre * (1.0 - cos(angle)), _roll_flip * centre * sin(angle))
 	var invulnerable := t >= roll_invulnerable_start and t <= roll_invulnerable_end
 	if invulnerable != _roll_invulnerable:
 		_roll_invulnerable = invulnerable
@@ -401,6 +491,12 @@ func _end_roll() -> void:
 		_roll_invulnerable = false
 		invulnerable_changed.emit(false)
 	_state = State.NORMAL
+	if not _can_stand_up():
+		_stand_forced_crouch = true
+		_set_crouching(true)
+	else:
+		_stand_forced_crouch = false
+		_apply_capsule_shape(stand_height)
 
 
 # ------------------------------------------------------------ bay
@@ -490,14 +586,25 @@ func _set_flight_speed_level(level: int) -> void:
 	flight_speed_changed.emit(level)
 
 
-## Nối với signal `hit_received` của Hurtbox: bị đánh thì bị đẩy lùi (đang đứng bình thường hoặc đang bay), trừ đòn kết giới chặn.
-func apply_hit(_damage: float, impulse: Vector3, _source: Node) -> void:
+## Nối với signal `hit_received` của Hurtbox: đẩy lùi 3D có quán tính, đòn cực nặng từ Boss
+## đánh ngã sang RAGDOLL ngắn (~0.8-1.0 s) rồi tự đứng dậy; trừ đòn kết giới đã chặn.
+func apply_hit(damage: float, impulse: Vector3, source: Node) -> void:
 	if _barrier and _barrier.knockback_blocked():
 		return  # kết giới đã chặn đòn này: không bị đẩy lùi
-	if _state != State.NORMAL and _state != State.FLY:
+	if _state == State.RAGDOLL:
 		return
-	velocity.x += impulse.x
-	velocity.z += impulse.z
+	var kb := impulse
+	var is_heavy := damage >= heavy_knockdown_damage or kb.length() >= heavy_knockdown_impulse
+	if is_heavy and kb.y <= 0.05:
+		kb.y = heavy_knockback_lift
+	if is_heavy and (_health == null or not _health.is_dead):
+		var hit_pos := (source as Node3D).global_position + Vector3.UP * 1.1 if source is Node3D else Vector3.INF
+		ragdoll(kb, hit_pos, Vector2(ragdoll_hit_min_time, ragdoll_hit_max_time))
+		return
+	if _state != State.NORMAL and _state != State.FLY and _state != State.ROLL:
+		return
+	velocity += kb
+	_knockback_stun_left = knockback_stun_time
 
 
 func reset_to_spawn(spawn_transform: Transform3D) -> void:
@@ -505,18 +612,26 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 		_flight.stop(FlightController.Reason.INTERRUPTED)
 	if _state == State.RAGDOLL and _ragdoll:
 		_ragdoll.stop(0.0)
+	_ragdoll_min_override = -1.0
+	_ragdoll_max_override = -1.0
 	_state = State.NORMAL
 	_state_timer = 0.0
+	_coyote_left = 0.0
+	_jump_buffer_left = 0.0
+	_knockback_stun_left = 0.0
 	_collision.disabled = false
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position
+	_stand_forced_crouch = false
 	_set_crouching(false)
+	_apply_capsule_shape(stand_height)
 	_set_aiming(false)
 	_set_sprinting(false)
 	if _roll_invulnerable:
 		_roll_invulnerable = false
 		invulnerable_changed.emit(false)
 	global_transform = spawn_transform
+	reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	if not is_in_group(&"player"):
 		add_to_group(&"player")
@@ -533,4 +648,101 @@ func _on_camera_pitch_changed(pitch: float) -> void:
 
 func _on_build_changed(model_scale: Vector3) -> void:
 	_build_scale = model_scale
+	if _ragdoll:
+		_ragdoll.set_body_scale(model_scale)
 	_apply_crouch_shape()
+
+
+## Kiểm tra khoảng hở trên đầu trước khi đứng dậy từ tư thế ngồi/lăn.
+func _can_stand_up() -> bool:
+	var world := get_world_3d()
+	if world == null:
+		return true
+	var low_h := minf(crouch_height, roll_height) * _build_scale.y
+	var full_h := stand_height * _build_scale.y
+	var check_h := maxf(full_h - low_h, 0.25)
+	var shape := CylinderShape3D.new()
+	shape.radius = _base_radius * (_build_scale.x + _build_scale.z) * 0.5 * 0.92
+	shape.height = check_h
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * (low_h + check_h * 0.5))
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	return world.direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Dò vị trí đứng không xuyên tường/cột khi kết thúc ragdoll.
+func _find_safe_stand_position(origin: Vector3) -> Vector3:
+	var world := get_world_3d()
+	if world == null:
+		return origin
+	var space := world.direct_space_state
+	var base := origin
+	var floor_query := PhysicsRayQueryParameters3D.create(
+		origin + Vector3.UP * 0.6, origin + Vector3.DOWN * 1.5, collision_mask, [get_rid()])
+	var floor_hit := space.intersect_ray(floor_query)
+	if not floor_hit.is_empty():
+		base.y = (floor_hit["position"] as Vector3).y
+
+	var stand_r := _base_radius * (_build_scale.x + _build_scale.z) * 0.5 * 0.95
+	var stand_h := maxf(stand_height * _build_scale.y - 0.12, stand_r * 2.0)
+	var probe := CapsuleShape3D.new()
+	probe.radius = stand_r
+	probe.height = stand_h
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+
+	var offsets: Array[Vector3] = [Vector3.ZERO]
+	for dist in [0.4, 0.75, 1.15]:
+		for i in 8:
+			var ang := TAU * float(i) / 8.0
+			offsets.append(Vector3(cos(ang) * dist, 0.0, sin(ang) * dist))
+	for off in offsets:
+		var cand := base + off
+		query.transform = Transform3D(Basis.IDENTITY, cand + Vector3.UP * (0.08 + stand_h * 0.5))
+		if space.intersect_shape(query, 1).is_empty():
+			return cand
+	return base
+
+
+## Leo mượt bậc thềm thấp (0.16 m) khi đi/chạy hoặc lăn chạm mép vuông góc.
+func _try_step_up(prev_pos: Vector3, desired_vel: Vector3, delta: float) -> void:
+	var horiz_vel := Vector2(desired_vel.x, desired_vel.z)
+	if horiz_vel.length() < 0.05:
+		return
+	var moved_horiz := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
+	if not is_on_wall() and moved_horiz >= horiz_vel.length() * delta * 0.65:
+		return
+	var start_xf := Transform3D(global_transform.basis, prev_pos)
+	var up_col := KinematicCollision3D.new()
+	var up_hit := test_move(start_xf, Vector3.UP * max_step_height, up_col)
+	var up_dist := up_col.get_travel().y if up_hit else max_step_height
+	if up_dist < 0.04:
+		return
+	var raised_xf := start_xf.translated(Vector3(0.0, up_dist, 0.0))
+	var step_vec := Vector3(desired_vel.x, 0.0, desired_vel.z) * delta
+	if step_vec.length() < 0.06:
+		step_vec = step_vec.normalized() * 0.06
+	var fwd_col := KinematicCollision3D.new()
+	var fwd_hit := test_move(raised_xf, step_vec, fwd_col)
+	var fwd_travel := fwd_col.get_travel() if fwd_hit else step_vec
+	if Vector2(fwd_travel.x, fwd_travel.z).length() < 0.015:
+		return
+	var over_xf := raised_xf.translated(fwd_travel)
+	var down_col := KinematicCollision3D.new()
+	if not test_move(over_xf, Vector3.DOWN * (up_dist + 0.04), down_col):
+		return
+	if down_col.get_normal().y < cos(floor_max_angle):
+		return
+	var landed_y := over_xf.origin.y + down_col.get_travel().y
+	var gained := landed_y - prev_pos.y
+	if gained <= 0.01 or gained > max_step_height:
+		return
+	global_position = Vector3(over_xf.origin.x, landed_y, over_xf.origin.z)
+	velocity.x = desired_vel.x
+	velocity.z = desired_vel.z
+	velocity.y = maxf(velocity.y, 0.0)
+	apply_floor_snap()

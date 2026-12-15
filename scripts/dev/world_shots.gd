@@ -10,7 +10,11 @@ extends Node
 
 
 func _ready() -> void:
-	if not ("auto_shots" in OS.get_cmdline_user_args()):
+	var args := OS.get_cmdline_user_args()
+	if "p1b_shots" in args:
+		call_deferred(&"_run_p1b")
+		return
+	if not ("auto_shots" in args):
 		return
 	call_deferred(&"_run")
 
@@ -231,3 +235,113 @@ func _save(filename: String) -> void:
 	var path := "%s/%s.png" % [dir, filename]
 	img.save_png(path)
 	print("Saved ", path)
+
+
+func _run_p1b() -> void:
+	var shot_dir := OS.get_environment("SHOT")
+	print("WorldShots P1B renderer=", RenderingServer.get_current_rendering_method(), " dir=", shot_dir)
+	await _wait_frames(8)
+	if director:
+		director.set_boss_ai_enabled(false)
+	await _shot_p1b_roll()
+	await _shot_p1b_ragdoll()
+	await _shot_p1b_steps()
+	await _shot_p1b_hitstop()
+	get_tree().quit(0)
+
+
+func _shot_p1b_roll() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	var boss := director.boss as Node3D
+	if not is_instance_valid(player) or not is_instance_valid(boss):
+		return
+	player.global_position = Vector3(0.0, 0.0, 2.0)
+	_aim_player_and_camera(player, Vector3(0.0, 0.7, -4.0), 4.6)
+	var cam := player.get_node_or_null("CameraRig") as CameraRig
+	if cam:
+		cam._yaw = -0.95
+		cam.rotation.y = -0.95
+		cam._pitch = -0.22
+		cam.get_node("SpringArm3D").rotation.x = -0.22
+	await _wait_frames(4)
+	player._on_camera_yaw_changed(0.0)
+	Input.action_press(&"move_forward")
+	player.call(&"_try_roll")
+	await _wait_physics(15)
+	Input.action_release(&"move_forward")
+	await _wait_frames(2)
+	_save("p1b_roll")
+	await _wait_physics(25)
+
+
+func _shot_p1b_ragdoll() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	var boss := director.boss as Node3D
+	if not is_instance_valid(player) or not is_instance_valid(boss):
+		return
+	player.global_position = boss.global_position + Vector3(0.0, 0.0, 2.5)
+	_aim_player_and_camera(player, boss.global_position + Vector3(0.0, 0.8, 0.0), 4.2)
+	var cam := player.get_node_or_null("CameraRig") as CameraRig
+	if cam:
+		cam._yaw = -0.75
+		cam._pitch = -0.35
+	await _wait_frames(4)
+	player.call(&"apply_hit", 30.0, Vector3(0.8, 3.2, 7.5), boss)
+	await _wait_physics(44)
+	await _wait_frames(2)
+	_save("p1b_ragdoll")
+	await _wait_physics(22)
+	await _wait_frames(2)
+	_save("p1b_getup")
+
+
+func _shot_p1b_steps() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	if not is_instance_valid(player):
+		return
+	# Bậc thềm phía +Z ở center (0, 0, -6) + (0, 0, 23.5) = z ~ 17.5
+	player.global_position = Vector3(0.0, 0.0, 16.5)
+	_aim_player_and_camera(player, Vector3(0.0, 0.5, 22.0), 4.6)
+	await _wait_frames(4)
+	Input.action_press(&"move_forward")
+	await _wait_physics(32)
+	Input.action_release(&"move_forward")
+	await _wait_frames(2)
+	_save("p1b_steps")
+
+
+func _shot_p1b_hitstop() -> void:
+	if director == null:
+		return
+	director.reset_encounter()
+	await _wait_frames(8)
+	var player := director.player as CharacterBody3D
+	var boss := director.boss as Boss
+	if not is_instance_valid(player) or not is_instance_valid(boss):
+		return
+	player.global_position = boss.global_position + Vector3(0.0, 0.0, 2.0)
+	_aim_player_and_camera(player, boss.global_position + Vector3(0.0, 1.3, 0.0), 5.0)
+	await _wait_frames(4)
+	var combat := player.get_node_or_null("Combat") as PlayerCombat
+	var hitbox := player.get_node_or_null("Body/Hitbox") as Hitbox
+	var hurtbox := boss.get_node_or_null("Hurtbox") as Hurtbox
+	if combat and hitbox and hurtbox:
+		hitbox.damage = 32.0
+		combat.attacked.emit()
+		hurtbox.hit(32.0, Vector3.ZERO, player)
+		hitbox.hit_landed.emit(hurtbox)
+	await _wait_physics(2)
+	await _wait_frames(1)
+	_save("p1b_hitstop")
