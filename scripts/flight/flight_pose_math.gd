@@ -15,11 +15,15 @@ extends RefCounted
 # ---------------------------------------------------------------- hằng số
 const BONES: Array[String] = [
 	"Hips", "Spine", "Chest", "Neck", "Head",
-	"UpperArm_L", "LowerArm_L", "Hand_L", "UpperArm_R", "LowerArm_R", "Hand_R",
+	"Clavicle_L", "UpperArm_L", "UpperArmTwist_L", "LowerArm_L", "ForearmTwist_L", "Hand_L",
+	"Clavicle_R", "UpperArm_R", "UpperArmTwist_R", "LowerArm_R", "ForearmTwist_R", "Hand_R",
 	"UpperLeg_L", "LowerLeg_L", "Foot_L", "UpperLeg_R", "LowerLeg_R", "Foot_R",
 ]
 ## Xương thân trên: khi lớp phép đang chạy thì nhường cho clip phép (tư thế bay chỉ cộng thêm).
-const UPPER_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head", "UpperArm", "LowerArm", "Hand"]
+const UPPER_BONES: Array[String] = [
+	"Spine", "Chest", "Neck", "Head",
+	"Clavicle", "UpperArm", "UpperArmTwist", "LowerArm", "ForearmTwist", "Hand",
+]
 const ADD_BONES: Array[String] = ["Spine", "Chest", "Neck", "Head"]
 ## Trần góc của mọi thành phần (rad) và độ lệch hông tối đa (m), để cộng dồn nhiều lớp không bẻ gãy người.
 const MAX_ANGLE := 2.4
@@ -218,7 +222,7 @@ static func blend_weight(bone: String, cast: float) -> float:
 ## Ma trận xoay của xương theo đúng thứ tự euler của build_player: Blender XYZ (X áp trước) là
 ## ZYX của Godot; cánh tay trên dùng Blender ZXY (Z xoè áp trước, rồi X vung) là YXZ của Godot.
 static func bone_basis(bone: String, euler: Vector3) -> Basis:
-	var order := EULER_ORDER_YXZ if bone.begins_with("UpperArm") else EULER_ORDER_ZYX
+	var order := EULER_ORDER_YXZ if bone.begins_with("UpperArm_") else EULER_ORDER_ZYX
 	return Basis.from_euler(euler, order)
 
 
@@ -280,50 +284,56 @@ static func _get_layers() -> Dictionary:
 	if not _layers.is_empty():
 		return _layers
 	# Lơ lửng: thân thẳng, một gối co, mũi chân duỗi, tay buông nhẹ.
-	_layers["hover"] = _pair({"UpperArm": _v(0.05, 0.0, -0.25), "LowerArm": _v(0.15, 0.0, 0.0), "Hand": _v(0.05, 0.0, 0.0)}, {
+	_layers["hover"] = _pair({
+		"Clavicle": _v(0.0, 0.0, 0.04), "UpperArm": _v(0.05, 0.0, -0.25),
+		"LowerArm": _v(0.15, 0.0, 0.0), "ForearmTwist": _v(0.0, 0.10, 0.0), "Hand": _v(0.05, 0.0, 0.0)}, {
 		"Hips": Vector3.ZERO, "Spine": Vector3.ZERO, "Chest": Vector3.ZERO, "Neck": Vector3.ZERO, "Head": _v(0.03, 0.0, 0.0),
 		"UpperLeg_L": _v(0.10, 0.0, 0.0), "LowerLeg_L": _v(-0.55, 0.0, 0.0), "Foot_L": _v(-0.35, 0.0, 0.0),
 		"UpperLeg_R": Vector3.ZERO, "LowerLeg_R": _v(-0.05, 0.0, 0.0), "Foot_R": _v(-0.45, 0.0, 0.0)})
 	# Bay tới: chân duỗi ra sau, tay ép sau hông.
 	_layers["forward"] = _pair({
 		"UpperLeg": _v(-0.35, 0.0, 0.0), "LowerLeg": _v(-0.10, 0.0, 0.0), "Foot": _v(-0.5, 0.0, 0.0),
-		"UpperArm": _v(-0.45, 0.0, -0.10), "LowerArm": _v(0.10, 0.0, 0.0)}, {
+		"Clavicle": _v(0.12, 0.0, 0.04), "UpperArm": _v(-0.45, 0.0, -0.10),
+		"LowerArm": _v(0.10, 0.0, 0.0), "ForearmTwist": _v(0.0, -0.15, 0.0)}, {
 		"Hips": _v(-0.15, 0.0, 0.0), "Chest": _v(-0.10, 0.0, 0.0), "Neck": _v(0.10, 0.0, 0.0), "Head": _v(0.20, 0.0, 0.0)})
 	# Tăng tốc (giữ Q): thân gần nằm ngang. Hông chúi thêm ~50 độ ngoài 25 độ model đã chúi (H1: hai tay ép ra sau).
 	_layers["boost"] = _pair({
 		"UpperLeg": _v(-0.10, 0.0, 0.0), "LowerLeg": _v(-0.05, 0.0, 0.0), "Foot": _v(-0.7, 0.0, 0.0),
-		"UpperArm": _v(-0.90, 0.0, -0.06), "LowerArm": _v(0.05, 0.0, 0.0)}, {
+		"Clavicle": _v(0.22, 0.0, 0.06), "UpperArm": _v(-0.90, 0.0, -0.06),
+		"UpperArmTwist": _v(0.0, -0.15, 0.0), "LowerArm": _v(0.05, 0.0, 0.0), "ForearmTwist": _v(0.0, -0.25, 0.0)}, {
 		"Hips": _v(-0.87, 0.0, 0.0), "Spine": _v(-0.08, 0.0, 0.0), "Chest": _v(-0.05, 0.0, 0.0),
 		"Neck": _v(0.25, 0.0, 0.0), "Head": _v(0.55, 0.0, 0.0)})
 	# Lùi: chân đá ra trước, ngực ngả sau.
 	_layers["back"] = _pair({
 		"UpperLeg": _v(0.5, 0.0, 0.0), "LowerLeg": _v(-0.25, 0.0, 0.0), "Foot": _v(0.1, 0.0, 0.0),
-		"UpperArm": _v(0.2, 0.0, -0.45), "LowerArm": _v(0.2, 0.0, 0.0)}, {
+		"Clavicle": _v(-0.08, 0.0, -0.06), "UpperArm": _v(0.2, 0.0, -0.45), "LowerArm": _v(0.2, 0.0, 0.0)}, {
 		"Hips": _v(0.10, 0.0, 0.0), "Chest": _v(0.15, 0.0, 0.0), "Head": _v(-0.05, 0.0, 0.0)})
 	# Phanh khi đang tiến: như lùi nhưng mạnh hơn ở chân và hông.
 	_layers["brake"] = _pair({
 		"UpperLeg": _v(0.55, 0.0, 0.0), "LowerLeg": _v(-0.30, 0.0, 0.0),
-		"UpperArm": _v(0.4, 0.0, -0.5)}, {
+		"Clavicle": _v(-0.14, 0.0, -0.10), "UpperArm": _v(0.4, 0.0, -0.5)}, {
 		"Hips": _v(0.25, 0.0, 0.0), "Chest": _v(0.20, 0.0, 0.0)})
 	# Sang phải: chân văng sang trái (cả hai chân z dương), tay trái (ngoài) xoè rộng.
 	_layers["side_right"] = {
 		"UpperLeg_L": _v(0.0, 0.0, 0.35), "UpperLeg_R": _v(0.0, 0.0, 0.35),
-		"UpperArm_R": _v(0.1, 0.0, 0.8), "LowerArm_R": _v(0.2, 0.0, 0.0), "UpperArm_L": _v(0.05, 0.0, -0.15)}
+		"Clavicle_R": _v(0.0, 0.0, 0.14), "UpperArm_R": _v(0.1, 0.0, 0.8), "LowerArm_R": _v(0.2, 0.0, 0.0),
+		"Clavicle_L": _v(0.0, 0.0, 0.04), "UpperArm_L": _v(0.05, 0.0, -0.15)}
 	_layers["side_left"] = mirror(_layers["side_right"])
 	# Lên: vươn người, tay vươn cao, chân khép, mũi chân duỗi. Xuống: gối co, tay dang.
 	_layers["up"] = _pair({
 		"UpperLeg": _v(0.05, 0.0, 0.08), "LowerLeg": _v(-0.05, 0.0, 0.0), "Foot": _v(-0.7, 0.0, 0.0),
-		"UpperArm": _v(2.0, 0.0, -0.10)}, {
+		"Clavicle": _v(-0.16, 0.0, -0.24), "UpperArm": _v(1.78, 0.0, -0.08), "UpperArmTwist": _v(0.0, -0.18, 0.0)}, {
 		"Hips": _v(0.04, 0.0, 0.0), "Chest": _v(0.05, 0.0, 0.0), "Head": _v(0.10, 0.0, 0.0)})
 	_layers["down"] = _pair({
 		"UpperLeg": _v(0.7, 0.0, -0.1), "LowerLeg": _v(-1.1, 0.0, 0.0), "Foot": _v(0.3, 0.0, 0.0),
-		"UpperArm": _v(0.1, 0.0, -0.9), "LowerArm": _v(0.3, 0.0, 0.0)}, {"Chest": _v(-0.05, 0.0, 0.0)})
+		"Clavicle": _v(0.0, 0.0, -0.18), "UpperArm": _v(0.1, 0.0, -0.9), "LowerArm": _v(0.3, 0.0, 0.0)}, {"Chest": _v(-0.05, 0.0, 0.0)})
 	# Lướt: co rồi bung.
 	_layers["tuck"] = _pair({
 		"UpperLeg": _v(0.9, 0.0, 0.0), "LowerLeg": _v(-1.6, 0.0, 0.0), "Foot": _v(0.3, 0.0, 0.0),
-		"UpperArm": _v(0.9, 0.0, -0.1)}, {"Chest": _v(-0.30, 0.0, 0.0), "Spine": _v(-0.10, 0.0, 0.0)})
+		"Clavicle": _v(-0.18, 0.0, 0.0), "UpperArm": _v(0.9, 0.0, -0.1)}, {"Chest": _v(-0.30, 0.0, 0.0), "Spine": _v(-0.10, 0.0, 0.0)})
 	_layers["extend"] = _pair({
-		"UpperLeg": _v(-0.2, 0.0, 0.0), "Foot": _v(-0.8, 0.0, 0.0), "UpperArm": _v(-0.7, 0.0, -0.1)}, {
+		"UpperLeg": _v(-0.2, 0.0, 0.0), "Foot": _v(-0.8, 0.0, 0.0),
+		"Clavicle": _v(0.18, 0.0, 0.04), "UpperArm": _v(-0.7, 0.0, -0.1)}, {
 		"Hips": _v(-0.35, 0.0, 0.0), "Neck": _v(0.10, 0.0, 0.0), "Head": _v(0.35, 0.0, 0.0)})
 	# Cất cánh: nhún hông, bật duỗi (chân thẳng, tay vươn), chân buông.
 	_layers["takeoff_crouch"] = _pair({

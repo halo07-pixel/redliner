@@ -33,6 +33,11 @@ const BONE_FRICTION := 0.85
 const BONE_BOUNCE := 0.05
 const ANGULAR_SPEED_WEIGHT := 0.15
 const HIT_IMPULSE_FALLOFF := 0.65
+const NON_PHYSICAL_ARM_BONES: Array[StringName] = [
+	&"Clavicle_L", &"Clavicle_R",
+	&"UpperArmTwist_L", &"UpperArmTwist_R",
+	&"ForearmTwist_L", &"ForearmTwist_R",
+]
 
 ## Giới hạn góc khớp 6DOF (độ) theo trục cục bộ xương của player.glb:
 ## X: gập/duỗi trước-sau, Y: xoắn dọc trục xương, Z: nghiêng/dạng hai bên.
@@ -193,6 +198,10 @@ func _find_skeleton() -> bool:
 
 func _build() -> void:
 	_cleanup()
+	for helper_name in NON_PHYSICAL_ARM_BONES:
+		var idx := _skeleton.find_bone(helper_name)
+		if idx >= 0:
+			_skeleton.set_bone_pose_rotation(idx, _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion())
 	_simulator = PhysicalBoneSimulator3D.new()
 	_simulator.name = "RagdollSimulator"
 	_skeleton.add_child(_simulator)

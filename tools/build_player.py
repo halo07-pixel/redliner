@@ -30,12 +30,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anatomy  # noqa: E402
 
 FPS = 30
-# Độ mịn cao để đủ đỉnh cho điêu khắc cơ (tools/anatomy.py). Ngân sách: tối đa 100.000 tam giác.
-SIDES_BODY = 64
-SIDES_LIMB = 44
-JOINT_SEGMENTS = 32
-JOINT_RINGS = 18
-REFINE = 5  # số vòng chèn thêm giữa hai vòng điều khiển (làm mượt biên dạng)
+# Cấu hình mật độ lưới mặc định cho Player (Gói 1C): cân đối ~22k-28k tam giác ở cự ly 2-10 m,
+# dồn lưới mượt vào vùng vai/cổ/hông. Boss gọi use_legacy_rig() để giữ nguyên 54 xương & mật độ cũ.
+PLAYER_RIG = True
+SIDES_BODY = 44
+SIDES_LIMB = 28
+JOINT_SEGMENTS = 20
+JOINT_RINGS = 12
+REFINE = 3  # số vòng chèn thêm giữa hai vòng điều khiển (làm mượt biên dạng)
 # Điêu khắc cơ bắp/nét mặt lên thân (boss tắt cờ này vì thay hình học riêng).
 ANATOMY = True
 JOINT_DARK = False  # False: khớp cùng màu thân (liền khối); True: khớp màu tối như mannequin cũ
@@ -49,42 +51,24 @@ LEG_UP = 0.43  # chiều dài đùi
 LEG_LO = 0.41  # chiều dài cẳng chân
 
 # Ngón tay: (tên, lệch trước/sau y, độ dài từng đốt, bán kính). Lòng bàn tay hướng vào thân,
-# ngón cái ở phía trước (+Y).
+# ngón cái ở phía trước (+Y). Player dùng 2 đốt/ngón (20 xương ngón); Boss giữ bộ 28 xương cũ.
 PALM_BOTTOM = 0.84
-FINGERS = [
+LEGACY_FINGERS = [
     ("Index", 0.030, (0.032, 0.024, 0.020), 0.0095),
     ("Middle", 0.010, (0.034, 0.028, 0.022), 0.0100),
     ("Ring", -0.010, (0.032, 0.026, 0.020), 0.0092),
     ("Pinky", -0.028, (0.026, 0.020, 0.018), 0.0085),
     ("Thumb", 0.047, (0.035, 0.030), 0.0115),
 ]
+PLAYER_FINGERS = [
+    ("Index", 0.030, (0.040, 0.036), 0.0095),
+    ("Middle", 0.010, (0.044, 0.040), 0.0100),
+    ("Ring", -0.010, (0.041, 0.037), 0.0092),
+    ("Pinky", -0.028, (0.034, 0.030), 0.0085),
+    ("Thumb", 0.047, (0.035, 0.030), 0.0115),
+]
+FINGERS = PLAYER_FINGERS
 FINGER_START_Z = {"Thumb": 0.905}
-
-# name: (parent, head, tail)
-BONES = {
-    "Root": (None, (0, 0, 0), (0, 0, 0.1)),
-    "Hips": ("Root", (0, 0, 0.93), (0, 0, 1.05)),
-    "Spine": ("Hips", (0, 0, 1.05), (0, 0, 1.20)),
-    "Chest": ("Spine", (0, 0, 1.20), (0, 0, 1.48)),
-    "Neck": ("Chest", (0, 0, 1.48), (0, 0, 1.60)),
-    "Head": ("Neck", (0, 0, 1.60), (0, 0, 1.80)),
-}
-for _s, _k in (("L", 1), ("R", -1)):
-    BONES[f"UpperArm_{_s}"] = ("Chest", (_k * AX, 0, 1.45), (_k * AX, 0, 1.18))
-    BONES[f"LowerArm_{_s}"] = (f"UpperArm_{_s}", (_k * AX, 0, 1.18), (_k * AX, 0, 0.93))
-    BONES[f"Hand_{_s}"] = (f"LowerArm_{_s}", (_k * AX, 0, 0.93), (_k * AX, 0, PALM_BOTTOM))
-    BONES[f"UpperLeg_{_s}"] = ("Hips", (_k * LX, 0, 0.93), (_k * LX, 0, 0.50))
-    BONES[f"LowerLeg_{_s}"] = (f"UpperLeg_{_s}", (_k * LX, 0, 0.50), (_k * LX, 0, 0.09))
-    BONES[f"Foot_{_s}"] = (f"LowerLeg_{_s}", (_k * LX, 0, 0.09), (_k * LX, 0.10, 0.035))
-    BONES[f"Toe_{_s}"] = (f"Foot_{_s}", (_k * LX, 0.10, 0.035), (_k * LX, 0.19, 0.02))
-    for _name, _y, _lens, _r in FINGERS:
-        _z = FINGER_START_Z.get(_name, PALM_BOTTOM)
-        _parent = f"Hand_{_s}"
-        for _i, _l in enumerate(_lens, 1):
-            _bn = f"{_name}{_i}_{_s}"
-            BONES[_bn] = (_parent, (_k * AX, _y, _z), (_k * AX, _y, _z - _l))
-            _z -= _l
-            _parent = _bn
 
 # Điểm gắn đồ (không có lưới). Mỗi socket: (xương cha, đầu, đuôi). Trục Y của xương là trục
 # chính của món đồ: với đầu/lưng/hông là hướng "lên"; với tay là hướng "ra trước", để thân
@@ -104,11 +88,70 @@ SOCKETS = {
     "Socket_HipRight": ("Hips", (0.19, 0.0, 0.95), (0.19, 0.0, 1.03)),
     "Socket_HipLeft": ("Hips", (-0.19, 0.0, 0.95), (-0.19, 0.0, 1.03)),
 }
-for _name, (_parent, _head, _tail) in SOCKETS.items():
-    BONES[_name] = (_parent, _head, _tail)
 
-FINGER_BONES = {n for n in BONES if n.rsplit("_", 1)[0].rstrip("123") in
-                {f[0] for f in FINGERS} and n.rsplit("_", 1)[0][-1] in "123"}
+
+def _build_bones(include_clavicles_twist=True, fingers=None):
+    fingers = fingers or PLAYER_FINGERS
+    bones = {
+        "Root": (None, (0, 0, 0), (0, 0, 0.1)),
+        "Hips": ("Root", (0, 0, 0.93), (0, 0, 1.05)),
+        "Spine": ("Hips", (0, 0, 1.05), (0, 0, 1.20)),
+        "Chest": ("Spine", (0, 0, 1.20), (0, 0, 1.48)),
+        "Neck": ("Chest", (0, 0, 1.48), (0, 0, 1.60)),
+        "Head": ("Neck", (0, 0, 1.60), (0, 0, 1.80)),
+    }
+    for _s, _k in (("L", 1), ("R", -1)):
+        arm_parent = "Chest"
+        if include_clavicles_twist:
+            bones[f"Clavicle_{_s}"] = ("Chest", (_k * 0.045, 0.015, 1.43), (_k * AX, 0.0, 1.45))
+            arm_parent = f"Clavicle_{_s}"
+        bones[f"UpperArm_{_s}"] = (arm_parent, (_k * AX, 0, 1.45), (_k * AX, 0, 1.18))
+        if include_clavicles_twist:
+            bones[f"UpperArmTwist_{_s}"] = (f"UpperArm_{_s}", (_k * AX, 0, 1.45), (_k * AX, 0, 1.315))
+        bones[f"LowerArm_{_s}"] = (f"UpperArm_{_s}", (_k * AX, 0, 1.18), (_k * AX, 0, 0.93))
+        if include_clavicles_twist:
+            bones[f"ForearmTwist_{_s}"] = (f"LowerArm_{_s}", (_k * AX, 0, 1.055), (_k * AX, 0, 0.93))
+        bones[f"Hand_{_s}"] = (f"LowerArm_{_s}", (_k * AX, 0, 0.93), (_k * AX, 0, PALM_BOTTOM))
+        bones[f"UpperLeg_{_s}"] = ("Hips", (_k * LX, 0, 0.93), (_k * LX, 0, 0.50))
+        bones[f"LowerLeg_{_s}"] = (f"UpperLeg_{_s}", (_k * LX, 0, 0.50), (_k * LX, 0, 0.09))
+        bones[f"Foot_{_s}"] = (f"LowerLeg_{_s}", (_k * LX, 0, 0.09), (_k * LX, 0.10, 0.035))
+        bones[f"Toe_{_s}"] = (f"Foot_{_s}", (_k * LX, 0.10, 0.035), (_k * LX, 0.19, 0.02))
+        for _name, _y, _lens, _r in fingers:
+            _z = FINGER_START_Z.get(_name, PALM_BOTTOM)
+            _parent = f"Hand_{_s}"
+            for _i, _l in enumerate(_lens, 1):
+                _bn = f"{_name}{_i}_{_s}"
+                bones[_bn] = (_parent, (_k * AX, _y, _z), (_k * AX, _y, _z - _l))
+                _z -= _l
+                _parent = _bn
+    for _name, (_parent, _head, _tail) in SOCKETS.items():
+        bones[_name] = (_parent, _head, _tail)
+    return bones
+
+
+def _compute_finger_bones(bones, fingers):
+    names = {f[0] for f in fingers}
+    return {n for n in bones if n.rsplit("_", 1)[0].rstrip("123") in names
+            and n.rsplit("_", 1)[0][-1] in "123"}
+
+
+BONES = _build_bones(include_clavicles_twist=True, fingers=PLAYER_FINGERS)
+FINGER_BONES = _compute_finger_bones(BONES, FINGERS)
+
+
+def use_legacy_rig():
+    """Khôi phục bộ xương 54 gốc & mật độ cũ cho Boss (build_boss.py / build_boss_variants.py)."""
+    global PLAYER_RIG, SIDES_BODY, SIDES_LIMB, JOINT_SEGMENTS, JOINT_RINGS, REFINE
+    global FINGERS, BONES, FINGER_BONES
+    PLAYER_RIG = False
+    SIDES_BODY = 64
+    SIDES_LIMB = 44
+    JOINT_SEGMENTS = 32
+    JOINT_RINGS = 18
+    REFINE = 5
+    FINGERS = LEGACY_FINGERS
+    BONES = _build_bones(include_clavicles_twist=False, fingers=LEGACY_FINGERS)
+    FINGER_BONES = _compute_finger_bones(BONES, LEGACY_FINGERS)
 
 
 # Biên dạng thân (z, nửa rộng x, nửa sâu y, lệch y): vai/lưng rộng, eo thon, hông rộng vừa.
@@ -179,7 +222,18 @@ class MeshBuilder:
         self.dvert = self.bm.verts.layers.deform.verify()
         self.group_index = {name: i for i, name in enumerate(BONES)}
 
-    def _weight(self, v, bone, blends, pos):
+    def _assign_weights(self, v, weights):
+        items = sorted(((k, w) for k, w in weights.items() if w > 1e-4), key=lambda kv: -kv[1])[:4]
+        total = sum(w for _, w in items)
+        if total <= 1e-6:
+            return
+        for name, w in items:
+            v[self.dvert][self.group_index[name]] = w / total
+
+    def _weight(self, v, bone, blends, pos, weight_fn=None):
+        if weight_fn is not None:
+            self._assign_weights(v, weight_fn(v.co))
+            return
         weights = {}
         total = 0.0
         for pivot, other, length in blends:
@@ -189,15 +243,15 @@ class MeshBuilder:
                 weights[other] = weights.get(other, 0.0) + w
                 total += w
         weights[bone] = max(0.0, 1.0 - total)
-        for name, w in weights.items():
-            v[self.dvert][self.group_index[name]] = w
+        self._assign_weights(v, weights)
 
     def _finish(self, faces, joint):
         for f in faces:
             f.material_index = 1 if joint else 0
             f.smooth = True
 
-    def loft(self, bone, rings, sides, cx=0.0, axis="Z", blends=(), refine_level=None, joint=False):
+    def loft(self, bone, rings, sides, cx=0.0, axis="Z", blends=(), refine_level=None, joint=False,
+             weight_fn=None):
         """Khối tròn dọc theo một trục.
         rings: (vị trí, bán kính a, bán kính b, tâm ngang, tâm dọc).
         blends: [(vị trí khớp, xương kia, độ dài vùng pha trộn)]."""
@@ -214,7 +268,7 @@ class MeshBuilder:
                 else:  # trục Y (bàn chân): c1 là lệch ngang, c2 là độ cao
                     co = (cx + c1 + u, pos, c2 + v)
                 vert = bm.verts.new(co)
-                self._weight(vert, bone, blends, pos)
+                self._weight(vert, bone, blends, pos, weight_fn=weight_fn)
                 row.append(vert)
             ring_verts.append(row)
         faces = []
@@ -228,14 +282,24 @@ class MeshBuilder:
         self._finish(faces, joint)
 
     def sphere(self, bone, center, radius, other=None, scale=(1, 1, 1),
-               segments=JOINT_SEGMENTS, rings=JOINT_RINGS, joint=True):
+               segments=None, rings=None, joint=True,
+               blend_axis=None, blend_span=0.0):
         bm = self.bm
         before_v, before_f = set(bm.verts), set(bm.faces)
+        segments = JOINT_SEGMENTS if segments is None else segments
+        rings = JOINT_RINGS if rings is None else rings
         mat = Matrix.Translation(Vector(center)) @ Matrix.Diagonal((*scale, 1.0))
         bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings,
                                   radius=radius, matrix=mat)
+        c_vec = Vector(center)
+        ax_dir = Vector(blend_axis).normalized() if (other and blend_axis and blend_span > 0.0) else None
         for v in [v for v in bm.verts if v not in before_v]:
-            if other:
+            if other and ax_dir is not None:
+                proj = (v.co - c_vec).dot(ax_dir)
+                t = 0.08 + 0.84 * smoothstep(0.5 + proj / (2.0 * blend_span))
+                v[self.dvert][self.group_index[bone]] = t
+                v[self.dvert][self.group_index[other]] = 1.0 - t
+            elif other:
                 v[self.dvert][self.group_index[bone]] = 0.5
                 v[self.dvert][self.group_index[other]] = 0.5
             else:
@@ -285,38 +349,109 @@ def build_fingers(mb, side, ax):
 OUTFIT = True
 
 
+def _chest_weight(co):
+    z, ax = co.z, abs(co.x)
+    side = "L" if co.x >= 0.0 else "R"
+    w_spine = 0.5 * smoothstep(1.0 - abs(z - 1.22) / 0.09) if abs(z - 1.22) < 0.09 else 0.0
+    w_neck = 0.45 * smoothstep((z - 1.46) / 0.07) if z > 1.46 else 0.0
+    lat = smoothstep((ax - 0.10) / 0.12)
+    vert = smoothstep((z - 1.31) / 0.11) * (1.0 - 0.5 * smoothstep((z - 1.48) / 0.04))
+    w_clav = 0.72 * lat * vert
+    w_chest = max(0.05, 1.0 - w_spine - w_neck - w_clav)
+    return {"Chest": w_chest, "Spine": w_spine, "Neck": w_neck, f"Clavicle_{side}": w_clav}
+
+
+def _cape_weight(co):
+    z, ax = co.z, abs(co.x)
+    side = "L" if co.x >= 0.0 else "R"
+    lat = smoothstep((ax - 0.12) / 0.14)
+    w_clav = 0.68 * lat * smoothstep((1.53 - z) / 0.08)
+    w_ua = 0.24 * smoothstep((ax - 0.20) / 0.08) * smoothstep((1.48 - z) / 0.09)
+    w_neck = 0.30 * smoothstep((z - 1.49) / 0.06) * (1.0 - lat)
+    w_chest = max(0.05, 1.0 - w_clav - w_ua - w_neck)
+    return {"Chest": w_chest, f"Clavicle_{side}": w_clav, f"UpperArm_{side}": w_ua, "Neck": w_neck}
+
+
+def _hips_weight(co):
+    z, ax = co.z, abs(co.x)
+    side = "L" if co.x >= 0.0 else "R"
+    w_spine = 0.5 * smoothstep(1.0 - abs(z - 1.10) / 0.09) if abs(z - 1.10) < 0.09 else 0.0
+    lat = smoothstep((ax - 0.03) / 0.11)
+    low = smoothstep((0.99 - z) / 0.14)
+    w_leg = 0.45 * lat * low
+    w_hips = max(0.05, 1.0 - w_spine - w_leg)
+    return {"Hips": w_hips, "Spine": w_spine, f"UpperLeg_{side}": w_leg}
+
+
+def _upper_arm_weight(side, k):
+    def _fn(co):
+        z = co.z
+        t_sh = smoothstep((z - 1.32) / 0.13)
+        w_clav = 0.58 * t_sh
+        w_chest = 0.14 * t_sh * smoothstep((AX - co.x * k) / 0.05)
+        w_twist = 0.65 * smoothstep((z - 1.24) / 0.12) * (1.0 - 0.6 * smoothstep((z - 1.40) / 0.05))
+        w_la = 0.5 * smoothstep(1.0 - abs(z - 1.18) / 0.08) if abs(z - 1.18) < 0.08 else 0.0
+        w_ua = max(0.05, 1.0 - w_clav - w_chest - w_twist - w_la)
+        return {
+            f"UpperArm_{side}": w_ua,
+            f"Clavicle_{side}": w_clav,
+            "Chest": w_chest,
+            f"UpperArmTwist_{side}": w_twist,
+            f"LowerArm_{side}": w_la,
+        }
+    return _fn
+
+
+def _lower_arm_weight(side):
+    def _fn(co):
+        z = co.z
+        w_ua = 0.5 * smoothstep(1.0 - abs(z - 1.18) / 0.08) if abs(z - 1.18) < 0.08 else 0.0
+        w_ft = 0.88 * smoothstep((1.16 - z) / 0.20)
+        w_hand = 0.5 * smoothstep(1.0 - abs(z - 0.93) / 0.06) if abs(z - 0.93) < 0.06 else 0.0
+        w_la = max(0.0, 1.0 - w_ua - w_ft - w_hand)
+        return {
+            f"LowerArm_{side}": w_la,
+            f"ForearmTwist_{side}": w_ft,
+            f"UpperArm_{side}": w_ua,
+            f"Hand_{side}": w_hand,
+        }
+    return _fn
+
+
 def build_outfit(mb):
     """Các mảnh trang phục gắn vào xương có sẵn (joint=True: dùng vật liệu phụ màu đậm).
     Mũ trùm và áo choàng là vỏ hở có viền sạch, đặt cách thân một khoảng để không giao lởm chởm."""
     # Mũ trùm đầu: chụp cắt phẳng nghiêng (cao ở trán, thấp ở gáy), chừa mặt
     mb.cap("Head", (0, -0.016, 1.727), (0.116, 0.130, 0.112),
-           plane_co=(0, -0.016, 1.695), plane_no=(0, -0.45, 1.0), lip=0.97, segments=80, rings=56)
+           plane_co=(0, -0.016, 1.695), plane_no=(0, -0.45, 1.0), lip=0.97, segments=48, rings=28)
     # Cổ áo: loe ra phủ gốc cổ, lên tới trong đầu
     mb.loft("Neck", [(1.495, .120, .108, 0, 0), (1.52, .104, .096, 0, .002), (1.55, .082, .076, 0, .004),
                      (1.59, .064, .060, 0, .004), (1.64, .060, .058, 0, .004)],
-            24, blends=[(1.49, "Chest", 0.03)], refine_level=1, joint=True)
-    # Áo choàng ngắn che vai: vòm liền, mép dưới bo tròn nằm ngoài ngực
+            20, blends=[(1.49, "Chest", 0.03)], refine_level=1, joint=True)
+    # Áo choàng ngắn che vai: vòm liền, mép dưới bo tròn nằm ngoài ngực; mép vai pha Clavicle/UpperArm
     mb.loft("Chest", [(1.382, .252, .158, 0, -.004), (1.392, .272, .170, 0, -.006),
                       (1.41, .280, .176, 0, -.006), (1.44, .272, .172, 0, -.006),
                       (1.47, .246, .162, 0, -.004), (1.50, .208, .140, 0, -.002),
                       (1.525, .160, .112, 0, 0), (1.548, .105, .085, 0, 0)],
-            SIDES_BODY, refine_level=1, joint=True)
+            SIDES_BODY, refine_level=1, joint=True,
+            weight_fn=_cape_weight if PLAYER_RIG else None)
     # Đai lưng quanh eo + túi bên hông
     mb.loft("Hips", [(0.885, .168, .146, 0, -.012), (0.90, .182, .156, 0, -.014),
                      (0.955, .184, .158, 0, -.014), (0.97, .172, .148, 0, -.012)],
-            SIDES_BODY, refine_level=1, joint=True)
-    mb.sphere("Hips", (0.186, 0.02, 0.89), 1.0, scale=(0.034, 0.05, 0.062), segments=16, rings=10, joint=True)
+            SIDES_BODY, refine_level=0, joint=True)
+    mb.sphere("Hips", (0.186, 0.02, 0.89), 1.0, scale=(0.034, 0.05, 0.062), segments=14, rings=8, joint=True)
     # Tà áo trước và sau: tấm mỏng ôm theo thân, treo từ đai lưng
     mb.loft("Hips", [(0.935, .085, .016, 0, .130), (0.88, .080, .016, 0, .120), (0.80, .070, .015, 0, .109),
                      (0.74, .052, .013, 0, .104), (0.715, .024, .010, 0, .100)],
-            24, refine_level=1, joint=True)
+            16, refine_level=1, joint=True)
     mb.loft("Hips", [(0.935, .100, .018, 0, -.168), (0.88, .096, .018, 0, -.162), (0.80, .084, .017, 0, -.142),
                      (0.74, .066, .015, 0, -.122), (0.715, .030, .011, 0, -.112)],
-            24, refine_level=1, joint=True)
+            16, refine_level=1, joint=True)
     for side, k in (("L", 1), ("R", -1)):
-        # Găng tay ở cẳng tay
+        # Găng tay ở cẳng tay (đi theo ForearmTwist để không bị kẹt khi xoay cổ tay)
         mb.loft(f"LowerArm_{side}", [(1.10, .060, .058, 0, 0), (1.03, .062, .060, 0, 0), (0.96, .048, .046, 0, 0)],
-                SIDES_LIMB, cx=k * AX, refine_level=1, joint=True)
+                SIDES_LIMB, cx=k * AX, refine_level=1, joint=True,
+                weight_fn=_lower_arm_weight(side) if PLAYER_RIG else None)
         # Ủng cao tới gần gối, kéo xuống phủ cổ chân để liền với bàn chân
         mb.loft(f"LowerLeg_{side}", [(0.30, .068, .072, 0, -.010), (0.20, .056, .058, 0, 0),
                                        (0.12, .052, .054, 0, 0), (0.08, .050, .054, 0, .004)],
@@ -334,64 +469,85 @@ def build_geometry():
     def torso_part(z0, z1):
         return [r for r in TORSO_RINGS if z0 - 1e-6 <= r[0] <= z1 + 1e-6]
 
-    mb.loft("Hips", torso_part(0.85, 1.10), sb, blends=[(1.10, "Spine", 0.09)], refine_level=0)
+    mb.loft("Hips", torso_part(0.85, 1.10), sb, blends=[(1.10, "Spine", 0.09)], refine_level=0,
+            weight_fn=_hips_weight if PLAYER_RIG else None)
     mb.loft("Spine", torso_part(1.10, 1.22), sb, blends=[(1.10, "Hips", 0.09), (1.22, "Chest", 0.09)],
             refine_level=0)
-    mb.loft("Chest", torso_part(1.22, 1.52), sb, blends=[(1.22, "Spine", 0.09)], refine_level=0)
+    mb.loft("Chest", torso_part(1.22, 1.52), sb, blends=[(1.22, "Spine", 0.09)], refine_level=0,
+            weight_fn=_chest_weight if PLAYER_RIG else None)
     # Bỏ nắp ở hai chỗ nối rồi hàn đỉnh trùng: thân liền khối, không còn vệt vòng ở chỗ nối.
     for z_join in (1.10, 1.22):
         caps = [f for f in mb.bm.faces if len(f.verts) == sb and all(abs(v.co.z - z_join) < 1e-5 for v in f.verts)]
         bmesh.ops.delete(mb.bm, geom=caps, context="FACES_ONLY")
         bmesh.ops.remove_doubles(mb.bm, verts=[v for v in mb.bm.verts if abs(v.co.z - z_join) < 1e-5], dist=1e-5)
+    neck_sides = 20 if PLAYER_RIG else 12
     mb.loft("Neck", [(1.49, .060, .056, 0, 0), (1.55, .050, .048, 0, 0), (1.62, .045, .045, 0, 0)],
-            12, blends=[(1.48, "Chest", 0.06), (1.60, "Head", 0.05)])
-    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=64, rings=40,
+            neck_sides, blends=[(1.48, "Chest", 0.08 if PLAYER_RIG else 0.06), (1.60, "Head", 0.06 if PLAYER_RIG else 0.05)],
+            refine_level=2 if PLAYER_RIG else None)
+    head_seg, head_ring = (40, 24) if PLAYER_RIG else (64, 40)
+    mb.sphere("Head", (0, 0.005, 1.70), 1.0, scale=(0.095, 0.11, 0.115), segments=head_seg, rings=head_ring,
               joint=False)
-    mb.sphere("Neck", (0, 0, 1.60), .050, other="Head", joint=JOINT_DARK)
+    mb.sphere("Neck", (0, 0, 1.60), .050, other="Head", joint=JOINT_DARK,
+              blend_axis=(0, 0, -1), blend_span=0.050 if PLAYER_RIG else 0.0)
 
     for side, k in (("L", 1), ("R", -1)):
         ax, lx = k * AX, k * LX
+        cl = f"Clavicle_{side}"
         ua, la, hd = f"UpperArm_{side}", f"LowerArm_{side}", f"Hand_{side}"
+        ftw = f"ForearmTwist_{side}"
         ul, ll, ft, to = f"UpperLeg_{side}", f"LowerLeg_{side}", f"Foot_{side}", f"Toe_{side}"
-        # --- tay
-        mb.loft(ua, [(1.44, .050, .050, 0, 0), (1.40, .062, .062, 0, .002),
+        # --- tay (dày vòng lưới gần vai/khuỷu/cổ tay khi PLAYER_RIG bật)
+        mb.loft(ua, [(1.44, .050, .050, 0, 0), (1.42, .058, .058, 0, .001), (1.40, .062, .062, 0, .002),
                      (1.32, .060, .064, 0, .006), (1.24, .051, .052, 0, .003),
-                     (1.19, .042, .042, 0, 0)], sl, cx=ax,
-                blends=[(1.45, "Chest", 0.08), (1.18, la, 0.08)])
-        mb.loft(la, [(1.17, .041, .041, 0, 0), (1.12, .054, .052, 0, 0),
+                     (1.21, .045, .045, 0, .001), (1.19, .042, .042, 0, 0)], sl, cx=ax,
+                blends=[(1.45, "Chest", 0.08), (1.18, la, 0.08)],
+                refine_level=2 if PLAYER_RIG else None,
+                weight_fn=_upper_arm_weight(side, k) if PLAYER_RIG else None)
+        mb.loft(la, [(1.17, .041, .041, 0, 0), (1.145, .048, .046, 0, 0), (1.12, .054, .052, 0, 0),
                      (1.04, .049, .047, 0, 0), (0.97, .036, .034, 0, 0),
-                     (0.935, .028, .026, 0, 0)], sl, cx=ax,
-                blends=[(1.18, ua, 0.08), (0.93, hd, 0.07)])
+                     (0.95, .031, .029, 0, 0), (0.935, .028, .026, 0, 0)], sl, cx=ax,
+                blends=[(1.18, ua, 0.08), (0.93, hd, 0.07)],
+                refine_level=2 if PLAYER_RIG else None,
+                weight_fn=_lower_arm_weight(side) if PLAYER_RIG else None)
         # lòng bàn tay (hướng vào thân): dày theo X, rộng theo Y
         mb.loft(hd, [(0.93, .020, .030, 0, .010), (0.915, .024, .040, 0, .010),
                      (0.88, .024, .046, 0, .010), (0.85, .020, .040, 0, .010),
                      (0.838, .014, .030, 0, .010)], sl, cx=ax,
-                blends=[(0.93, la, 0.06)], refine_level=1)
+                blends=[(0.93, ftw if PLAYER_RIG else la, 0.06)], refine_level=1)
         build_fingers(mb, side, ax)
         # --- chân: có gợi cơ đùi (trước) và bắp chân (sau)
-        mb.loft(ul, [(0.93, .085, .085, 0, 0), (0.87, .098, .098, 0, .002),
+        mb.loft(ul, [(0.93, .085, .085, 0, 0), (0.90, .094, .094, 0, .001), (0.87, .098, .098, 0, .002),
                      (0.75, .094, .100, 0, .008), (0.62, .074, .078, 0, .006),
-                     (0.52, .056, .056, 0, 0)], sb, cx=lx,
-                blends=[(0.93, "Hips", 0.09), (0.50, ll, 0.09)])
+                     (0.54, .060, .060, 0, .001), (0.52, .056, .056, 0, 0)], sb, cx=lx,
+                blends=[(0.93, "Hips", 0.10 if PLAYER_RIG else 0.09), (0.50, ll, 0.09)],
+                refine_level=2 if PLAYER_RIG else None)
         mb.loft(ll, [(0.485, .056, .056, 0, 0), (0.44, .066, .066, 0, -.008),
                      (0.36, .062, .068, 0, -.012), (0.28, .050, .052, 0, -.005),
                      (0.19, .040, .040, 0, 0), (0.11, .033, .033, 0, 0)], sb, cx=lx,
-                blends=[(0.50, ul, 0.09), (0.09, ft, 0.07)])
+                blends=[(0.50, ul, 0.09), (0.09, ft, 0.07)],
+                refine_level=2 if PLAYER_RIG else None)
         # bàn chân (gót -> ngón) gồm hai khối: Foot và Toe, khớp ở bóng bàn chân y=0.10
         mb.loft(ft, [(-0.07, .03, .035, 0, .035), (-0.03, .04, .04, 0, .04),
                      (0.03, .046, .038, 0, .038), (0.07, .046, .034, 0, .034),
                      (0.105, .043, .028, 0, .028)], sl, cx=lx, axis="Y",
-                blends=[(0.10, to, 0.05)], joint=OUTFIT)
+                blends=[(0.10, to, 0.05)], refine_level=1 if PLAYER_RIG else None, joint=OUTFIT)
         mb.loft(to, [(0.105, .043, .028, 0, .028), (0.13, .042, .024, 0, .024),
                      (0.165, .034, .018, 0, .018), (0.19, .018, .01, 0, .01)],
-                sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)], joint=OUTFIT)
-        # --- khớp bi/khớp tròn (pha 50/50 giữa hai xương, che kín khe khi gập)
-        mb.sphere("Chest", (ax, 0, 1.43), 1.0, scale=(.062, .064, .080), other=ua, joint=JOINT_DARK)
-        mb.sphere(ua, (ax, 0, 1.18), .043, other=la, joint=JOINT_DARK)
-        mb.sphere(la, (ax, 0, 0.93), .029, other=hd, joint=JOINT_DARK)
-        mb.sphere("Hips", (lx, 0, 0.93), .088, other=ul, joint=JOINT_DARK)
-        mb.sphere(ul, (lx, 0, 0.50), .054, other=ll, joint=JOINT_DARK)
-        mb.sphere(ll, (lx, 0, 0.09), .040, other=ft, joint=OUTFIT or JOINT_DARK)
+                sl, cx=lx, axis="Y", blends=[(0.10, ft, 0.05)],
+                refine_level=1 if PLAYER_RIG else None, joint=OUTFIT)
+        # --- khớp bi/khớp tròn (gradient mượt theo trục khớp khi PLAYER_RIG bật)
+        mb.sphere(cl if PLAYER_RIG else "Chest", (ax, 0, 1.43), 1.0, scale=(.062, .064, .080), other=ua,
+                  joint=JOINT_DARK, blend_axis=(-k * 0.45, 0, 1.0), blend_span=0.068 if PLAYER_RIG else 0.0)
+        mb.sphere(ua, (ax, 0, 1.18), .043, other=la, joint=JOINT_DARK,
+                  blend_axis=(0, 0, 1.0), blend_span=0.043 if PLAYER_RIG else 0.0)
+        mb.sphere(ftw if PLAYER_RIG else la, (ax, 0, 0.93), .029, other=hd, joint=JOINT_DARK,
+                  blend_axis=(0, 0, 1.0), blend_span=0.029 if PLAYER_RIG else 0.0)
+        mb.sphere("Hips", (lx, 0, 0.93), .088, other=ul, joint=JOINT_DARK,
+                  blend_axis=(0, 0, 1.0), blend_span=0.088 if PLAYER_RIG else 0.0)
+        mb.sphere(ul, (lx, 0, 0.50), .054, other=ll, joint=JOINT_DARK,
+                  blend_axis=(0, 0, 1.0), blend_span=0.054 if PLAYER_RIG else 0.0)
+        mb.sphere(ll, (lx, 0, 0.09), .040, other=ft, joint=OUTFIT or JOINT_DARK,
+                  blend_axis=(0, 0, 1.0), blend_span=0.040 if PLAYER_RIG else 0.0)
 
     # Hàn bàn chân với ngón chân: bỏ nắp ở chỗ nối rồi gộp đỉnh trùng (hết vệt rãnh).
     caps = [f for f in mb.bm.faces if len(f.verts) == sl and all(abs(v.co.y - 0.105) < 1e-5 for v in f.verts)]
@@ -442,6 +598,8 @@ def build_character(collection):
     for name, (parent, head, tail) in BONES.items():
         eb = arm_data.edit_bones.new(name)
         eb.head, eb.tail = head, tail
+        if name.startswith("Clavicle_"):
+            eb.align_roll((0.0, 1.0, 0.0))
         if parent:
             eb.parent = arm_data.edit_bones[parent]
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -494,7 +652,7 @@ FINGER_FIST = {1: 1.35, 2: 1.70, 3: 1.20}
 THUMB_RELAXED = {1: 0.10, 2: 0.15}
 THUMB_FIST = {1: 0.55, 2: 0.80}
 # Nắm quanh thân vật bán kính ~1.8 cm (cầm gậy): lỏng hơn nắm đấm để còn chỗ cho vật
-FINGER_GRIP = {1: 0.90, 2: 1.10, 3: 0.80}
+FINGER_GRIP = {1: 0.95, 2: 1.50, 3: 0.80}
 THUMB_GRIP = {1: 0.60, 2: 0.50}
 
 
@@ -518,7 +676,7 @@ def pose(arm_obj, values, frame):
         # Cánh tay trên: xoay Z (xoè ra ngoài) áp dụng TRƯỚC, rồi mới vung X ra trước.
         # Với thứ tự XYZ, khi tay giơ ra trước thì xoay Z quanh trục dọc không còn tác dụng
         # và hai tay bị chụm lại như đệm bóng chuyền.
-        pb.rotation_mode = "ZXY" if pb.name.startswith("UpperArm") else "XYZ"
+        pb.rotation_mode = "ZXY" if pb.name.startswith("UpperArm_") else "XYZ"
         if pb.name in FINGER_BONES:
             pb.rotation_euler = finger_rotation(pb.name, values)
         else:
@@ -616,8 +774,11 @@ def upper_body(out, cfg, t, pel):
 def swing_arms(out, cfg, t):
     for side, sgn in (("L", 1), ("R", -1)):
         sw = -sgn * cfg["arm"] * cos(t - 0.05)  # tay đánh ngược chân, trễ nhẹ
+        out[f"Clavicle_{side}"] = (0.14 * sw, 0.0, -sgn * 0.03 * max(0.0, sw))
         out[f"UpperArm_{side}"] = (sw, 0.0, -sgn * (cfg["spread"] + 0.10 * max(0.0, sw) / max(cfg["arm"], 1e-6)))
+        out[f"UpperArmTwist_{side}"] = (0.0, sgn * 0.06 * sw, 0.0)
         out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw), 0.0, 0.0)
+        out[f"ForearmTwist_{side}"] = (0.0, sgn * 0.08 * sw, 0.0)
         out[f"Hand_{side}"] = (0.25 * sw, 0.0, 0.0)
 
 
@@ -742,7 +903,8 @@ def jump_actions(arm_obj):
         "loc:Hips": (0, 0.02, 0), "Spine": (0.04, 0, 0), "Chest": (0.03, 0, 0),
         **sym(both={"UpperLeg": (-0.05, 0, 0), "LowerLeg": (-0.05, 0, 0), "Foot": (-0.55, 0, 0),
                     "Toe": (0.3, 0, 0)}),
-        **arms_up(0.95, 0.60, 0.30),
+        "Clavicle_L": (-0.08, 0, -0.16), "Clavicle_R": (-0.08, 0, 0.16),
+        **arms_up(0.85, 0.55, 0.30),
     }
     tuck_a = {
         "Spine": (-0.06, 0, 0), "Head": (0.04, 0, 0),
@@ -845,17 +1007,23 @@ def spell_actions(arm_obj):
         return {**stand, "grip_L": 1.0, **over}
 
     ready = P({
-        "UpperArm_L": (1.45, 0, -0.18), "LowerArm_L": (0.25, 0, 0),
-        "UpperArm_R": (1.25, 0, 0.55), "LowerArm_R": (0.3, 0, 0),
+        "Clavicle_L": (-0.16, 0, -0.20), "UpperArm_L": (1.35, 0, -0.14), "UpperArmTwist_L": (0, -0.15, 0),
+        "LowerArm_L": (0.25, 0, 0), "ForearmTwist_L": (0, -0.20, 0),
+        "Clavicle_R": (-0.14, 0, 0.16), "UpperArm_R": (1.18, 0, 0.50), "UpperArmTwist_R": (0, 0.18, 0),
+        "LowerArm_R": (0.3, 0, 0), "ForearmTwist_R": (0, 0.32, 0),
         "Chest": (0.07, 0, 0), "Spine": (0.03, 0, 0), "loc:Hips": (0, -0.04, 0),
     })
     gather = P({
-        "UpperArm_L": (0.85, 0, -0.1), "LowerArm_L": (1.5, 0, 0),
-        "UpperArm_R": (0.5, 0, 0.5), "LowerArm_R": (0.9, 0, 0), "Chest": (0.04, 0, 0),
+        "Clavicle_L": (0.05, 0, -0.10), "UpperArm_L": (0.85, 0, -0.1), "UpperArmTwist_L": (0, 0.12, 0),
+        "LowerArm_L": (1.5, 0, 0), "ForearmTwist_L": (0, 0.25, 0),
+        "Clavicle_R": (0.05, 0, 0.10), "UpperArm_R": (0.5, 0, 0.5), "UpperArmTwist_R": (0, -0.10, 0),
+        "LowerArm_R": (0.9, 0, 0), "ForearmTwist_R": (0, 0.20, 0), "Chest": (0.04, 0, 0),
     })
     lift = P({
-        "UpperArm_L": (1.7, 0, -0.1), "LowerArm_L": (0.1, 0, 0),
-        "UpperArm_R": (1.5, 0, 0.5), "LowerArm_R": (0.15, 0, 0),
+        "Clavicle_L": (-0.20, 0, -0.24), "UpperArm_L": (1.55, 0, -0.08), "UpperArmTwist_L": (0, -0.18, 0),
+        "LowerArm_L": (0.1, 0, 0), "ForearmTwist_L": (0, -0.22, 0),
+        "Clavicle_R": (-0.16, 0, 0.20), "UpperArm_R": (1.40, 0, 0.45), "UpperArmTwist_R": (0, 0.18, 0),
+        "LowerArm_R": (0.15, 0, 0), "ForearmTwist_R": (0, 0.35, 0),
         "Chest": (0.1, -0.15, 0), "loc:Hips": (0, -0.03, 0),
     })
     cast = key_poses(arm_obj, "spell_cast", [(1, P({})), (6, gather), (12, lift), (19, ready)])
@@ -863,21 +1031,26 @@ def spell_actions(arm_obj):
     def hold(t):
         return P({
             **ready,
-            "UpperArm_L": (1.45 + 0.03 * sin(t), 0, -0.18),
-            "UpperArm_R": (1.25 - 0.04 * sin(t + 0.2), 0, 0.55 + 0.03 * sin(t)),
+            "Clavicle_L": (-0.16, 0, -0.20 - 0.02 * sin(t)),
+            "UpperArm_L": (1.35 + 0.03 * sin(t), 0, -0.14),
+            "UpperArm_R": (1.18 - 0.04 * sin(t + 0.2), 0, 0.50 + 0.03 * sin(t)),
             "Chest": (0.07 + 0.015 * sin(t), 0, 0),
             "loc:Hips": (0, -0.04 + 0.004 * sin(t), 0),
         })
     hold_a = key_cycle(arm_obj, "spell_hold", 30, hold)
 
     pull = P({
-        "UpperArm_L": (1.05, 0, -0.15), "LowerArm_L": (0.9, 0, 0),
-        "UpperArm_R": (0.9, 0, 0.6), "LowerArm_R": (0.7, 0, 0),
+        "Clavicle_L": (0.10, 0, -0.12), "UpperArm_L": (1.00, 0, -0.15), "UpperArmTwist_L": (0, 0.15, 0),
+        "LowerArm_L": (0.9, 0, 0), "ForearmTwist_L": (0, 0.25, 0),
+        "Clavicle_R": (0.08, 0, 0.14), "UpperArm_R": (0.85, 0, 0.55), "UpperArmTwist_R": (0, -0.12, 0),
+        "LowerArm_R": (0.7, 0, 0), "ForearmTwist_R": (0, 0.20, 0),
         "Chest": (0.2, 0.12, 0), "Spine": (0.06, 0, 0), "loc:Hips": (0, -0.05, 0),
     })
     thrust = P({
-        "UpperArm_L": (1.62, 0, -0.04), "LowerArm_L": (0.02, 0, 0),
-        "UpperArm_R": (1.55, 0, 0.85), "LowerArm_R": (0.05, 0, 0),
+        "Clavicle_L": (-0.24, 0, -0.16), "UpperArm_L": (1.48, 0, -0.04), "UpperArmTwist_L": (0, -0.20, 0),
+        "LowerArm_L": (0.02, 0, 0), "ForearmTwist_L": (0, -0.28, 0),
+        "Clavicle_R": (-0.22, 0, 0.20), "UpperArm_R": (1.42, 0, 0.78), "UpperArmTwist_R": (0, 0.22, 0),
+        "LowerArm_R": (0.05, 0, 0), "ForearmTwist_R": (0, 0.40, 0),
         "Chest": (-0.14, -0.1, 0), "Spine": (-0.05, 0, 0), "Head": (0.06, 0, 0),
         "loc:Hips": (0, -0.07, 0),
     })
@@ -898,19 +1071,25 @@ def attack_actions(arm_obj):
     def slash(side):
         # side=+1: chém từ phải-trên xuống trái-dưới; -1: ngược lại (xoay thân ngược chiều)
         wind = P({
-            "UpperArm_L": (1.9, 0, -0.35 - 0.35 * side), "LowerArm_L": (1.2, 0, 0),
-            "UpperArm_R": (0.5, 0, 0.45), "LowerArm_R": (0.6, 0, 0),
+            "Clavicle_L": (0.14 * side, 0, -0.22),
+            "UpperArm_L": (1.75, 0, -0.30 - 0.30 * side), "UpperArmTwist_L": (0, 0.24 * side, 0),
+            "LowerArm_L": (1.2, 0, 0), "ForearmTwist_L": (0, 0.42 * side, 0),
+            "Clavicle_R": (-0.06, 0, 0.10), "UpperArm_R": (0.5, 0, 0.45), "LowerArm_R": (0.6, 0, 0),
             "Chest": (0.05, 0.38 * side, 0.0), "Spine": (0.02, 0.18 * side, 0.0),
             "Head": (0.0, -0.10 * side, 0.0), "loc:Hips": (0, -0.05, 0),
         })
         hit = P({
-            "UpperArm_L": (1.35, 0, -0.2 + 0.25 * side), "LowerArm_L": (0.12, 0, 0),
-            "UpperArm_R": (0.35, 0, 0.7), "LowerArm_R": (0.4, 0, 0),
+            "Clavicle_L": (-0.22, 0, -0.14),
+            "UpperArm_L": (1.28, 0, -0.18 + 0.22 * side), "UpperArmTwist_L": (0, -0.22 * side, 0),
+            "LowerArm_L": (0.12, 0, 0), "ForearmTwist_L": (0, -0.45 * side, 0),
+            "Clavicle_R": (0.08, 0, 0.12), "UpperArm_R": (0.35, 0, 0.7), "LowerArm_R": (0.4, 0, 0),
             "Chest": (-0.10, -0.50 * side, 0.0), "Spine": (-0.04, -0.24 * side, 0.0),
             "Head": (0.04, 0.12 * side, 0.0), "loc:Hips": (0, -0.08, 0.03),
         })
         follow = P({
-            "UpperArm_L": (1.0, 0, -0.1 + 0.35 * side), "LowerArm_L": (0.30, 0, 0),
+            "Clavicle_L": (-0.16, 0, -0.08),
+            "UpperArm_L": (0.95, 0, -0.1 + 0.30 * side), "UpperArmTwist_L": (0, -0.18 * side, 0),
+            "LowerArm_L": (0.30, 0, 0), "ForearmTwist_L": (0, -0.35 * side, 0),
             "UpperArm_R": (0.3, 0, 0.6), "LowerArm_R": (0.4, 0, 0),
             "Chest": (-0.06, -0.60 * side, 0.0), "Spine": (-0.02, -0.28 * side, 0.0),
             "Head": (0.02, 0.15 * side, 0.0), "loc:Hips": (0, -0.06, 0.02),

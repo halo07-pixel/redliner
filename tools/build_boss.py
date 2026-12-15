@@ -20,6 +20,7 @@ COLOR_JOINT = (0.42, 0.07, 0.05, 1.0)
 COLOR_EYE = (1.0, 0.25, 0.1, 1.0)
 EYE_MATERIAL = 2
 
+bp.use_legacy_rig()  # Boss giữ nguyên bộ xương 54 gốc (tương thích boss_pad.tscn và boss_profile_test.gd)
 bp.OUTFIT = False  # boss không mặc trang phục pháp sư của người chơi
 bp.ANATOMY = False  # boss có hình học riêng, không điêu khắc cơ của người chơi
 bp.JOINT_DARK = True  # boss giữ khớp màu đỏ sẫm
