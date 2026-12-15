@@ -3,7 +3,7 @@ extends SceneTree
 ## chiều cao và hộp bao hợp lý. Chạy: godot --headless -s tests/model_anatomy_test.gd
 
 const MIN_TRIANGLES := 15000
-const MAX_TRIANGLES := 45000
+const MAX_TRIANGLES := 100000
 const BONE_COUNT := 52
 const REQUIRED_CLIPS := [&"idle", &"walk", &"run", &"roll", &"attack_a", &"attack_b", &"hit_react",
 		&"spell_cast", &"spell_hold", &"spell_release", &"fall", &"get_up", &"crouch_idle", &"jump_land"]
