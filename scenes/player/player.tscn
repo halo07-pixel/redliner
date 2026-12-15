@@ -41,7 +41,6 @@
 [ext_resource type="Script" path="res://scripts/spell/challenge/challenge_audio.gd" id="43_runeaudio"]
 [ext_resource type="Script" path="res://scripts/flight/flight_controller.gd" id="44_flight"]
 [ext_resource type="Script" path="res://scripts/ui/flight_bar.gd" id="45_flightbar"]
-[ext_resource type="Resource" path="res://data/skills/wind_ascend.tres" id="46_wind"]
 [ext_resource type="Resource" path="res://data/challenges/flight_sustain.tres" id="47_sustain"]
 [ext_resource type="Script" path="res://scripts/flight/flight_aim.gd" id="48_aim"]
 [ext_resource type="Script" path="res://scripts/ui/flight_crosshair.gd" id="49_cross"]
@@ -133,8 +132,8 @@ inventory = NodePath("../Inventory")
 
 [node name="SpellBook" type="Node" parent="."]
 script = ExtResource("36_book")
-catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("46_wind"), ExtResource("67_nova"), ExtResource("68_strike"), ExtResource("69_slash"), ExtResource("70_prison"), ExtResource("71_siphon")])
-starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"wind_ascend", &"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"])
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("67_nova"), ExtResource("68_strike"), ExtResource("69_slash"), ExtResource("70_prison"), ExtResource("71_siphon")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"])
 
 [node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
 script = ExtResource("37_bar")
@@ -428,7 +427,7 @@ character = NodePath("..")
 camera = NodePath("../CameraRig/SpringArm3D/Camera3D")
 lock_on = NodePath("../LockOn")
 
-[node name="FlightCrosshair" type="Control" parent="UI" node_paths=PackedStringArray("flight", "aim", "caster")]
+[node name="FlightCrosshair" type="Control" parent="UI" node_paths=PackedStringArray("flight", "aim", "caster", "player")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -438,6 +437,7 @@ script = ExtResource("49_cross")
 flight = NodePath("../../Flight")
 aim = NodePath("../../FlightAim")
 caster = NodePath("../../Spell")
+player = NodePath("../..")
 
 [node name="LockOn" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "origin")]
 script = ExtResource("27_lockon")
@@ -518,11 +518,12 @@ lock_on = NodePath("../LockOn")
 elemental = NodePath("../ElementalArsenal")
 barrage = NodePath("../Body/BarrageRig")
 
-[node name="ElementalArsenal" type="Node" parent="." node_paths=PackedStringArray("player", "body", "lock_on", "loadout", "health", "stamina")]
+[node name="ElementalArsenal" type="Node" parent="." node_paths=PackedStringArray("player", "body", "lock_on", "camera_rig", "loadout", "health", "stamina")]
 script = ExtResource("72_arsenal")
 player = NodePath("..")
 body = NodePath("../Body")
 lock_on = NodePath("../LockOn")
+camera_rig = NodePath("../CameraRig")
 loadout = NodePath("../Loadout")
 health = NodePath("../Health")
 stamina = NodePath("../Stamina")
@@ -548,8 +549,11 @@ body = NodePath("../Body")
 [connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
+[connection signal="aim_changed" from="." to="CameraRig" method="set_aiming"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
+[connection signal="rune_enabled_changed" from="UI/PauseMenu" to="Spell" method="set_rune_enabled"]
 [connection signal="all_z_changed" from="UI/PauseMenu" to="Spell" method="set_all_z"]
+[connection signal="selected_slot_changed" from="Spell" to="Combat" method="set_spell_selected"]
 [connection signal="casting_changed" from="Spell" to="." method="set_casting"]
 [connection signal="casting_changed" from="Spell" to="Combat" method="on_casting_changed"]
 [connection signal="casting_changed" from="Spell" to="Flight" method="on_casting_changed"]

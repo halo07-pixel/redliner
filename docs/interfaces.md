@@ -142,14 +142,16 @@ var average_ratio: float   # 0..1
 ## SpellCaster (`scripts/spell/spell_caster.gd`): A đến hết M2b, rồi B ở M5
 
 - Enum pha: thêm `Phase.CHALLENGE` rồi `Phase.READY` ở **cuối**, không đổi số các pha cũ.
-- Thêm signal `fizzled` và `beat` (không tham số, phát mỗi chữ gõ đúng).
-- `cooldown_left(id)`, `try_cast_slot(slot)` và việc tháo gậy thì hủy: có từ M2b, giữ nguyên.
-- Phép có `challenge`: phát CAST rồi vào CHALLENGE ngay trong `begin` (gõ được lập tức). Gõ xong sớm thì chờ đủ `cast_time` mới sang bước sau.
+- Thêm signal `fizzled`, `beat` (không tham số, phát mỗi chữ gõ đúng) và `selected_slot_changed(slot: int)` (`-1` = bỏ chọn).
+- `selected_slot: int = -1`, `select_slot(slot: int) -> bool`: bấm `1–5` chọn hoặc bỏ chọn ô phép; chuột trái (`attack`) giữ để gồng qua `CAST -> CHARGE` (hoặc `CHALLENGE` khi `rune_enabled = true`), nhả để bắn (hoặc vào `READY` nếu `ready_hold` bật, bấm chuột trái lần nữa để xả). `PlayerCombat.set_spell_selected(slot)` khóa đánh gậy khi `selected_slot >= 0`.
+- `@export var rune_enabled: bool = false`, `set_rune_enabled(bool)`: công tắc bật/tắt mini game RUNE cho phép 1–5 (mặc định tắt, nối từ `PauseMenu.rune_enabled_changed`). Phím `F` (`WardCaster`) vẫn gõ RUNE độc lập.
+- `cooldown_left(id)`, `try_cast_slot(slot)` và việc tháo gậy thì hủy: giữ nguyên.
+- Phép có `challenge` và `rune_enabled = true`: phát CAST rồi vào CHALLENGE ngay trong `begin` (gõ được lập tức). Gõ xong sớm thì chờ đủ `cast_time` mới sang bước sau.
 - Khi nhận `finished`, kiểm `phase == CHALLENGE` (bỏ kết quả đến trễ).
 - Hỏng (level 0): phát `fizzled`, **không hoàn mana**, hồi chiêu phép đó × `fizzle_cooldown_multiplier`, khóa thi triển `fizzle_lock_time`.
-- Thành công: `ready_hold` bật thì vào READY (bấm lại phím để bắn, hết `max_hold_time` tự bắn), không thì RELEASE.
-- Lên cấp trong CHALLENGE: phát `phase_changed(CHARGE, cấp_mới)` **trước** `charge_updated(tiến_độ_chuỗi, cấp)`.
-- Bị đánh, lăn, ngã, mở túi, tháo gậy hoặc chết trong CHALLENGE/READY thì hủy như thường (gọi `abort()`). Mở menu tạm dừng cũng phải hủy vì đồng hồ thực vẫn chạy.
+- Thành công (`challenge` hoặc nhả chuột từ `CHARGE`): `ready_hold` bật thì vào READY (bấm lại chuột trái để bắn, hết `max_hold_time` tự bắn), không thì RELEASE.
+- Lên cấp trong CHALLENGE hoặc CHARGE: phát `phase_changed(CHARGE, cấp_mới)` **trước** `charge_updated(..., cấp_mới)`; phép `BARRAGE` dựng lại đàn vòng theo cấp.
+- Bị đánh (`_on_damaged`) trong CHALLENGE/CAST/CHARGE/READY thì hủy và tính **đủ hồi chiêu** `skill.cooldown`. Lăn, ngã, mở túi, tháo gậy, chết hoặc mở menu tạm dừng thì hủy như thường (`CANCEL_COOLDOWN = 0.5 s`).
 - `spell_rig.gd` chỉ sửa tối thiểu ở M5: (a) coi CHALLENGE và READY như CHARGE; (b) nghe `beat` để giật nhịp mỗi chữ đúng; (c) chớp tối khi hỏng. Không cần móc điều khiển vệ tinh.
 
 ## Bay (M7, đợt 1)
@@ -161,13 +163,16 @@ var average_ratio: float   # 0..1
 ```gdscript
 # FlightController (Node, scripts/flight/flight_controller.gd): không đụng vật lý
 enum Reason { TIMEOUT, NO_MANA, LANDED, TOGGLED, INTERRUPTED, DEAD }
+const TAKEOFF_MANA_COST := 10.0
+@export var timed_mode: bool = false  # mặc định false: bay trừ mana liên tục, không hết giờ / không VBG
 signal started(duration: float)
 signal time_changed(left: float, total: float)
 signal ended(reason: int)
 signal dashed
 signal heat_changed(stacks: float)
 signal denied(reason: String)
-func start(level: int) -> bool
+func try_takeoff() -> bool               # kiểm tra và trừ 10 mana rồi gọi start(3)
+func start(level: int = 3) -> bool
 func stop(reason: int) -> void
 func tick(delta: float) -> void
 func is_flying() -> bool
@@ -177,8 +182,10 @@ func set_boost_held(held: bool) -> void
 
 `FlightMotion` (hàm tĩnh): `fly_angle`, `direction`, `step`, `dash_velocity`, `limit_ceiling`.
 
-`Player` thêm `begin_flight`, `end_flight`, `is_flying`, signal `flight_changed(bool)`, `flight_speed_changed(int)`.
-`CameraRig` thêm signal `pitch_changed(float)`, `set_flying(bool)`, `pitch()`, `look(Vector2)`.
+`Player`: bấm đôi `Space` (`DOUBLE_TAP_WINDOW = 0.25 s`, khi đang trên không và đủ mana) gọi `FlightController.try_takeoff()`; pha bật lò xo `takeoff_burst_time = 0.25 s` với `takeoff_speed = 9.0 m/s`; giữ `Ctrl` chạm sàn (`LANDED`) hoặc bấm đôi `Ctrl` giữa trời (`TOGGLED`) để tắt bay. Tín hiệu giữ nguyên: `begin_flight`, `end_flight`, `is_flying`, `flight_changed(bool)`, `flight_speed_changed(int)`.
+`CameraRig` thêm signal `pitch_changed(float)`, `set_flying(bool)`, `pitch()`, `look(Vector2)`, `set_aiming(bool)` (zoom gần mượt khi giữ chuột phải), `is_aiming() -> bool`, `camera_node() -> Camera3D`.
+`AimAssist` (`RefCounted`, `scripts/combat/aim_assist.gd`): `pick_point(...)` và `find_target(camera, tree, lock_on, max_angle_deg = 12.5, max_distance = 35.0)` — ưu tiên `LockOn` chuột giữa, khi không khóa thì hút nhẹ về mục tiêu nhóm `lock_target` gần tâm camera nhất trong nón `12.5°` (dùng cho cả đất & bay qua `FlightAim`, `SpellCaster`, `ElementalArsenal`, `FlightCrosshair`).
+`FlightFx`: cất cánh sinh 4 vòng cổ ngữ xếp tầng giãn dọc trục Y như lò xo; lướt `Q` sinh 3 vòng cổ ngữ vuông góc hướng lướt như đệm bật (nóng dần sang cam theo `heat`).
 
 Gia hạn (đợt 2): `FlightController` thêm `signal sustain_requested` (đúng một lần mỗi chu kỳ), `signal extended(seconds)`, `is_sustaining()`, `set_blocked(bool)`, `@export sustain: CastChallenge` (node riêng) và `sustain_profile`. Chuỗi `VBG`, `data/challenges/flight_sustain.tres`.
 

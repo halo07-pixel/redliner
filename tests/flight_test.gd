@@ -214,6 +214,7 @@ func _test_sustain_interrupts() -> void:
 
 func _test_sustain_scene() -> void:
 	await _spawn()
+	_flight.timed_mode = true
 	var sustain: CastChallenge = _flight.sustain
 	_check(sustain != null and sustain != _caster.challenge, "player.tscn co CastChallenge rieng")
 	var hud: ChallengeHud = _player.get_node("SustainHud")
@@ -234,18 +235,24 @@ func _test_sustain_scene() -> void:
 # ------------------------------------------------------------ nối trong player.tscn
 func _test_takeoff() -> void:
 	await _spawn()
-	_check(_caster.skill_bar.id_at(WIND_SLOT) == &"wind_ascend", "Phong Thang o o 3")
+	_check(_caster.skill_bar.id_at(WIND_SLOT) != &"wind_ascend", "Phong Thang da roi thanh phep")
 	_check(_mana.max_mana == 999.0, "mana tam 999")
 	var shots: Array = []
 	_caster.released.connect(func(_l: int, _y: float) -> void: shots.append(1))
 	var before := _mana.current
-	_check(_caster.try_cast_slot(WIND_SLOT), "go phep bay")
-	_check(is_equal_approx(before - _mana.current, 35.0), "ton 35 mana")
-	_type_sequence()
-	await _frames(90)
-	_check(_flight.is_flying() and _flight.duration == 20.0, "cat canh cap 3")
+	Input.action_press("jump")
+	await _frames(2)
+	Input.action_release("jump")
+	await _frames(2)
+	Input.action_press("jump")
+	await _frames(2)
+	Input.action_release("jump")
+	await _frames(40)
+	_check(_flight.is_flying() and _flight.duration == 0.0, "cat canh bam doi Space (khong dem gio)")
+	_check(before - _mana.current >= FlightController.TAKEOFF_MANA_COST, "ton phi cat canh 10 mana")
 	_check(_player.is_flying() and shots.is_empty(), "trang thai FLY, khong ban tia")
-	_check(_player.global_position.y > 0.5, "nhac len khoi san: %s" % _player.global_position.y)
+	_check(_player.global_position.y > 1.5, "lo xo bat len cao: %s" % _player.global_position.y)
+	await _frames(40)
 	var height := _player.global_position.y
 	await _frames(60)
 	_check(absf(_player.global_position.y - height) < 0.05, "lo lung, khong trong luc")
@@ -253,6 +260,7 @@ func _test_takeoff() -> void:
 
 func _test_move_and_dash() -> void:
 	await _spawn()
+	_flight.timed_mode = true
 	_flight.start(3)
 	await _frames(40)
 	Input.action_press("move_forward")
@@ -282,14 +290,26 @@ func _test_move_and_dash() -> void:
 
 func _test_toggle_and_rules() -> void:
 	await _spawn()
-	_caster.try_cast_slot(WIND_SLOT)
-	_type_sequence()
-	await _frames(60)
+	Input.action_press("jump")
+	await _frames(2)
+	Input.action_release("jump")
+	await _frames(2)
+	Input.action_press("jump")
+	await _frames(2)
+	Input.action_release("jump")
+	await _frames(30)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var combat: PlayerCombat = _player.get_node("Combat")
 	_check(not combat.try_attack(), "chuot trai khong danh khi bay")
-	_check(_caster.try_cast_slot(WIND_SLOT) and _ended == [Reason.TOGGLED], "bam lai phim thi tat")
-	_check(not _player.is_flying() and _caster.cooldown_left(&"wind_ascend") > 5.9, "hoi chieu 6 s tu luc ket thuc")
+	Input.action_press("crouch")
+	await _frames(2)
+	Input.action_release("crouch")
+	await _frames(2)
+	Input.action_press("crouch")
+	await _frames(2)
+	Input.action_release("crouch")
+	_check(_ended == [Reason.TOGGLED], "bam doi Ctrl giua troi thi tat bay")
+	_check(not _player.is_flying(), "da ve trang thai thuong")
 	await _frames(120)
 	_check(_player.is_on_floor(), "roi xuong san")
 	await _spawn()
@@ -304,7 +324,7 @@ func _test_landing() -> void:
 	_flight.start(3)
 	await _frames(60)
 	Input.action_press("crouch")
-	await _frames(60)
+	await _frames(90)
 	_check(_ended == [Reason.LANDED] and _player.is_on_floor(), "giu Ctrl toi san thi dap: %s" % [_ended])
 	Input.action_release("crouch")
 	await _spawn()
@@ -370,6 +390,7 @@ func _setup() -> void:
 	_mana = Mana.new()
 	_health = Health.new()
 	_flight = FlightController.new()
+	_flight.timed_mode = true
 	_flight.mana = _mana
 	_flight.health = _health
 	for node in [_mana, _health, _flight]:
@@ -389,6 +410,7 @@ func _setup_sustain() -> void:
 	root.add_child(_sustain)
 	_sustain.set_process(false)
 	var flight := FlightController.new()
+	flight.timed_mode = true
 	flight.mana = _mana
 	flight.health = _health
 	flight.sustain = _sustain

@@ -72,8 +72,9 @@ signal flight_speed_changed(level: int)
 @export var heavy_knockdown_damage: float = 28.0
 @export var heavy_knockdown_impulse: float = 9.0
 @export var heavy_knockback_lift: float = 3.0
-## Bay: vận tốc nhấc lên lúc cất cánh, thời gian một cú lướt, ngưỡng tính là "bay nhanh".
-@export var takeoff_speed: float = 5.0
+## Bay: vận tốc nhấc lên lúc cất cánh, thời gian pha bật lò xo, thời gian một cú lướt, ngưỡng tính là "bay nhanh".
+@export var takeoff_speed: float = 9.0
+@export var takeoff_burst_time: float = 0.25
 @export var dash_duration: float = 0.25
 @export var fast_flight_speed: float = 7.0
 
@@ -83,6 +84,8 @@ enum State { NORMAL, DOWN, GETTING_UP, RAGDOLL, ROLL, FLY }
 const LYING_HIP_HEIGHT := 0.2
 ## Dưới tốc độ ngang này (m/s) thì giữ nguyên hướng mặt khi bay.
 const FLIGHT_FACE_MIN_SPEED := 0.5
+## Cửa sổ bấm đôi (Space để bay, Ctrl giữa trời để hủy bay).
+const DOUBLE_TAP_WINDOW := 0.25
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
@@ -97,6 +100,9 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 var _camera_yaw: float = 0.0
 var _camera_pitch: float = FlightMotion.REST_PITCH
 var _dash_left: float = 0.0
+var _takeoff_left: float = 0.0
+var _jump_tap_left: float = 0.0
+var _crouch_tap_left: float = 0.0
 ## Đã lướt và còn giữ Q: sau cú lướt chuyển sang tăng tốc.
 var _boost_armed: bool = false
 var _flight_speed_level: int = 0
@@ -185,8 +191,14 @@ func _physics_process(delta: float) -> void:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
 
 	if _state == State.NORMAL and _action_just_pressed("jump"):
-		_jump_buffer_left = jump_buffer_time
+		if _jump_tap_left > 0.0 and not is_on_floor() and _try_double_space_flight():
+			_jump_tap_left = 0.0
+			_jump_buffer_left = 0.0
+		else:
+			_jump_tap_left = DOUBLE_TAP_WINDOW
+			_jump_buffer_left = jump_buffer_time
 	else:
+		_jump_tap_left = maxf(_jump_tap_left - delta, 0.0)
 		_jump_buffer_left = maxf(_jump_buffer_left - delta, 0.0)
 
 	if _state != State.FLY and not is_on_floor():
@@ -504,6 +516,12 @@ func is_flying() -> bool:
 	return _state == State.FLY
 
 
+func _try_double_space_flight() -> bool:
+	if _flight == null or _crouching or _casting or not _can_stand_up():
+		return false
+	return _flight.try_takeoff()
+
+
 ## Nối với `started` của FlightController.
 func begin_flight(_duration: float = 0.0) -> void:
 	if _state != State.NORMAL:
@@ -513,6 +531,8 @@ func begin_flight(_duration: float = 0.0) -> void:
 	_set_sprinting(false)
 	_state = State.FLY
 	_dash_left = 0.0
+	_takeoff_left = takeoff_burst_time
+	_crouch_tap_left = 0.0
 	_boost_armed = false
 	_floor_snap = floor_snap_length
 	floor_snap_length = 0.0
@@ -526,6 +546,8 @@ func end_flight(_reason: int = 0) -> void:
 	if _state != State.FLY:
 		return
 	_state = State.NORMAL
+	_takeoff_left = 0.0
+	_crouch_tap_left = 0.0
 	floor_snap_length = _floor_snap
 	_set_flight_speed_level(0)
 	_camera_rig.set_flying(false)
@@ -536,6 +558,14 @@ func _process_fly(delta: float) -> void:
 	if _action_pressed("crouch") and is_on_floor():
 		_flight.stop(FlightController.Reason.LANDED)
 		return
+	if _action_just_pressed("crouch"):
+		if _crouch_tap_left > 0.0:
+			_crouch_tap_left = 0.0
+			_flight.stop(FlightController.Reason.TOGGLED)
+			return
+		_crouch_tap_left = DOUBLE_TAP_WINDOW
+	else:
+		_crouch_tap_left = maxf(_crouch_tap_left - delta, 0.0)
 	_set_aiming(_action_pressed("aim"))
 	var input := Vector2.ZERO
 	if _input_enabled:
@@ -550,6 +580,7 @@ func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
 	if _action_just_pressed("roll") and _flight.try_dash():
 		velocity = FlightMotion.dash_velocity(input, vertical, _camera_yaw, _camera_pitch)
 		_dash_left = dash_duration
+		_takeoff_left = 0.0
 		_boost_armed = true
 	_boost_armed = _boost_armed and _action_pressed("roll")
 	var dashing := _dash_left > 0.0
@@ -559,6 +590,15 @@ func _move_in_flight(input: Vector2, vertical: float, delta: float) -> void:
 		# Giữ nguyên vận tốc lướt (đòn trúng vẫn đẩy được), chỉ chặn trần.
 		_dash_left -= delta
 		velocity = FlightMotion.limit_ceiling(velocity, global_position.y, delta)
+	elif _takeoff_left > 0.0:
+		# Pha bật lò xo ngắn khi cất cánh: giữ xung lực vọt lên rồi mới phanh êm về lơ lửng.
+		_takeoff_left = maxf(_takeoff_left - delta, 0.0)
+		var horiz := FlightMotion.step(Vector3(velocity.x, 0.0, velocity.z), input, 0.0,
+			_camera_yaw, _camera_pitch, boosting, global_position.y, delta)
+		var t := _takeoff_left / maxf(takeoff_burst_time, 0.01)
+		var burst_y := takeoff_speed * (0.55 + 0.45 * t)
+		velocity = FlightMotion.limit_ceiling(Vector3(horiz.x, maxf(velocity.y, burst_y), horiz.z),
+			global_position.y, delta)
 	elif _casting:
 		velocity = FlightMotion.casting_step(velocity, input, vertical, _camera_yaw, _camera_pitch,
 			_cast_speed, global_position.y, delta)
@@ -618,6 +658,9 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 	_state_timer = 0.0
 	_coyote_left = 0.0
 	_jump_buffer_left = 0.0
+	_jump_tap_left = 0.0
+	_crouch_tap_left = 0.0
+	_takeoff_left = 0.0
 	_knockback_stun_left = 0.0
 	_collision.disabled = false
 	_body.rotation.x = 0.0

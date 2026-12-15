@@ -139,6 +139,7 @@ func _test_interrupts() -> void:
 
 func _test_sustain_waits() -> void:
 	await _spawn()
+	_flight.timed_mode = true
 	await _fly(8.0)
 	_flight.time_left = 3.6  # ngưỡng của cấp 3 là 3,5 s
 	_caster.try_cast_slot(BEAM_SLOT)
@@ -184,6 +185,7 @@ func _spawn() -> void:
 	root.add_child(_player)
 	await _frames(30)
 	_caster = _player.get_node("Spell")
+	_caster.set_rune_enabled(true)
 	_flight = _player.get_node("Flight")
 	_aim = _player.get_node("FlightAim")
 	_rig = _player.get_node("CameraRig")

@@ -88,13 +88,15 @@ func _update_preview(delta: float) -> void:
 	if not _preview_mesh or not _preview_mesh.visible:
 		return
 	var pos := _player_pos()
-	if _preview_kind == SpellSkill.EffectKind.STRIKE and arsenal and arsenal.lock_on and is_instance_valid(arsenal.lock_on.target):
-		pos = arsenal.lock_on.target.global_position
-	elif _preview_kind == SpellSkill.EffectKind.STRIKE and caster:
-		var yaw := caster._aim_yaw if caster.aim_airborne else caster._yaw
-		var dir := Basis.from_euler(Vector3(caster.aim_pitch, yaw, 0.0)) * Vector3.FORWARD
-		pos = _player_pos() + dir * STRIKE_AIM_DISTANCE
-		pos.y = maxf(pos.y, 0.0)
+	if _preview_kind == SpellSkill.EffectKind.STRIKE and arsenal:
+		var target := arsenal.assisted_target()
+		if target:
+			pos = target.global_position
+		elif caster:
+			var yaw := caster._aim_yaw if caster.aim_airborne else caster._yaw
+			var dir := Basis.from_euler(Vector3(caster.aim_pitch, yaw, 0.0)) * Vector3.FORWARD
+			pos = _player_pos() + dir * STRIKE_AIM_DISTANCE
+			pos.y = maxf(pos.y, 0.0)
 	_preview_mesh.global_position = Vector3(pos.x, pos.y + PREVIEW_HEIGHT, pos.z)
 	_preview_mesh.rotate_y(delta * 1.4)
 

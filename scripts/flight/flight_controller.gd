@@ -7,6 +7,7 @@ enum Reason { TIMEOUT, NO_MANA, LANDED, TOGGLED, INTERRUPTED, DEAD }
 
 ## Thời gian bay (giây) theo cấp gõ 1/2/3.
 const DURATIONS: Array[float] = [12.0, 16.0, 20.0]
+const TAKEOFF_MANA_COST := 10.0
 const HOVER_DRAIN := 4.0
 ## Tăng tốc (giữ Q): tổng mana/s giảm dần từ START xuống END trong RAMP giây.
 const BOOST_DRAIN_START := 14.0
@@ -40,9 +41,11 @@ signal denied(reason: String)
 
 @export var mana: Mana
 @export var health: Health
-## Lượt gõ gia hạn riêng (không dùng chung với SpellCaster). Không gán thì không gia hạn.
+## Lượt gõ gia hạn riêng (chỉ dùng khi `timed_mode = true`). Không gán thì không gia hạn.
 @export var sustain: CastChallenge
 @export var sustain_profile: ChallengeProfile
+## Mặc định false: bay tự do trừ mana liên tục, không hết giờ và không gõ gia hạn VBG.
+@export var timed_mode: bool = false
 
 var time_left: float = 0.0
 var duration: float = 0.0
@@ -100,12 +103,26 @@ func is_flying() -> bool:
 	return _flying
 
 
-func start(level: int) -> bool:
+## Cất cánh bằng bấm đôi Space: kiểm tra mana tối thiểu và trừ phí cất cánh rồi bắt đầu bay.
+func try_takeoff() -> bool:
+	if _flying or _blocked or (health and health.is_dead):
+		return false
+	if mana and not mana.try_use(TAKEOFF_MANA_COST):
+		denied.emit("Hết mana.")
+		return false
+	return start(3)
+
+
+func start(level: int = 3) -> bool:
 	if _flying or (health and health.is_dead):
 		return false
 	_flying = true
-	duration = DURATIONS[clampi(level - 1, 0, DURATIONS.size() - 1)]
-	time_left = duration
+	if timed_mode:
+		duration = DURATIONS[clampi(level - 1, 0, DURATIONS.size() - 1)]
+		time_left = duration
+	else:
+		duration = 0.0
+		time_left = 99.0
 	_dash_wait = 0.0
 	_boosting = false
 	_sustain_requested = false
@@ -166,12 +183,13 @@ func tick(delta: float) -> void:
 		return
 	if _boosting:
 		_boost_time += delta
-	time_left = maxf(time_left - delta, 0.0)
-	_update_sustain(delta)
-	time_changed.emit(time_left, duration)
-	# Đang gõ gia hạn thì chưa rơi vì hết giờ.
-	if time_left <= 0.0 and not _sustaining:
-		stop(Reason.TIMEOUT)
+	if timed_mode:
+		time_left = maxf(time_left - delta, 0.0)
+		_update_sustain(delta)
+		time_changed.emit(time_left, duration)
+		# Đang gõ gia hạn thì chưa rơi vì hết giờ.
+		if time_left <= 0.0 and not _sustaining:
+			stop(Reason.TIMEOUT)
 
 
 func _update_sustain(delta: float) -> void:

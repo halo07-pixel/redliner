@@ -9,6 +9,12 @@ signal pitch_changed(pitch: float)
 const SHAKE_MAX_OFFSET := 0.12  # mét, khi trauma = 1
 const SHAKE_FOV_PUNCH := 6.0  # độ FOV giật thêm khi trauma = 1 (cũng theo trauma²)
 const SHAKE_FREQUENCY := 32.0  # tốc độ lấy mẫu nhiễu (Hz); nhiễu mượt nên không bị "rè"
+## Ngắm chuột phải: kéo camera lại gần, thu FOV nhẹ và đẩy sang vai để tâm ngắm thoáng.
+const AIM_ZOOM_OFFSET := -1.8
+const AIM_FOV_OFFSET := -10.0
+const AIM_SHOULDER_OFFSET := 0.35
+const AIM_MIN_DISTANCE := 1.2
+const AIM_SMOOTH := 12.0
 
 @export var mouse_sensitivity: float = 0.003
 @export var follow_height: float = 1.5
@@ -36,6 +42,8 @@ var _pitch: float = -0.3
 var _target_height: float = 1.5
 var _lock_target: Node3D
 var _flying: bool = false
+var _aiming: bool = false
+var _aim_weight: float = 0.0
 var _trauma: float = 0.0
 var _trauma_decay: float = 0.0  # trauma giảm mỗi giây
 var _shake_clock: float = 0.0
@@ -86,6 +94,19 @@ func _ready() -> void:
 ## Player gọi khi cất cánh / kết thúc bay.
 func set_flying(value: bool) -> void:
 	_flying = value
+
+
+## Nối với `aim_changed` của Player: chuột phải giữ để zoom gần và ngắm.
+func set_aiming(value: bool) -> void:
+	_aiming = value
+
+
+func is_aiming() -> bool:
+	return _aiming
+
+
+func camera_node() -> Camera3D:
+	return _camera
 
 
 func pitch() -> float:
@@ -172,11 +193,11 @@ func _update_shake(delta: float) -> void:
 		power = maxf(_trauma * _trauma, rumble * rumble) * shake_scale
 	var x := _noise.get_noise_2d(_shake_clock, 0.0) if power > 0.0 else 0.0
 	var y := _noise.get_noise_2d(0.0, _shake_clock + 100.0) if power > 0.0 else 0.0
-	_camera.h_offset = shoulder + x * SHAKE_MAX_OFFSET * power * 2.0
+	_camera.h_offset = shoulder + AIM_SHOULDER_OFFSET * _aim_weight + x * SHAKE_MAX_OFFSET * power * 2.0
 	_camera.v_offset = y * SHAKE_MAX_OFFSET * power * 2.0
 	# Rẽ phải = camera nghiêng theo chiều kim đồng hồ nhìn từ sau = xoay z âm; hướng/dấu chưa kiểm chứng trong Godot.
 	_camera.rotation.z = deg_to_rad(tilt_deg - fly_roll_deg)
-	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom, fov_speed, SHAKE_FOV_PUNCH * power)
+	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom + AIM_FOV_OFFSET * _aim_weight, fov_speed, SHAKE_FOV_PUNCH * power)
 
 
 func set_sensitivity(value: float) -> void:
@@ -221,7 +242,9 @@ func _process(delta: float) -> void:
 		yaw_changed.emit(_yaw)
 	elif not _flying and _pitch > max_pitch:
 		_set_pitch(move_toward(_pitch, max_pitch, pitch_return_speed * delta))
-	_arm.spring_length = _zoom_length + back_offset
+	_aim_weight = lerpf(_aim_weight, 1.0 if _aiming else 0.0, 1.0 - exp(-AIM_SMOOTH * delta))
+	var base_length := _zoom_length + back_offset
+	_arm.spring_length = maxf(base_length + AIM_ZOOM_OFFSET * _aim_weight, minf(AIM_MIN_DISTANCE, base_length))
 	_update_shake(delta)
 
 

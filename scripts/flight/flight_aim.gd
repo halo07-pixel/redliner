@@ -24,10 +24,12 @@ func on_floor() -> bool:
 	return character.is_on_floor()
 
 
-## {yaw, pitch, distance, clamped} từ điểm cao `chest_height` trên chân nhân vật.
-func solve(chest_height: float) -> Dictionary:
+## {yaw, pitch, distance, clamped, target} từ điểm cao `chest_height` trên chân nhân vật.
+## Khi `use_assist` bật (giữ chuột phải), ưu tiên LockOn rồi tới AimAssist trong nón 12.5°.
+func solve(chest_height: float, use_assist: bool = false) -> Dictionary:
 	var chest := character.global_position + Vector3.UP * chest_height
-	var point := _target_point(chest)
+	var assisted := _assisted_target() if use_assist else (lock_on.target if is_locked() else null)
+	var point := CameraRig.lock_point_of(assisted) if assisted else _target_point(chest)
 	var angles := angles_to(chest, point)
 	var delta := point - chest
 	var raw_pitch := atan2(delta.y, Vector2(delta.x, delta.z).length())
@@ -36,6 +38,7 @@ func solve(chest_height: float) -> Dictionary:
 		"pitch": angles.y,
 		"distance": delta.length(),
 		"clamped": absf(raw_pitch) > MAX_PITCH,
+		"target": assisted,
 	}
 
 
@@ -43,10 +46,15 @@ func is_locked() -> bool:
 	return lock_on != null and lock_on.target != null and is_instance_valid(lock_on.target)
 
 
-## Chỗ vẽ tâm ngắm: giữa màn hình, hoặc trên điểm khóa (phép bắn thẳng vào đó).
-func screen_mark() -> Vector2:
-	if is_locked():
-		var point := CameraRig.lock_point_of(lock_on.target)
+func _assisted_target() -> Node3D:
+	return AimAssist.find_target(camera, get_tree() if is_inside_tree() else null, lock_on)
+
+
+## Chỗ vẽ tâm ngắm: trên điểm khóa / mục tiêu được hút, hoặc giữa màn hình.
+func screen_mark(use_assist: bool = false) -> Vector2:
+	var target := _assisted_target() if use_assist else (lock_on.target if is_locked() else null)
+	if target:
+		var point := CameraRig.lock_point_of(target)
 		if not camera.is_position_behind(point):
 			return camera.unproject_position(point)
 	return camera.get_viewport().get_visible_rect().size * 0.5

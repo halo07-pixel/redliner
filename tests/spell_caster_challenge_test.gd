@@ -280,6 +280,7 @@ func _test_player_scene() -> void:
 	await process_frame
 	await process_frame
 	var caster: SpellCaster = player.get_node("Spell")
+	caster.set_rune_enabled(true)
 	_check(caster.challenge != null and player.has_node("ChallengeHud") and player.has_node("ChallengeAudio"), "player.tscn da noi mini game")
 	if caster.challenge == null:
 		return
@@ -310,6 +311,7 @@ func _setup(slot_skill: SpellSkill = null) -> void:
 	_challenge = CastChallenge.new()
 	_challenge.clock = func() -> int: return _now
 	_caster = SpellCaster.new()
+	_caster.rune_enabled = true
 	_caster.challenge = _challenge
 	_caster.all_z = false  # test cu go chuoi goc; che do toan Z co _test_all_z rieng
 	_caster.mana = Mana.new()

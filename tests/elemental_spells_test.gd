@@ -33,22 +33,23 @@ func _test_catalog_and_player_wiring() -> void:
 	_check(audio != null and audio.elemental == arsenal, "CombatAudio noi ElementalArsenal")
 
 	if book:
-		_check(book.catalog.size() == 8, "catalog co du 8 phep (got %d)" % book.catalog.size())
+		_check(book.catalog.size() == 7, "catalog co du 7 phep (got %d)" % book.catalog.size())
 		var errs := RuneSequence.catalog_errors(book.catalog)
-		_check(errs.is_empty(), "catalog_errors rong cho 8 phep: %s" % ", ".join(errs))
+		_check(errs.is_empty(), "catalog_errors rong cho 7 phep: %s" % ", ".join(errs))
 		for id: StringName in [
-			&"arcane_barrage", &"arcane_barrage_grand", &"wind_ascend",
+			&"arcane_barrage", &"arcane_barrage_grand",
 			&"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"
 		]:
 			_check(book.is_known(id), "da hoc phep %s" % id)
 
 	if bar:
-		_check(bar.id_at(3) == &"fire_nova" and bar.id_at(4) == &"thunder_strike", "o 4/5 mac dinh fire_nova & thunder_strike")
+		_check(bar.id_at(2) == &"fire_nova" and bar.id_at(3) == &"thunder_strike" and bar.id_at(4) == &"crescent_slash",
+			"o 3/4/5 mac dinh fire_nova, thunder_strike, crescent_slash")
 
 	if caster and rig and book:
 		var nova := book.skill_for(&"fire_nova")
 		_check(nova != null and nova.duration_for(1) == 3.0, "SpellSkill.duration_for doc duoc thoi gian")
-		_check(caster.begin(nova) and caster.phase == SpellCaster.Phase.CHALLENGE, "bat dau niem fire_nova")
+		_check(caster.begin(nova) and caster.phase == SpellCaster.Phase.CAST, "bat dau niem fire_nova (mac dinh nap giu)")
 		_check(not rig._active and not rig.visible, "SpellRig bo qua 5 EffectKind moi")
 		caster.cancel()
 

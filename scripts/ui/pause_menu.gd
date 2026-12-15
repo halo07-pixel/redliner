@@ -3,19 +3,21 @@ extends Control
 ## Menu tối giản (Tab): bảng phím và độ nhạy chuột. Mở menu thì game tạm dừng.
 
 signal sensitivity_changed(value: float)
+## Bật/tắt chế độ gõ RUNE cho phép 1-5 (nối tới SpellCaster.set_rune_enabled).
+signal rune_enabled_changed(enabled: bool)
 ## Bật/tắt chế độ RUNE toàn Z (nối tới SpellCaster.set_all_z).
 signal all_z_changed(enabled: bool)
 
 const KEYS := [
 	["W A S D", "Di chuyển"],
 	["Shift", "Chạy nhanh"],
-	["Space", "Nhảy"],
-	["Ctrl (giữ)", "Ngồi"],
+	["Space (x2)", "Nhảy / Bay Phong Thăng"],
+	["Ctrl (giữ / x2)", "Ngồi / Đáp & Tắt bay"],
 	["Q", "Lăn né / Lướt khi bay"],
-	["Chuột trái", "Đánh cận chiến"],
-	["Chuột phải (giữ)", "Ngắm"],
+	["Chuột trái", "Đánh gậy / Giữ niệm phép đã chọn"],
+	["Chuột phải (giữ)", "Ngắm (zoom + hút tâm)"],
 	["Chuột giữa", "Khóa mục tiêu"],
-	["1 - 5", "Thi triển phép"],
+	["1 - 5", "Chọn / bỏ chọn phép"],
 	["F", "Thất Tinh Kết Giới"],
 	["T", "Túi đồ & Sách phép"],
 	["F1", "Bảng Sandbox"],
@@ -23,6 +25,8 @@ const KEYS := [
 ]
 
 @export var sensitivity: float = 0.003
+## Giá trị khởi đầu của công tắc RUNE; phải khớp SpellCaster.rune_enabled.
+@export var rune_enabled: bool = false
 ## Giá trị khởi đầu của công tắc toàn Z; phải khớp SpellCaster.all_z.
 @export var all_z: bool = true
 @export var sfx_volume: float = 1.0
@@ -92,6 +96,13 @@ func _build() -> void:
 	_add_volume_slider(box, "Âm lượng SFX", &"SFX", sfx_volume, _on_sfx_volume_changed)
 	_add_volume_slider(box, "Âm lượng Nhạc", &"Music", music_volume, _on_music_volume_changed)
 
+	var rune_box := CheckButton.new()
+	rune_box.text = "Mini game RUNE (phép 1-5)"
+	rune_box.button_pressed = rune_enabled
+	rune_box.focus_mode = Control.FOCUS_NONE
+	rune_box.toggled.connect(_on_rune_toggled)
+	box.add_child(rune_box)
+
 	var all_z_box := CheckButton.new()
 	all_z_box.text = "RUNE toàn Z (mọi phép chỉ gõ phím Z)"
 	all_z_box.button_pressed = all_z
@@ -126,6 +137,11 @@ func _set_open(open: bool) -> void:
 func _on_sensitivity_changed(value: float) -> void:
 	sensitivity = value
 	sensitivity_changed.emit(value)
+
+
+func _on_rune_toggled(enabled: bool) -> void:
+	rune_enabled = enabled
+	rune_enabled_changed.emit(enabled)
 
 
 func _on_all_z_toggled(enabled: bool) -> void:
