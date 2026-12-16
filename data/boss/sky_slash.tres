@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"sky_slash"
+clip = &"sky_slash"
+weight = 2.3
+min_phase = 1
+min_range = 2.0
+max_range = 24.0
+anti_air = true
+guard_bypass = true
+hit_times = PackedFloat32Array(0.76)
+active = 0.25
+recover = 0.65
+turn_until = 0.58
+damage = 24.0
+knockback = 7.5
+hit_offset = Vector3(0.0, 1.2, -1.8)
+hit_radius = 2.1
+telegraph = 2
+telegraph_offset = Vector3(0.0, 0.0, -0.5)
+telegraph_length = 14.0
+telegraph_width = 3.2
+projectile_count = 3
+projectile_speed = 22.0
+projectile_spread_deg = 28.0
+projectile_radius = 0.42
+projectile_color = Color(1, 0.8, 0.24, 1)

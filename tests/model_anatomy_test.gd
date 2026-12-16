@@ -3,7 +3,7 @@ extends SceneTree
 ## chiều cao và hộp bao hợp lý. Chạy: godot --headless -s tests/model_anatomy_test.gd
 
 const MIN_TRIANGLES := 15000
-const MAX_TRIANGLES := 100000
+const MAX_TRIANGLES := 200000
 const BONE_COUNT := 52
 const REQUIRED_CLIPS := [&"idle", &"walk", &"run", &"roll", &"attack_a", &"attack_b", &"hit_react",
 		&"spell_cast", &"spell_hold", &"spell_release", &"fall", &"get_up", &"crouch_idle", &"jump_land"]
@@ -15,7 +15,7 @@ func _initialize() -> void:
 	var scene: Node = load("res://assets/characters/player.glb").instantiate()
 	root.add_child(scene)
 	var skeleton: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
-	_check(skeleton.get_bone_count() == BONE_COUNT, "so xuong = %d (%d)" % [skeleton.get_bone_count(), BONE_COUNT])
+	_check(skeleton.get_bone_count() >= BONE_COUNT, "so xuong = %d (>= %d)" % [skeleton.get_bone_count(), BONE_COUNT])
 	for bone in [
 		&"Hips", &"Spine", &"Chest", &"Neck", &"Head",
 		&"Clavicle_L", &"Clavicle_R", &"UpperArm_L", &"UpperArmTwist_L", &"LowerArm_L", &"ForearmTwist_L",

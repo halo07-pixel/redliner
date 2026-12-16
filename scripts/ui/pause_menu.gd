@@ -7,6 +7,8 @@ signal sensitivity_changed(value: float)
 signal rune_enabled_changed(enabled: bool)
 ## Bật/tắt chế độ RUNE toàn Z (nối tới SpellCaster.set_all_z).
 signal all_z_changed(enabled: bool)
+## Bật/tắt chế độ giảm nháy Impact Frame (nối tới ImpactFrameOverlay.set_reduced_flashes).
+signal reduce_flashes_changed(enabled: bool)
 
 const KEYS := [
 	["W A S D", "Di chuyển"],
@@ -14,11 +16,13 @@ const KEYS := [
 	["Space (x2)", "Nhảy / Bay Phong Thăng"],
 	["Ctrl (giữ / x2)", "Ngồi / Đáp & Tắt bay"],
 	["Q", "Lăn né / Lướt khi bay"],
-	["Chuột trái", "Đánh gậy / Giữ niệm phép đã chọn"],
+	["Chuột trái (nhấn / giữ / bay)", "Combo 3 đòn / Đập nặng / Đâm đáp"],
 	["Chuột phải (giữ)", "Ngắm (zoom + hút tâm)"],
 	["Chuột giữa", "Khóa mục tiêu"],
 	["1 - 5", "Chọn / bỏ chọn phép"],
-	["F", "Thất Tinh Kết Giới"],
+	["E", "Từ Lực (Nhấc & Ném đá / Đẩy đạn)"],
+	["R / Cuộn chuột", "Xoay góc Trảm / Đổi kiểu Bắn"],
+	["F / F -> Chuột trái", "Kết Giới / Phản kích tức thì"],
 	["T", "Túi đồ & Sách phép"],
 	["F1", "Bảng Sandbox"],
 	["Tab", "Menu"],
@@ -29,6 +33,7 @@ const KEYS := [
 @export var rune_enabled: bool = false
 ## Giá trị khởi đầu của công tắc toàn Z; phải khớp SpellCaster.all_z.
 @export var all_z: bool = true
+@export var reduce_flashes: bool = false
 @export var sfx_volume: float = 1.0
 @export var music_volume: float = 0.85
 
@@ -110,6 +115,13 @@ func _build() -> void:
 	all_z_box.toggled.connect(_on_all_z_toggled)
 	box.add_child(all_z_box)
 
+	var flash_box := CheckButton.new()
+	flash_box.text = "Giảm nháy Impact Frame"
+	flash_box.button_pressed = reduce_flashes
+	flash_box.focus_mode = Control.FOCUS_NONE
+	flash_box.toggled.connect(_on_reduce_flashes_toggled)
+	box.add_child(flash_box)
+
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -147,6 +159,11 @@ func _on_rune_toggled(enabled: bool) -> void:
 func _on_all_z_toggled(enabled: bool) -> void:
 	all_z = enabled
 	all_z_changed.emit(enabled)
+
+
+func _on_reduce_flashes_toggled(enabled: bool) -> void:
+	reduce_flashes = enabled
+	reduce_flashes_changed.emit(enabled)
 
 
 func _add_volume_slider(box: VBoxContainer, title_text: String, bus_name: StringName,

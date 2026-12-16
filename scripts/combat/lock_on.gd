@@ -7,7 +7,7 @@ signal target_changed(target: Node3D)
 
 @export var camera_rig: CameraRig
 @export var origin: Node3D
-@export var max_distance: float = 30.0
+@export var max_distance: float = 55.0
 
 var target: Node3D
 var _mark: Label3D

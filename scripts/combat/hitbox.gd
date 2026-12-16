@@ -14,6 +14,7 @@ signal hit_landed(hurtbox: Hurtbox)
 @export var source: Node3D
 
 var _already_hit: Array[Hurtbox] = []
+var _already_hit_health: Array[Health] = []
 
 
 func _ready() -> void:
@@ -24,6 +25,7 @@ func _ready() -> void:
 
 func activate() -> void:
 	_already_hit.clear()
+	_already_hit_health.clear()
 	monitoring = true
 
 
@@ -35,7 +37,11 @@ func _on_area_entered(area: Area3D) -> void:
 	var hurtbox := area as Hurtbox
 	if hurtbox == null or _already_hit.has(hurtbox):
 		return
+	if hurtbox.health != null and _already_hit_health.has(hurtbox.health):
+		return
 	_already_hit.append(hurtbox)
+	if hurtbox.health != null:
+		_already_hit_health.append(hurtbox.health)
 	var origin := source.global_position if source else global_position
 	var direction := hurtbox.global_position - origin
 	direction.y = 0.0

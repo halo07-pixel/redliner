@@ -33,12 +33,12 @@ func _test_catalog_and_player_wiring() -> void:
 	_check(audio != null and audio.elemental == arsenal, "CombatAudio noi ElementalArsenal")
 
 	if book:
-		_check(book.catalog.size() == 7, "catalog co du 7 phep (got %d)" % book.catalog.size())
+		_check(book.catalog.size() == 8, "catalog co du 8 phep (got %d)" % book.catalog.size())
 		var errs := RuneSequence.catalog_errors(book.catalog)
-		_check(errs.is_empty(), "catalog_errors rong cho 7 phep: %s" % ", ".join(errs))
+		_check(errs.is_empty(), "catalog_errors rong cho 8 phep: %s" % ", ".join(errs))
 		for id: StringName in [
 			&"arcane_barrage", &"arcane_barrage_grand",
-			&"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"
+			&"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon", &"void_singularity"
 		]:
 			_check(book.is_known(id), "da hoc phep %s" % id)
 

@@ -53,7 +53,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm F lại.")
 		return
-	try_use()
+	try_use(true)
 
 
 func _physics_process(delta: float) -> void:
@@ -81,7 +81,7 @@ func is_reinforcing() -> bool:
 
 
 ## Bấm F. Trả về true nếu kết giới đã dựng. Điều kiện sai thì im lặng, riêng thiếu mana thì báo lý do.
-func try_use() -> bool:
+func try_use(allow_parry: bool = false) -> bool:
 	if not _can_use():
 		return false
 	if mana and not mana.try_use(MANA_COST):
@@ -89,7 +89,7 @@ func try_use() -> bool:
 		return false
 	if spell_caster and spell_caster.is_winding_up():
 		spell_caster.cancel()
-	barrier.raise(1)
+	barrier.raise(1, allow_parry)
 	if challenge:
 		_reinforcing = true
 		challenge.start(sequence, profile)

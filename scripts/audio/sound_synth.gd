@@ -209,7 +209,107 @@ static func make_elemental_sound(kind: int) -> AudioStreamWAV:
 			return _make_frost_prison()
 		SpellSkill.EffectKind.SIPHON:
 			return _make_chime([392.0, 587.33, 783.99], 0.58, 45.0)
+		SpellSkill.EffectKind.BLACK_HOLE:
+			return make_black_hole()
 	return make_spell_beam()
+
+
+## Tiếng hỗ trợ chiến thuật của Boss: guard / summon / stagger / buff.
+static func make_boss_tactical_sound(kind: StringName) -> AudioStreamWAV:
+	match kind:
+		&"guard":
+			return _make_chime([520.0, 780.0, 1040.0], 0.24, -90.0)
+		&"summon":
+			return _make_chime([220.0, 330.0, 440.0, 660.0], 0.50, 140.0)
+		&"stagger":
+			return _make_shatter(0.45)
+		&"buff":
+			return _make_chime([293.66, 440.0, 587.33], 0.44, 180.0)
+	return make_boss_slam()
+
+
+## Tiếng Perfect Parry (F) phản đòn pha lê sắc nét.
+static func make_parry_ring() -> AudioStreamWAV:
+	return _make_chime([880.0, 1320.0, 1760.0, 2640.0], 0.36, 120.0)
+
+
+## Tiếng Impact Frame: chớp rít ngắn + sub-bass dội mạnh.
+static func make_impact_frame_drop() -> AudioStreamWAV:
+	var length := 0.34
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 101
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var sub_p := 0.0
+	var snap_p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.85) * minf(float(i) / 18.0, 1.0)
+		sub_p += TAU * lerpf(150.0, 32.0, pow(t, 0.55)) / MIX_RATE
+		snap_p += TAU * lerpf(2400.0, 420.0, minf(t * 7.0, 1.0)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.7, 0.08, t)
+		var snap := sin(snap_p) * pow(1.0 - minf(t * 7.0, 1.0), 2.0) * 0.55
+		samples[i] = (sin(sub_p) * 0.8 + snap + lp * 0.45) * env
+	return _make_wav(samples)
+
+
+## Tiếng cắt đôi cột đá (Cleave): rít sắc + nứt gãy.
+static func make_stone_cleave() -> AudioStreamWAV:
+	var length := 0.38
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 102
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.65) * minf(float(i) / 24.0, 1.0)
+		p += TAU * lerpf(1600.0, 140.0, pow(t, 0.5)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.62, 0.14, t)
+		samples[i] = (sin(p) * 0.42 + lp * 0.85) * env
+	return _make_wav(samples)
+
+
+## Tiếng khối đá lớn đổ sập chạm sàn.
+static func make_stone_collapse() -> AudioStreamWAV:
+	var length := 0.56
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 103
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.75) * minf(float(i) / 40.0, 1.0)
+		p += TAU * lerpf(92.0, 26.0, pow(t, 0.6)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.45, 0.06, t)
+		samples[i] = (sin(p) * 0.82 + lp * 0.78) * env
+	return _make_wav(samples)
+
+
+## Tiếng Hư Không Hố Đen: lực hút trầm rền.
+static func make_black_hole() -> AudioStreamWAV:
+	var length := 0.85
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 99
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * 0.9
+		p += TAU * lerpf(160.0, 42.0, t) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.08, 0.28, t)
+		samples[i] = (sin(p) * 0.65 + lp * 0.65) * env
+	return _make_wav(samples)
 
 
 static func _make_fire_nova() -> AudioStreamWAV:
@@ -371,6 +471,43 @@ static func make_boss_slam() -> AudioStreamWAV:
 		phase += TAU * lerpf(115.0, 28.0, pow(t, 0.65)) / MIX_RATE
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.35, 0.06, t)
 		samples[i] = (sin(phase) * 0.85 + lp * 0.7) * env
+	return _make_wav(samples)
+
+
+## Tiếng từ lực nhấc/phóng đá: ngân rung từ trường ấm + vút cao.
+static func make_kinetic_hum() -> AudioStreamWAV:
+	var length := 0.24
+	var total := int(length * MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * 0.85
+		var f := lerpf(160.0, 340.0, t)
+		p1 += TAU * f / MIX_RATE
+		p2 += TAU * (f * 1.5) / MIX_RATE
+		samples[i] = (sin(p1) * 0.6 + sin(p2) * 0.4) * env
+	return _make_wav(samples)
+
+
+## Tiếng đâm đáp / đập nặng xuống đất: thịch siêu trầm + nổ đá ngắn.
+static func make_plunge_slam() -> AudioStreamWAV:
+	var length := 0.34
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 88
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var phase := 0.0
+	var lp := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.9) * minf(float(i) / 35.0, 1.0)
+		phase += TAU * lerpf(135.0, 32.0, pow(t, 0.55)) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.45, 0.08, t)
+		samples[i] = (sin(phase) * 0.82 + lp * 0.65) * env
 	return _make_wav(samples)
 
 

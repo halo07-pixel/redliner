@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"boulder_throw"
+clip = &"throw_boulder"
+weight = 2.4
+min_phase = 1
+min_range = 5.5
+max_range = 34.0
+anti_air = true
+guard_bypass = true
+hit_times = PackedFloat32Array(0.73)
+active = 0.2
+recover = 0.75
+turn_until = 0.62
+damage = 24.0
+knockback = 8.5
+telegraph = 2
+telegraph_offset = Vector3(0.0, 0.0, -0.6)
+telegraph_length = 18.0
+telegraph_width = 2.2
+projectile_count = 3
+projectile_speed = 21.0
+projectile_spread_deg = 22.0
+projectile_radius = 0.45
+projectile_color = Color(1, 0.42, 0.14, 1)
+melee_enabled = false

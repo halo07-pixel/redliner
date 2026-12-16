@@ -39,6 +39,8 @@ var _smoke: GPUParticles3D
 var _phase_sparks: GPUParticles3D
 var _death_embers: GPUParticles3D
 var _roar_light: OmniLight3D
+var _guard_ring: MeshInstance3D
+var _stagger_ring: MeshInstance3D
 var _ring_shader: Shader
 var _phase: int = 1
 var _attached_boss: Node3D
@@ -85,6 +87,10 @@ func bind_boss(new_boss: Node3D) -> void:
 	_roar_light.shadow_enabled = false
 	_roar_light.position = Vector3(0.0, 2.0, 0.0)
 	boss.add_child(_roar_light)
+	_guard_ring = _make_aura_ring(Color(0.95, 0.78, 0.32), 2.1, Vector3(0.0, 1.8, -0.4), true)
+	_stagger_ring = _make_aura_ring(Color(1.0, 0.9, 0.35), 1.0, Vector3(0.0, 3.6, 0.0), false)
+	boss.add_child(_guard_ring)
+	boss.add_child(_stagger_ring)
 	for system in [_embers, _smoke, _phase_sparks, _death_embers]:
 		system.position = LEAK_POINT
 		boss.add_child(system)
@@ -102,6 +108,10 @@ func _connect_boss_signals() -> void:
 		_attached_boss.connect(&"defeated", on_defeated)
 	if _attached_boss.has_signal(&"profile_applied") and not _attached_boss.is_connected(&"profile_applied", _on_profile_applied):
 		_attached_boss.connect(&"profile_applied", _on_profile_applied)
+	if _attached_boss.has_signal(&"guard_changed") and not _attached_boss.is_connected(&"guard_changed", _on_guard_changed):
+		_attached_boss.connect(&"guard_changed", _on_guard_changed)
+	if _attached_boss.has_signal(&"staggered") and not _attached_boss.is_connected(&"staggered", _on_staggered):
+		_attached_boss.connect(&"staggered", _on_staggered)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and not h.changed.is_connected(on_health_changed):
 		h.changed.connect(on_health_changed)
@@ -118,13 +128,17 @@ func _disconnect_boss_signals() -> void:
 		_attached_boss.disconnect(&"defeated", on_defeated)
 	if _attached_boss.has_signal(&"profile_applied") and _attached_boss.is_connected(&"profile_applied", _on_profile_applied):
 		_attached_boss.disconnect(&"profile_applied", _on_profile_applied)
+	if _attached_boss.has_signal(&"guard_changed") and _attached_boss.is_connected(&"guard_changed", _on_guard_changed):
+		_attached_boss.disconnect(&"guard_changed", _on_guard_changed)
+	if _attached_boss.has_signal(&"staggered") and _attached_boss.is_connected(&"staggered", _on_staggered):
+		_attached_boss.disconnect(&"staggered", _on_staggered)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and h.changed.is_connected(on_health_changed):
 		h.changed.disconnect(on_health_changed)
 
 
 func _clear_attachments() -> void:
-	for n in [_embers, _smoke, _phase_sparks, _death_embers, _roar_light]:
+	for n in [_embers, _smoke, _phase_sparks, _death_embers, _roar_light, _guard_ring, _stagger_ring]:
 		if is_instance_valid(n):
 			n.queue_free()
 	_embers = null
@@ -132,6 +146,8 @@ func _clear_attachments() -> void:
 	_phase_sparks = null
 	_death_embers = null
 	_roar_light = null
+	_guard_ring = null
+	_stagger_ring = null
 	_attached_boss = null
 
 
@@ -194,9 +210,43 @@ func _on_profile_applied(p: BossProfile) -> void:
 	_accent_color = p.glow_color if p else RING_COLOR
 	if _roar_light:
 		_roar_light.light_color = _accent_color
+	if _guard_ring:
+		_guard_ring.visible = false
+	if _stagger_ring:
+		_stagger_ring.visible = false
+		_stagger_ring.position.y = (p.model_scale / 1.6) * 2.9 if p else 2.9
 	for system in [_embers, _death_embers]:
 		_recolor_particles(system, _accent_color.lightened(0.25))
 	_recolor_particles(_phase_sparks, _accent_color.lightened(0.45))
+
+
+func _on_guard_changed(active: bool) -> void:
+	if _guard_ring:
+		_guard_ring.visible = active
+
+
+func _on_staggered(active: bool) -> void:
+	if _stagger_ring:
+		_stagger_ring.visible = active
+	if active and is_instance_valid(boss):
+		_spawn_ring(boss.global_position + Vector3.UP * 0.15, 0.8, 9.0, 0.5, true, Color(1.0, 0.88, 0.3))
+
+
+func _make_aura_ring(tint: Color, radius: float, offset: Vector3, vertical: bool) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = _ring_shader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("alpha", 0.9)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * radius * 2.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = offset
+	mi.rotation = Vector3.ZERO if vertical else Vector3(-PI * 0.5, 0.0, 0.0)
+	mi.visible = false
+	return mi
 
 
 func _recolor_particles(system: GPUParticles3D, color: Color) -> void:

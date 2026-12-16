@@ -22,6 +22,8 @@ const STRIKE_AIM_DISTANCE := 12.0
 var _effects: Array[Dictionary] = []
 var _preview_mesh: MeshInstance3D
 var _preview_mat: ShaderMaterial
+var _slash_guide: MeshInstance3D
+var _slash_guide_mat: StandardMaterial3D
 var _preview_kind: int = -1
 
 
@@ -35,6 +37,8 @@ func _ready() -> void:
 		arsenal.cleared.connect(_on_cleared)
 	if caster:
 		caster.phase_changed.connect(_on_phase_changed)
+		caster.selected_slot_changed.connect(_on_selected_slot_changed)
+		caster.mode_rotated.connect(_on_mode_rotated)
 		caster.interrupted.connect(_hide_preview)
 		caster.fizzled.connect(_hide_preview)
 
@@ -53,14 +57,50 @@ func _build_preview() -> void:
 	_preview_mesh.visible = false
 	add_child(_preview_mesh)
 
+	_slash_guide_mat = StandardMaterial3D.new()
+	_slash_guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_slash_guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_slash_guide_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_slash_guide_mat.albedo_color = Color(0.55, 0.95, 1.0, 0.72)
+	_slash_guide = MeshInstance3D.new()
+	var bar := BoxMesh.new()
+	bar.size = Vector3(3.4, 0.07, 0.16)
+	_slash_guide.mesh = bar
+	_slash_guide.material_override = _slash_guide_mat
+	_slash_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_slash_guide.visible = false
+	add_child(_slash_guide)
+
+
+func _on_selected_slot_changed(_slot: int) -> void:
+	_sync_slash_guide_visibility()
+
+
+func _on_mode_rotated(_slash_deg: float, _spread: bool) -> void:
+	_sync_slash_guide_visibility()
+	if _preview_mesh and _preview_mesh.visible and caster and _preview_kind == SpellSkill.EffectKind.STRIKE:
+		var base := caster.active_skill.width_for(caster.level) if caster.active_skill else 2.2
+		_preview_mesh.scale = Vector3.ONE * maxf(base * (1.28 if caster.spread_mode else 0.92), 1.0)
+
+
+func _sync_slash_guide_visibility() -> void:
+	if _slash_guide == null or caster == null:
+		return
+	var sk := caster.active_skill
+	if sk == null and caster.selected_slot >= 0 and caster.skill_bar:
+		sk = caster.skill_bar.skill_at(caster.selected_slot)
+	_slash_guide.visible = sk != null and sk.effect_kind == SpellSkill.EffectKind.SLASH and caster.phase != SpellCaster.Phase.RELEASE
+
 
 func _on_phase_changed(phase: int, _level: int) -> void:
+	_sync_slash_guide_visibility()
 	var skill := caster.active_skill if caster else null
 	if skill == null:
 		_hide_preview()
 		return
-	if skill.effect_kind == SpellSkill.EffectKind.STRIKE and phase == SpellCaster.Phase.READY:
-		_show_preview(SpellSkill.EffectKind.STRIKE, skill.color_main, skill.color_accent, skill.width_for(caster.level))
+	if skill.effect_kind in [SpellSkill.EffectKind.STRIKE, SpellSkill.EffectKind.BLACK_HOLE] and phase == SpellCaster.Phase.READY:
+		var rad := skill.width_for(caster.level) * (1.28 if caster.spread_mode else 0.92)
+		_show_preview(skill.effect_kind, skill.color_main, skill.color_accent, rad)
 	elif skill.effect_kind == SpellSkill.EffectKind.NOVA and phase in [SpellCaster.Phase.CAST, SpellCaster.Phase.CHALLENGE, SpellCaster.Phase.CHARGE]:
 		_show_preview(SpellSkill.EffectKind.NOVA, skill.color_main, skill.color_accent, 2.6)
 	else:
@@ -85,10 +125,17 @@ func _hide_preview() -> void:
 
 
 func _update_preview(delta: float) -> void:
+	if _slash_guide and _slash_guide.visible and caster:
+		var yaw := caster._aim_yaw if caster.aim_airborne else caster._yaw
+		var pitch := caster.aim_pitch
+		var basis := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+		var fwd := basis * Vector3.FORWARD
+		_slash_guide.global_position = _player_pos() + Vector3.UP * 1.25 + fwd * 2.2
+		_slash_guide.global_basis = basis * Basis(Vector3.FORWARD, deg_to_rad(caster.slash_angle_deg))
 	if not _preview_mesh or not _preview_mesh.visible:
 		return
 	var pos := _player_pos()
-	if _preview_kind == SpellSkill.EffectKind.STRIKE and arsenal:
+	if _preview_kind in [SpellSkill.EffectKind.STRIKE, SpellSkill.EffectKind.BLACK_HOLE] and arsenal:
 		var yaw := caster._aim_yaw if (caster and caster.aim_airborne) else (caster._yaw if caster else 0.0)
 		var pitch := caster.aim_pitch if caster else 0.0
 		pos = arsenal.resolve_target_pos(_player_pos(), yaw, pitch, STRIKE_AIM_DISTANCE)
@@ -110,6 +157,8 @@ func _on_elemental_triggered(kind: int, level: int, origin: Vector3, target_pos:
 			_spawn_prison_fx(target_pos, level, skill.length_for(level), skill)
 		SpellSkill.EffectKind.SIPHON:
 			_spawn_siphon_fx(origin, skill.length_for(level), skill.duration_for(level), skill)
+		SpellSkill.EffectKind.BLACK_HOLE:
+			_spawn_black_hole_fx(target_pos, skill.length_for(level), skill.duration_for(level), skill)
 
 
 func _on_secondary_strike(_origin: Vector3, target_pos: Vector3, radius: float, skill: SpellSkill) -> void:
@@ -124,6 +173,8 @@ func _on_slash_wave_spawned(origin: Vector3, velocity: Vector3, width: float, ro
 
 func _on_cleared() -> void:
 	_hide_preview()
+	if _slash_guide:
+		_slash_guide.visible = false
 	for fx in _effects:
 		var root_node := fx.get("root") as Node
 		if is_instance_valid(root_node):
@@ -376,6 +427,50 @@ func _spawn_siphon_fx(origin: Vector3, radius: float, duration: float, skill: Sp
 	})
 
 
+func _spawn_black_hole_fx(target_pos: Vector3, radius: float, duration: float, skill: SpellSkill) -> void:
+	var r := radius if radius > 0.0 else 7.0
+	var dur := duration if duration > 0.0 else 4.5
+	var root_node := Node3D.new()
+	add_child(root_node)
+	root_node.global_position = target_pos
+
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.95
+	sm.height = 1.9
+	core.mesh = sm
+	var core_mat := StandardMaterial3D.new()
+	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core_mat.albedo_color = Color(0.03, 0.01, 0.06)
+	core.material_override = core_mat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_node.add_child(core)
+
+	var disc := _make_circle_quad(ART_OUTER, r * 0.65)
+	var disc_mat := disc.material_override as ShaderMaterial
+	_tint_circle(disc_mat, skill.color_main, skill.color_accent, 2.2)
+	root_node.add_child(disc)
+
+	var vortex := _make_particles(70, 0.9, 0.14, skill.color_accent, r * 0.75, -4.5)
+	root_node.add_child(vortex)
+
+	var light := _make_light(skill.color_main, 4.5, r * 2.2)
+	root_node.add_child(light)
+
+	_effects.append({
+		"type": &"black_hole",
+		"root": root_node,
+		"core": core,
+		"disc": disc,
+		"disc_mat": disc_mat,
+		"vortex": vortex,
+		"light": light,
+		"age": 0.0,
+		"duration": dur + 0.35,
+		"active_duration": dur,
+	})
+
+
 # ------------------------------------------------------------ cập nhật theo khung hình
 func _update_effects(delta: float) -> void:
 	for i in range(_effects.size() - 1, -1, -1):
@@ -400,6 +495,8 @@ func _update_effects(delta: float) -> void:
 				_tick_prison_fx(fx, age, dur)
 			&"siphon":
 				_tick_siphon_fx(fx, age, delta)
+			&"black_hole":
+				_tick_black_hole_fx(fx, age, delta)
 
 
 func _tick_nova_fx(fx: Dictionary, age: float) -> void:
@@ -473,6 +570,20 @@ func _tick_siphon_fx(fx: Dictionary, age: float, delta: float) -> void:
 	(fx["inner_mat"] as ShaderMaterial).set_shader_parameter("intensity", 1.8 * reveal * fade * pulse)
 	(fx["motes"] as GPUParticles3D).emitting = age < active_dur
 	(fx["light"] as OmniLight3D).light_energy = 2.2 * reveal * fade
+
+
+func _tick_black_hole_fx(fx: Dictionary, age: float, delta: float) -> void:
+	var active_dur: float = fx["active_duration"]
+	var reveal := SpellCurves.ease_out_back(clampf(age / 0.25, 0.0, 1.0), 1.0)
+	var fade := 1.0 - clampf((age - active_dur) / 0.35, 0.0, 1.0)
+	var pulse := 0.9 + 0.16 * sin(age * 8.0)
+	(fx["core"] as MeshInstance3D).scale = Vector3.ONE * (reveal * fade * pulse)
+	var disc := fx["disc"] as MeshInstance3D
+	disc.rotate_y(delta * 2.8)
+	disc.scale = Vector3.ONE * (reveal * fade)
+	(fx["disc_mat"] as ShaderMaterial).set_shader_parameter("intensity", 2.2 * reveal * fade)
+	(fx["vortex"] as GPUParticles3D).emitting = age < active_dur
+	(fx["light"] as OmniLight3D).light_energy = 4.5 * reveal * fade
 
 
 # ------------------------------------------------------------ dựng mesh & material

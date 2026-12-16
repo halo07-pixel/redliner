@@ -16,6 +16,7 @@ const SFX_DB := -4.0
 @export var barrage_rig: BarrageRig
 @export var elemental: ElementalArsenal
 @export var barrier: Barrier
+@export var kinetic: KineticGrasp
 
 var _pool: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
@@ -26,6 +27,12 @@ var _land: AudioStreamWAV
 var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
 var _bolt: AudioStreamWAV
+var _parry: AudioStreamWAV
+var _impact_drop: AudioStreamWAV
+var _stone_cleave: AudioStreamWAV
+var _stone_collapse: AudioStreamWAV
+var _kinetic_hum: AudioStreamWAV
+var _plunge_slam: AudioStreamWAV
 var _ward: Dictionary = {}
 var _elemental: Dictionary = {}
 
@@ -45,6 +52,12 @@ func _ready() -> void:
 	_charge = SoundSynth.make_spell_charge()
 	_beam = SoundSynth.make_spell_beam()
 	_bolt = SoundSynth.make_barrage_bolt()
+	_parry = SoundSynth.make_parry_ring()
+	_impact_drop = SoundSynth.make_impact_frame_drop()
+	_stone_cleave = SoundSynth.make_stone_cleave()
+	_stone_collapse = SoundSynth.make_stone_collapse()
+	_kinetic_hum = SoundSynth.make_kinetic_hum()
+	_plunge_slam = SoundSynth.make_plunge_slam()
 	for kind: StringName in [&"raise", &"upgrade", &"absorb", &"break"]:
 		_ward[kind] = SoundSynth.make_ward_sound(kind)
 	for ekind: int in [
@@ -53,6 +66,7 @@ func _ready() -> void:
 		SpellSkill.EffectKind.SLASH,
 		SpellSkill.EffectKind.PRISON,
 		SpellSkill.EffectKind.SIPHON,
+		SpellSkill.EffectKind.BLACK_HOLE,
 	]:
 		_elemental[ekind] = SoundSynth.make_elemental_sound(ekind)
 	_connect_signals()
@@ -61,6 +75,8 @@ func _ready() -> void:
 func _connect_signals() -> void:
 	if combat:
 		combat.attacked.connect(func() -> void: _play(_swing, -3.0))
+		combat.heavy_smashed.connect(func(_o: Vector3, _d: Vector3, _p: float) -> void: _play(_plunge_slam, -1.5))
+		combat.riposte_landed.connect(func(_o: Vector3, _d: Vector3) -> void: _play(_parry, -0.5))
 	if melee_hitbox:
 		melee_hitbox.hit_landed.connect(func(_hb: Hurtbox) -> void: _play_impact(melee_hitbox.damage))
 	if spell_hitbox:
@@ -73,6 +89,12 @@ func _connect_signals() -> void:
 	if spell_caster:
 		spell_caster.phase_changed.connect(_on_spell_phase_changed)
 		spell_caster.released.connect(func(_lvl: int, _yaw: float) -> void: _play(_beam, -2.0))
+		spell_caster.clash_triggered.connect(func(_pos: Vector3, _cnt: int) -> void: _play(_parry, -1.5))
+		spell_caster.riposte_cast.connect(func(_sk: SpellSkill, _lvl: int) -> void: _play(_parry, -0.5))
+	if kinetic:
+		kinetic.grasped.connect(func(_c: int) -> void: _play(_kinetic_hum, -3.5))
+		kinetic.launched.connect(func(_c: int, _t: Vector3) -> void: _play(_beam, -4.5))
+		kinetic.force_pulsed.connect(func(_o: Vector3, _c: int) -> void: _play(_parry, -2.0))
 	if barrage_rig:
 		barrage_rig.bolt_hit.connect(func(_i: int, _pos: Vector3, _dmg: float, _hb: Object) -> void:
 			_play(_bolt, -5.0))
@@ -86,6 +108,8 @@ func _connect_signals() -> void:
 		barrier.upgraded.connect(func(_lvl: int) -> void: _play(_ward[&"upgrade"], -3.0))
 		barrier.hit_absorbed.connect(func(_abs: float, _ov: float, _dir: Vector3) -> void:
 			_play(_ward[&"absorb"], -3.0))
+		barrier.parried.connect(func(_src: Node, _dmg: float) -> void:
+			_play(_parry, -1.0))
 		barrier.broken.connect(func() -> void: _play(_ward[&"break"], -2.0))
 
 
@@ -97,6 +121,22 @@ func _on_spell_phase_changed(phase: int, _level: int) -> void:
 func _play_impact(damage: float) -> void:
 	var tier := ImpactTier.level_for(damage)
 	_play(_impacts[mini(tier, _impacts.size() - 1)], -2.0)
+
+
+func play_impact_frame() -> void:
+	_play(_impact_drop, -1.5)
+
+
+func play_stone_cleave() -> void:
+	_play(_stone_cleave, -1.5)
+
+
+func play_stone_collapse() -> void:
+	_play(_stone_collapse, -2.0)
+
+
+func play_stone_chip() -> void:
+	_play(_stone_cleave, -8.5)
 
 
 func _play(stream: AudioStreamWAV, volume_db: float = SFX_DB) -> void:

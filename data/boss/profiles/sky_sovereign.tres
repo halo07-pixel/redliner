@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BossProfile" load_steps=9 format=3]
+[gd_resource type="Resource" script_class="BossProfile" load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy/boss_profile.gd" id="1_profile"]
 [ext_resource type="Resource" path="res://data/world/ember_citadel.tres" id="2_theme"]
@@ -8,21 +8,27 @@
 [ext_resource type="Resource" path="res://data/boss/jump_slam.tres" id="6_jump"]
 [ext_resource type="Resource" path="res://data/boss/sky_dive.tres" id="7_dive"]
 [ext_resource type="Resource" path="res://data/boss/sky_barrage.tres" id="8_barrage"]
+[ext_resource type="Resource" path="res://data/boss/sky_slash.tres" id="9_slash"]
+[ext_resource type="Resource" path="res://data/boss/sky_orbs.tres" id="10_orbs"]
+[ext_resource type="Resource" path="res://data/boss/sky_beam_sweep.tres" id="11_beam"]
 
 [resource]
 script = ExtResource("1_profile")
 id = &"sky_sovereign"
 display_name = "Thiên Khôi"
-max_health = 450.0
-model_scale = 1.7
-chase_speed = 3.5
-enraged_speed_multiplier = 1.45
+max_health = 520.0
+model_scale = 1.78
+chase_speed = 3.6
+enraged_speed_multiplier = 1.42
 enrage_fraction = 0.5
-body_color = Color(0.78, 0.81, 0.86, 1)
-joint_color = Color(0.86, 0.66, 0.22, 1)
-eye_color = Color(1, 0.78, 0.18, 1)
+trait_kind = 3
+poise_max = 110.0
+aerial_phase2 = true
+body_color = Color(0.82, 0.84, 0.89, 1)
+joint_color = Color(0.84, 0.64, 0.2, 1)
+eye_color = Color(1, 0.8, 0.2, 1)
 glow_color = Color(1, 0.72, 0.22, 1)
 preferred_theme = ExtResource("2_theme")
 model_scene = ExtResource("3_model")
 override_colors = false
-attacks = Array[Resource]([ExtResource("4_slam"), ExtResource("5_combo"), ExtResource("6_jump"), ExtResource("7_dive"), ExtResource("8_barrage")])
+attacks = Array[Resource]([ExtResource("4_slam"), ExtResource("5_combo"), ExtResource("6_jump"), ExtResource("7_dive"), ExtResource("8_barrage"), ExtResource("9_slash"), ExtResource("10_orbs"), ExtResource("11_beam")])

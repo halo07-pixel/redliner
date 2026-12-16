@@ -7,6 +7,8 @@ extends Area3D
 signal hit_received(damage: float, impulse: Vector3, source: Node)
 
 @export var health: Health
+## Hệ số nhân sát thương riêng của vùng Hurtbox này (vd: 1.5 cho lõi yếu điểm trên ngực Boss Khổng Lồ).
+@export var damage_scale: float = 1.0
 ## Kết giới chắn đòn trước khi trừ máu (chỉ người chơi gán; boss để trống).
 @export var barrier: Barrier
 
@@ -21,6 +23,10 @@ func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) ->
 	if barrier:
 		var origin := (source as Node3D).global_position if source is Node3D else Vector3.INF
 		damage = barrier.intercept(damage, origin, Vector3.ZERO, impulse)
+	damage *= damage_scale
+	var filter_owner := health.get_parent() if health else get_parent()
+	if filter_owner and filter_owner.has_method(&"filter_incoming_damage"):
+		damage = float(filter_owner.call(&"filter_incoming_damage", damage, source, self))
 	if health:
 		health.take_damage(damage, source)
 	hit_received.emit(damage, impulse, source)

@@ -4,6 +4,7 @@ extends Area3D
 ## truyền `self` làm `source` khi gọi `Hurtbox.hit` để `Barrier` tính chuẩn cung chắn ±70°.
 
 const HURTBOX_MASK := 2
+const ENEMY_HURTBOX_MASK := 4
 const ENVIRONMENT_MASK := 1 | 16
 
 @export var speed: float = 16.0
@@ -20,6 +21,7 @@ var target: Node3D
 
 var _age: float = 0.0
 var _hit_done: bool = false
+var _reflected: bool = false
 var _shape: SphereShape3D
 var _core_mesh: MeshInstance3D
 var _aura_mesh: MeshInstance3D
@@ -29,6 +31,7 @@ var _aura_mat: StandardMaterial3D
 
 
 func _ready() -> void:
+	add_to_group(&"boss_projectile")
 	collision_layer = 0
 	collision_mask = HURTBOX_MASK
 	monitoring = true
@@ -77,7 +80,8 @@ func _physics_process(delta: float) -> void:
 	var next_pos := prev_pos + velocity * delta
 	var space := get_world_3d().direct_space_state if get_world_3d() else null
 	if space:
-		var hurt_query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, HURTBOX_MASK)
+		var scan_mask := ENEMY_HURTBOX_MASK if _reflected else HURTBOX_MASK
+		var hurt_query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, scan_mask)
 		hurt_query.collide_with_areas = true
 		hurt_query.collide_with_bodies = false
 		var hurt_hit := space.intersect_ray(hurt_query)
@@ -94,6 +98,12 @@ func _physics_process(delta: float) -> void:
 			env_query.exclude = [(source as CollisionObject3D).get_rid()]
 		var env_hit := space.intersect_ray(env_query)
 		if not env_hit.is_empty() and env_hit.get("collider") is StaticBody3D:
+			var col_obj := env_hit.get("collider") as Object
+			var hit_pos := env_hit.get("position", next_pos) as Vector3
+			var hit_nrm := env_hit.get("normal", Vector3.UP) as Vector3
+			if col_obj is DestructibleProp and (col_obj as DestructibleProp).is_intact():
+				(col_obj as DestructibleProp).apply_impact(damage * 0.9, prev_pos, speed * 0.55, color)
+			_emit_env_fx(hit_pos, hit_nrm)
 			_despawn()
 			return
 
@@ -115,6 +125,15 @@ func _on_area_entered(area: Area3D) -> void:
 func _apply_hit(hurtbox: Hurtbox, impact_pos: Vector3) -> void:
 	if _hit_done:
 		return
+	if _reflected and (hurtbox.collision_layer & ENEMY_HURTBOX_MASK) == 0:
+		return
+	if not _reflected and (hurtbox.collision_layer & HURTBOX_MASK) == 0:
+		return
+	if not _reflected and hurtbox.barrier and hurtbox.barrier.is_up() and hurtbox.barrier.in_parry_window():
+		var to_proj := global_position - hurtbox.global_position
+		if WardModel.arc_blocks(to_proj, hurtbox.barrier.facing_direction()):
+			_reflect_from(hurtbox.barrier, hurtbox)
+			return
 	_hit_done = true
 	var dir := velocity.normalized() if velocity.length_squared() > 0.0001 else Vector3.FORWARD
 	var flat_offset := Vector3(impact_pos.x - hurtbox.global_position.x, 0.0, impact_pos.z - hurtbox.global_position.z)
@@ -128,6 +147,77 @@ func _apply_hit(hurtbox: Hurtbox, impact_pos: Vector3) -> void:
 	var push_dir := flat_dir.normalized() if flat_dir.length_squared() > 0.0001 else dir
 	hurtbox.hit(damage, push_dir * knockback, self)
 	_despawn()
+
+
+func _reflect_from(barrier: Barrier, player_hurtbox: Hurtbox) -> void:
+	_reflected = true
+	_age = 0.0
+	collision_mask = ENEMY_HURTBOX_MASK
+	speed *= 1.6
+	damage *= 2.0
+	color = Color(0.98, 0.90, 0.35)
+	var reflect_dir := -velocity.normalized()
+	var origin_boss := source
+	if is_instance_valid(origin_boss):
+		var aim_pt := origin_boss.global_position + Vector3.UP * 1.6
+		if origin_boss.has_method(&"get_lock_point"):
+			aim_pt = origin_boss.call(&"get_lock_point")
+		var to_boss := aim_pt - global_position
+		if to_boss.length_squared() > 0.001:
+			reflect_dir = to_boss.normalized()
+		target = origin_boss
+	source = player_hurtbox.get_parent() as Node3D if player_hurtbox else null
+	velocity = reflect_dir * speed
+	_orient_along(reflect_dir)
+	_sync_visuals()
+	barrier.notify_parried_projectile(self, damage)
+
+
+func _emit_env_fx(pos: Vector3, normal: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var burst := get_tree().get_first_node_in_group(&"impact_burst_fx")
+	if burst and burst.has_method(&"spawn_starburst"):
+		burst.call(&"spawn_starburst", pos, color, Color.WHITE, clampf(radius * 3.2, 0.9, 1.8), get_instance_id() & 255)
+		burst.call(&"spawn_ground_smoke", pos, 1.1)
+	if normal.y > 0.65:
+		var gp := get_tree().get_first_node_in_group(&"ground_physics_fx")
+		if gp and gp.has_method(&"spawn_crater"):
+			gp.call(&"spawn_crater", pos, 1.6, 0.35, color, get_instance_id() & 255)
+
+
+func shatter_by_clash(burst_color: Color = Color.TRANSPARENT) -> void:
+	if _hit_done:
+		return
+	_hit_done = true
+	if is_inside_tree():
+		var col := burst_color if burst_color.a > 0.01 else color
+		var burst := get_tree().get_first_node_in_group(&"impact_burst_fx")
+		if burst and burst.has_method(&"spawn_starburst"):
+			burst.call(&"spawn_starburst", global_position, col, Color.WHITE, clampf(radius * 3.8, 1.2, 2.2), get_instance_id() & 255)
+	_despawn()
+
+
+func deflect_toward(new_dir: Vector3, attacker_node: Node3D, speed_mult: float = 1.45) -> void:
+	if _hit_done:
+		return
+	_reflected = true
+	_age = 0.0
+	collision_mask = ENEMY_HURTBOX_MASK
+	speed *= clampf(speed_mult, 1.0, 2.2)
+	damage *= 1.65
+	color = Color(0.95, 0.88, 0.35)
+	var d := new_dir.normalized() if new_dir.length_squared() > 0.0001 else -velocity.normalized()
+	if is_instance_valid(source) and source.has_method(&"get_lock_point") and new_dir.length_squared() <= 0.0001:
+		var aim_pt: Vector3 = source.call(&"get_lock_point")
+		d = (aim_pt - global_position).normalized()
+		target = source
+	else:
+		target = source if is_instance_valid(source) else null
+	source = attacker_node
+	velocity = d * speed
+	_orient_along(d)
+	_sync_visuals()
 
 
 func _despawn() -> void:

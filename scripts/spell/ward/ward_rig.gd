@@ -37,6 +37,11 @@ const SHARD_LIFETIME := 0.6
 const SHARD_SPEED_MIN := 1.2
 const SHARD_SPEED_MAX := 3.2
 const SHARD_SIZE := 0.05
+const HEX_COUNT := 7
+const HEX_RADIUS := 0.22
+const HEX_FLASH_TIME := 0.26
+const HEX_COLOR_BLOCK := Color(0.45, 0.92, 1.0)
+const HEX_COLOR_PARRY := Color(1.0, 0.90, 0.35)
 
 @export var tint: Color = Color(1.0, 0.78, 0.3)
 @export var accent: Color = Color(1.0, 0.97, 0.8)
@@ -57,6 +62,10 @@ class Layer extends RefCounted:
 var _layers: Array[Layer] = []
 var _pivot: Node3D
 var _shards: CPUParticles3D
+var _hex_root: Node3D
+var _hex_tiles: Array[MeshInstance3D] = []
+var _hex_mat: StandardMaterial3D
+var _hex_age: float = -1.0
 var _barrier: Barrier
 var _age: float = 0.0
 var _fall_age: float = -1.0
@@ -90,6 +99,7 @@ func _ready() -> void:
 		layer.node = node
 		_layers.append(layer)
 	_build_shards()
+	_build_hex_cluster()
 
 
 func _build_shards() -> void:
@@ -121,11 +131,63 @@ func _build_shards() -> void:
 	_pivot.add_child(_shards)
 
 
+func _build_hex_cluster() -> void:
+	_hex_root = Node3D.new()
+	_hex_root.visible = false
+	_pivot.add_child(_hex_root)
+	_hex_mat = StandardMaterial3D.new()
+	_hex_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hex_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hex_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_hex_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_hex_mat.albedo_color = Color(HEX_COLOR_BLOCK, 0.0)
+	_hex_mat.emission_enabled = true
+	_hex_mat.emission = HEX_COLOR_BLOCK
+	_hex_mat.emission_energy_multiplier = 2.0
+	var hex_mesh := _make_hex_ring_mesh(HEX_RADIUS, 0.032)
+	var offsets: Array[Vector2] = [Vector2.ZERO]
+	var step := HEX_RADIUS * 1.62
+	for i in 6:
+		var ang := TAU * float(i) / 6.0 + PI / 6.0
+		offsets.append(Vector2(cos(ang), sin(ang)) * step)
+	for off in offsets:
+		var mi := MeshInstance3D.new()
+		mi.mesh = hex_mesh
+		mi.material_override = _hex_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(off.x, off.y, 0.0)
+		_hex_root.add_child(mi)
+		_hex_tiles.append(mi)
+
+
+func _make_hex_ring_mesh(outer_r: float, width: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var inner_r := maxf(outer_r - width, 0.02)
+	for i in 6:
+		var a0 := TAU * float(i) / 6.0
+		var a1 := TAU * float(i + 1) / 6.0
+		var o0 := Vector3(cos(a0) * outer_r, sin(a0) * outer_r, 0.0)
+		var o1 := Vector3(cos(a1) * outer_r, sin(a1) * outer_r, 0.0)
+		var i0 := Vector3(cos(a0) * inner_r, sin(a0) * inner_r, 0.0)
+		var i1 := Vector3(cos(a1) * inner_r, sin(a1) * inner_r, 0.0)
+		st.add_vertex(i0)
+		st.add_vertex(o0)
+		st.add_vertex(o1)
+		st.add_vertex(i0)
+		st.add_vertex(o1)
+		st.add_vertex(i1)
+	st.generate_normals()
+	return st.commit()
+
+
 func bind(barrier: Barrier) -> void:
 	_barrier = barrier
 	barrier.raised.connect(_on_raised)
 	barrier.upgraded.connect(_on_upgraded)
 	barrier.hit_absorbed.connect(_on_hit)
+	if barrier.has_signal(&"parried"):
+		barrier.parried.connect(_on_parried)
 	barrier.broken.connect(_on_broken)
 	barrier.expired.connect(_on_expired)
 
@@ -201,10 +263,33 @@ func _on_hit(_absorbed: float, _overflow: float, direction: Vector3) -> void:
 		hit_layer.flash = HIT_FLASH
 		hit_layer.ripple_age = 0.0
 		hit_layer.ripple_pos = _ripple_point(direction)
+	_trigger_hex_cluster(direction, _barrier != null and _barrier.was_parried())
 	var left_now := _barrier.model.layers_left() if _barrier and _barrier.model else 0
 	for slot in range(left_now, _left):
 		_break_layer(_layer_at_slot(slot))
 	_left = left_now
+
+
+func _on_parried(_source: Node, _dmg: float) -> void:
+	_trigger_hex_cluster(-facing_from_barrier(), true)
+
+
+func facing_from_barrier() -> Vector3:
+	return _barrier.facing_direction() if _barrier else Vector3.FORWARD
+
+
+func _trigger_hex_cluster(direction: Vector3, is_parry: bool) -> void:
+	if _hex_root == null or _hex_mat == null:
+		return
+	var rp := _ripple_point(direction)
+	var depth := WardModel.layer_depth(maxi(_left - 1, 0))
+	_hex_root.position = Vector3(rp.x * 0.75, -rp.y * 0.75, -(DISC_DISTANCE + depth + 0.08))
+	var col := HEX_COLOR_PARRY if is_parry else HEX_COLOR_BLOCK
+	_hex_mat.emission = col
+	_hex_mat.albedo_color = Color(col, 0.95)
+	_hex_root.scale = Vector3.ONE * (1.25 if is_parry else 0.95)
+	_hex_root.visible = true
+	_hex_age = 0.0
 
 
 func _on_broken() -> void:
@@ -247,6 +332,7 @@ func _ripple_point(direction: Vector3) -> Vector2:
 
 # ------------------------------------------------------------------ mỗi khung
 func _process(delta: float) -> void:
+	_update_hex_cluster(delta)
 	if not _up:
 		return
 	_age += delta
@@ -259,6 +345,20 @@ func _process(delta: float) -> void:
 			gone = false
 	if gone and (_fall_age >= 0.0 or _left == 0):
 		_up = false
+
+
+func _update_hex_cluster(delta: float) -> void:
+	if _hex_age < 0.0 or _hex_root == null:
+		return
+	_hex_age += delta
+	var t := clampf(_hex_age / HEX_FLASH_TIME, 0.0, 1.0)
+	if t >= 1.0:
+		_hex_age = -1.0
+		_hex_root.visible = false
+		return
+	var fade := 1.0 - pow(t, 1.4)
+	_hex_mat.albedo_color.a = 0.95 * fade
+	_hex_root.scale = Vector3.ONE * lerpf(0.85, 1.45, SpellCurves.ease_out_cubic(t))
 
 
 func _face(delta: float) -> void:

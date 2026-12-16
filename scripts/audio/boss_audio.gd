@@ -4,7 +4,7 @@ extends Node
 
 const POOL_SIZE := 4
 const UNIT_SIZE := 6.0
-const MAX_DISTANCE := 60.0
+const MAX_DISTANCE := 110.0
 const SFX_DB := -2.0
 
 @export var boss: Boss:
@@ -17,6 +17,10 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _next_player: int = 0
 var _roar: AudioStreamWAV
 var _slam: AudioStreamWAV
+var _guard_sfx: AudioStreamWAV
+var _summon_sfx: AudioStreamWAV
+var _stagger_sfx: AudioStreamWAV
+var _buff_sfx: AudioStreamWAV
 var _impacts: Array[AudioStreamWAV] = []
 var _bound: Boss
 
@@ -32,6 +36,10 @@ func _ready() -> void:
 		_pool.append(p)
 	_roar = SoundSynth.make_boss_roar()
 	_slam = SoundSynth.make_boss_slam()
+	_guard_sfx = SoundSynth.make_boss_tactical_sound(&"guard")
+	_summon_sfx = SoundSynth.make_boss_tactical_sound(&"summon")
+	_stagger_sfx = SoundSynth.make_boss_tactical_sound(&"stagger")
+	_buff_sfx = SoundSynth.make_boss_tactical_sound(&"buff")
 	for tier in [ImpactTier.Level.LIGHT, ImpactTier.Level.MEDIUM, ImpactTier.Level.HEAVY]:
 		_impacts.append(SoundSynth.make_impact(tier))
 	if boss:
@@ -54,6 +62,10 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 	_bound.phase_changed.connect(_on_phase_changed)
 	_bound.ground_impact.connect(_on_ground_impact)
 	_bound.defeated.connect(_on_defeated)
+	if _bound.has_signal(&"staggered"):
+		_bound.connect(&"staggered", _on_staggered)
+	if _bound.has_signal(&"tactical_cue"):
+		_bound.connect(&"tactical_cue", _on_tactical_cue)
 	if _bound.health:
 		_bound.health.damaged.connect(_on_damaged)
 
@@ -68,6 +80,10 @@ func _disconnect_bound() -> void:
 		_bound.ground_impact.disconnect(_on_ground_impact)
 	if _bound.defeated.is_connected(_on_defeated):
 		_bound.defeated.disconnect(_on_defeated)
+	if _bound.has_signal(&"staggered") and _bound.is_connected(&"staggered", _on_staggered):
+		_bound.disconnect(&"staggered", _on_staggered)
+	if _bound.has_signal(&"tactical_cue") and _bound.is_connected(&"tactical_cue", _on_tactical_cue):
+		_bound.disconnect(&"tactical_cue", _on_tactical_cue)
 	if _bound.health and _bound.health.damaged.is_connected(_on_damaged):
 		_bound.health.damaged.disconnect(_on_damaged)
 	_bound = null
@@ -86,6 +102,24 @@ func _on_ground_impact(at: Vector3, strength: float) -> void:
 func _on_defeated() -> void:
 	if is_instance_valid(_bound):
 		_play_at(_roar, _bound.global_position + Vector3.UP * 1.5, -1.0, 0.72)
+
+
+func _on_staggered(active: bool) -> void:
+	if active and is_instance_valid(_bound):
+		_play_at(_stagger_sfx, _bound.global_position + Vector3.UP * 1.6, 0.0, 0.95)
+
+
+func _on_tactical_cue(cue: StringName) -> void:
+	if not is_instance_valid(_bound):
+		return
+	var pos := _bound.global_position + Vector3.UP * 1.6
+	match cue:
+		&"guard":
+			_play_at(_guard_sfx, pos, -1.0, 1.0)
+		&"summon":
+			_play_at(_summon_sfx, pos, -1.0, 1.0)
+		&"buff":
+			_play_at(_buff_sfx, pos, -1.0, 1.0)
 
 
 func _on_damaged(amount: float, _source: Node) -> void:
