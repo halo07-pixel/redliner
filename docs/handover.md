@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-16 (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)**, kế tiếp **tạo hình đại trụ M1.3a & vòm sập M1.3b**).
+> Cập nhật lần cuối: 2026-12-16 (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi mới tạo hình đại trụ `RUIN_WALL`/`RUNE_PILLAR`).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ---
@@ -84,7 +84,9 @@
     - Đặt 4 `RUIN_WALL` (`5.2 x 2.5 x 1.05 m`, `42.0 HP`) ở 4 góc chéo `45°/135°/225°/315°`, `r = 20.5 m` trên Map 1; tổng `DestructibleProp` trên Map 1 tăng từ `6` lên `10` (cập nhật đúng số lượng ở `ground_pillar_physics_test.gd` và `destructible_prop_test.gd`, giữ nguyên tiêu chí test).
     - Phá cả 4 tường cùng lúc nằm gọn trong `MAX_ACTIVE_DEBRIS = 48`; đo lại M1.1a cho cả 3 Boss ở `50.0 m`: kẹt `1.1%` (*Thiết Khôi*), `1.6%` (*Băng Vệ*), `1.4%` (*Thiên Khôi*), chạm lan can `0` lần.
     - **Chẩn đoán spike p99 có tải (> 8 ms):** Qua tách lớp 4 kịch bản, `ElementalSpellFx` khởi tạo mới `GradientTexture1D/2D`, `ParticleProcessMaterial`, `ShaderMaterial` và `OmniLight3D` trên frame xuất chiêu là nguồn gây spike `13.1–13.8 ms` định kỳ (cần pool/prewarm ở đợt tối ưu riêng, chưa tối ưu mù).
-  - **Kế tiếp:** **M1.3a (Phần 2)** (tạo hình chi tiết lại đại trụ `RUNE_PILLAR` trên Map 1), sau đó **M1.3b** (vòm sập theo kịch bản).
+    - **Quyết định sau khi chơi thử (2026-12-16):** không giật khi chơi thật nên **hủy** đợt tối ưu p99 và pool hạt phép (4 probe giữ ở `tools/perf/` để tham chiếu, không còn việc chờ). Phản hồi: sân hơi chật, đâm tường chưa thật.
+  - **Kế tiếp (nhánh `feature/map1-scale-impact`, chờ duyệt từng việc):** (A) nới bán kính sân Map 1 lên `58–60 m`, bố trí lại tường/đại trụ, đo lại 3 Boss; (B) tăng cường độ hiệu ứng đâm tường theo tốc độ va chạm (vẫn không ragdoll, không trừ máu). Sau khi duyệt A và B mới tạo hình lại đại trụ `RUNE_PILLAR` (giữ va chạm `2.2 x 7.4 x 2.2`, `MAX_ACTIVE_DEBRIS = 48`), sau đó M1.3b (vòm sập theo kịch bản).
+  - **Lưu ý test khi gộp:** `tests/map1_m1_1a_test.gd` chập chờn giữa các lần chạy headless trên Linux cloud (3 lần: 2 đạt, 1 fail ở phép so sánh `r=48` của Thiên Khôi: kẹt `43,4%` so với ngưỡng `< 20%`; ở `r=50` luôn đạt, `1,8–4,3%`). Chỉ số Boss dao động theo lần chạy, nên khi đổi bán kính cần đo nhiều lần.
 - **Title Screen & Lưu tiến trình**: Chưa có Title Screen 3D và `SaveManager` (thuộc Milestone 3-4).
 - **Nội dung mở rộng**: Đã có 3 Boss + `TrainingDummy` (Đợt 2A) và 8 phép thuật (Đợt 2B); mới có 1 vũ khí (`baton`), sẽ mở rộng thêm vũ khí & cơ chế mở khóa qua Boss Rush ở Milestone 3.
 - **Bộ Skill & Trần File**:
