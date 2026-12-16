@@ -1,7 +1,7 @@
 class_name PhysicsDebris
 extends RigidBody3D
 ## Mảnh đá / khối cột vật lý tương tác (layer 7 PhysicsDebris = 64):
-## - Va chạm với mặt đất (16), công trình (1), Boss (32) và các mảnh khác (64);
+## - Va chạm với công trình (1), xương ragdoll (2), PlayerBody (8), mặt đất (16), Boss (32) và mảnh khác (64);
 ##   không nằm trong collision_mask mặc định của PlayerBody nên không làm kẹt nhân vật khi chạy/lăn.
 ## - Hỗ trợ: (1) Khối thân cột đổ đè Boss (`set_slam_payload`), (2) Đạn đá ném/đánh văng (`arm_projectile`),
 ##   và (3) Nhấc quỹ đạo bởi Từ Lực (`set_kinetic_held`).
@@ -10,10 +10,22 @@ signal slammed(world_pos: Vector3, strength: float, is_heavy: bool)
 signal hit_enemy(hurtbox: Hurtbox, pos: Vector3, damage: float)
 
 const DEBRIS_LAYER := 64
-const DEBRIS_MASK := 1 | 16 | 32 | 64
+const DEBRIS_MASK := 1 | 2 | 8 | 16 | 32 | 64
 const ENEMY_HURTBOX_MASK := 4
 const PROJECTILE_MIN_SPEED := 8.5
 const SLAM_MIN_SPEED := 4.5
+const _PHI := 1.618033988749895
+const _ICO_VERTS: Array[Vector3] = [
+	Vector3(-1.0, _PHI, 0.0), Vector3(1.0, _PHI, 0.0), Vector3(-1.0, -_PHI, 0.0), Vector3(1.0, -_PHI, 0.0),
+	Vector3(0.0, -1.0, _PHI), Vector3(0.0, 1.0, _PHI), Vector3(0.0, -1.0, -_PHI), Vector3(0.0, 1.0, -_PHI),
+	Vector3(_PHI, 0.0, -1.0), Vector3(_PHI, 0.0, 1.0), Vector3(-_PHI, 0.0, -1.0), Vector3(-_PHI, 0.0, 1.0),
+]
+const _ICO_TRIS: Array[Vector3i] = [
+	Vector3i(0, 11, 5), Vector3i(0, 5, 1), Vector3i(0, 1, 7), Vector3i(0, 7, 10), Vector3i(0, 10, 11),
+	Vector3i(1, 5, 9), Vector3i(5, 11, 4), Vector3i(11, 10, 2), Vector3i(10, 7, 6), Vector3i(7, 1, 8),
+	Vector3i(3, 9, 4), Vector3i(3, 4, 2), Vector3i(3, 2, 6), Vector3i(3, 6, 8), Vector3i(3, 8, 9),
+	Vector3i(4, 9, 5), Vector3i(2, 4, 11), Vector3i(6, 2, 10), Vector3i(8, 6, 7), Vector3i(9, 8, 1),
+]
 
 var is_heavy_section: bool = false
 var armed_damage: float = 0.0
@@ -30,6 +42,7 @@ var _hit_ids: Dictionary = {}
 var _sensor: Area3D
 var _sensor_shape: BoxShape3D
 var _fade_tween: Tween
+var _visual_mesh: MeshInstance3D
 
 
 func _ready() -> void:
@@ -43,7 +56,38 @@ func _ready() -> void:
 		body_entered.connect(_on_body_entered)
 
 
-func configure_shape(size: Vector3, mat: Material, p_mass: float = 18.0, heavy_section: bool = false) -> void:
+static func build_faceted_rock(size: Vector3, seed_val: int = 1) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(seed_val)
+	var half := size * 0.5
+	var norm_inv := 1.0 / sqrt(1.0 + _PHI * _PHI)
+	var pts := PackedVector3Array()
+	pts.resize(_ICO_VERTS.size())
+	for i in _ICO_VERTS.size():
+		# Bounded radial perturbation keeps icosahedron strictly convex across all faces.
+		var r_mul := rng.randf_range(0.88, 1.02)
+		var u := _ICO_VERTS[i] * norm_inv * r_mul
+		pts[i] = Vector3(u.x * half.x, u.y * half.y, u.z * half.z)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tri in _ICO_TRIS:
+		var va := pts[tri.x]
+		var vb := pts[tri.y]
+		var vc := pts[tri.z]
+		var centroid := (va + vb + vc) / 3.0
+		if (vc - va).cross(vb - va).dot(centroid) < 0.0:
+			var tmp := vb
+			vb = vc
+			vc = tmp
+		st.add_vertex(va)
+		st.add_vertex(vb)
+		st.add_vertex(vc)
+	st.generate_normals()
+	return {"mesh": st.commit(), "points": pts}
+
+
+func configure_shape(size: Vector3, mat: Material, p_mass: float = 18.0, heavy_section: bool = false,
+		faceted: bool = false, shape_seed: int = 0) -> void:
 	is_heavy_section = heavy_section
 	mass = maxf(p_mass, 1.0)
 	linear_damp = 0.35
@@ -54,17 +98,26 @@ func configure_shape(size: Vector3, mat: Material, p_mass: float = 18.0, heavy_s
 	physics_material_override = phys_mat
 
 	var col := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = size
-	col.shape = bs
-	add_child(col)
-
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	if faceted or not heavy_section:
+		var use_seed := shape_seed if shape_seed != 0 else int(absf(size.x * 131.0 + size.y * 257.0 + size.z * 521.0)) + get_instance_id()
+		var rock := build_faceted_rock(size, use_seed)
+		var conv := ConvexPolygonShape3D.new()
+		conv.points = rock["points"] as PackedVector3Array
+		col.shape = conv
+		mi.mesh = rock["mesh"] as ArrayMesh
+	else:
+		var bs := BoxShape3D.new()
+		bs.size = size
+		col.shape = bs
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+
+	add_child(col)
 	mi.material_override = mat
 	add_child(mi)
+	_visual_mesh = mi
 
 	_ensure_sensor(size + Vector3(0.32, 0.32, 0.32))
 
@@ -118,6 +171,9 @@ func set_kinetic_held(held: bool) -> void:
 		if _fade_tween and _fade_tween.is_valid():
 			_fade_tween.kill()
 		scale = Vector3.ONE
+		if _visual_mesh:
+			_visual_mesh.scale = Vector3.ONE
+		freeze = false
 	else:
 		gravity_scale = 1.0
 		linear_damp = 0.35
@@ -145,7 +201,9 @@ func fade_and_free(delay: float = 0.0, fade_time: float = 0.45) -> void:
 		if _sensor:
 			_sensor.set_deferred(&"monitoring", false)
 	)
-	_fade_tween.tween_property(self, "scale", Vector3.ONE * 0.01, maxf(fade_time, 0.08))
+	var fade_target: Node3D = _visual_mesh if _visual_mesh else self
+	var end_scale := Vector3.ZERO if fade_target != self else Vector3.ONE * 0.05
+	_fade_tween.tween_property(fade_target, "scale", end_scale, maxf(fade_time, 0.08))
 	_fade_tween.tween_callback(queue_free)
 
 

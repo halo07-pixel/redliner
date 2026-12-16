@@ -23,7 +23,7 @@ func _test_prop_shatter_and_restore() -> void:
 	director.set_boss_ai_enabled(false)
 
 	var props := get_nodes_in_group(&"destructible_prop")
-	_check(props.size() == 6, "TWILIGHT_RUINS co 6 DestructibleProp (%d)" % props.size())
+	_check(props.size() == 10, "TWILIGHT_RUINS co 10 DestructibleProp: 6 tru + 4 tuong vo (%d)" % props.size())
 	if props.is_empty():
 		world.queue_free()
 		return
@@ -52,7 +52,7 @@ func _test_prop_shatter_and_restore() -> void:
 	for n in restored:
 		if n is DestructibleProp and (n as DestructibleProp).is_intact():
 			intact_count += 1
-	_check(intact_count == 6, "reset_encounter khoi phuc du 6 tru nguyen ven (%d)" % intact_count)
+	_check(intact_count == 10, "reset_encounter khoi phuc du 10 cong trinh nguyen ven (%d)" % intact_count)
 
 	world.queue_free()
 	await process_frame

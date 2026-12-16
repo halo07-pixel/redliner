@@ -10,14 +10,21 @@ signal chipped(prop: DestructibleProp, impact_pos: Vector3, color: Color)
 signal cleaved(prop: DestructibleProp, cut_pos: Vector3, cut_normal: Vector3, top_chunk: RigidBody3D)
 signal debris_slammed(impact_pos: Vector3, strength: float)
 
-enum VisualKind { RUNE_PILLAR, FROST_CRYSTAL }
+enum VisualKind { RUNE_PILLAR, FROST_CRYSTAL, RUIN_WALL }
 
 const DEBRIS_LIFE := 8.0
+const TOP_CHUNK_LIFE := 10.0
+const EXTRACTED_CHUNK_LIFE := 9.0
 const RUBBLE_LIFE := 2.4
+const CHIP_RUBBLE_COUNT := 3
+const CHIP_RUBBLE_LIFE := 1.6
+const CHIP_RUBBLE_FADE := 0.35
 const DEBRIS_FADE := 0.55
 const DEBRIS_LAYER := 0
-const DEBRIS_MASK := 1 | 16
+const DEBRIS_MASK := 1 | 8 | 16
 const INTERACTIVE_SHARD_COUNT := 4
+const MAX_ACTIVE_DEBRIS := 48
+const GROUP_PROP_DEBRIS := &"prop_debris"
 
 @export var max_health: float = 70.0
 @export var prop_size: Vector3 = Vector3(2.1, 6.8, 2.1)
@@ -104,6 +111,7 @@ func cleave(cut_origin: Vector3, cut_normal: Vector3, impulse: Vector3 = Vector3
 	top_chunk.set_slam_payload(34.0, 35.0)
 	parent.add_child(top_chunk)
 	top_chunk.global_position = global_position + Vector3(0.0, cut_y + top_h * 0.5 + 0.06, 0.0)
+	top_chunk.rotation = rotation
 
 	var nrm := cut_normal.normalized() if cut_normal.length_squared() > 0.001 else Vector3(0.25, 0.85, 0.25).normalized()
 	var push := impulse if impulse.length_squared() > 0.01 else Vector3(nrm.x, 0.0, nrm.z).normalized() * 8.5
@@ -118,11 +126,12 @@ func cleave(cut_origin: Vector3, cut_normal: Vector3, impulse: Vector3 = Vector3
 	top_chunk.slammed.connect(func(pos: Vector3, strength: float, _heavy: bool) -> void:
 		debris_slammed.emit(pos, strength)
 	)
-	top_chunk.fade_and_free(10.0, DEBRIS_FADE)
+	top_chunk.fade_and_free(TOP_CHUNK_LIFE, DEBRIS_FADE)
+	_register_prop_debris(top_chunk)
 	_extra_nodes.append(top_chunk)
 
 	var world_cut := global_position + Vector3(0.0, cut_y, 0.0)
-	_spawn_chip_rubble(world_cut, push.normalized(), 3, seam_col)
+	_spawn_chip_rubble(world_cut, push.normalized(), CHIP_RUBBLE_COUNT, seam_col)
 	cleaved.emit(self, world_cut, nrm, top_chunk)
 	return top_chunk
 
@@ -144,11 +153,12 @@ func extract_chunk(from_pos: Vector3) -> PhysicsDebris:
 	var dir := to_src.normalized() if to_src.length_squared() > 0.001 else Vector3.FORWARD
 	var chunk := PhysicsDebris.new()
 	var sz := Vector3(0.68, 0.62, 0.68)
-	chunk.configure_shape(sz, _body_mat, 16.0, false)
+	chunk.configure_shape(sz, _body_mat, 16.0, false, true, seed_value + 99)
 	parent.add_child(chunk)
 	chunk.global_position = global_position + dir * (prop_size.x * 0.55) + Vector3.UP * clampf(prop_size.y * 0.48, 0.8, 2.6)
 	chunk.linear_velocity = dir * 4.5 + Vector3.UP * 3.2
-	chunk.fade_and_free(9.0, DEBRIS_FADE)
+	chunk.fade_and_free(EXTRACTED_CHUNK_LIFE, DEBRIS_FADE)
+	_register_prop_debris(chunk)
 	_extra_nodes.append(chunk)
 	return chunk
 
@@ -214,10 +224,13 @@ func _build_physics_and_visuals() -> void:
 	glow_mat.emission_energy_multiplier = 2.4
 	glow_mat.roughness = 0.25
 
-	if visual_kind == VisualKind.FROST_CRYSTAL:
-		_build_crystal_mesh(glow_mat)
-	else:
-		_build_pillar_mesh(glow_mat)
+	match visual_kind:
+		VisualKind.FROST_CRYSTAL:
+			_build_crystal_mesh(glow_mat)
+		VisualKind.RUIN_WALL:
+			_build_ruin_wall_mesh(glow_mat)
+		_:
+			_build_pillar_mesh(glow_mat)
 
 
 func _build_pillar_mesh(glow_mat: StandardMaterial3D) -> void:
@@ -276,6 +289,50 @@ func _build_crystal_mesh(glow_mat: StandardMaterial3D) -> void:
 		_visual_root.add_child(spire)
 
 
+func _build_ruin_wall_mesh(glow_mat: StandardMaterial3D) -> void:
+	var plinth := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(prop_size.x * 1.06, 0.28, prop_size.z * 1.16)
+	plinth.mesh = pm
+	plinth.material_override = _body_mat
+	plinth.position = Vector3(0.0, 0.14, 0.0)
+	_visual_root.add_child(plinth)
+
+	# 4 đoạn tường đá nham nhở nối tiếp + trụ gờ hai đầu để dễ đọc hình dáng tường đổ.
+	var seg_heights := [0.96, 0.72, 0.86, 1.0]
+	var seg_w := prop_size.x / float(seg_heights.size())
+	for i in seg_heights.size():
+		var h := prop_size.y * float(seg_heights[i])
+		var block := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(seg_w * 0.96, h, prop_size.z * (0.94 if i % 2 == 0 else 1.02))
+		block.mesh = bm
+		block.material_override = _body_mat
+		var lx := -prop_size.x * 0.5 + seg_w * (float(i) + 0.5)
+		block.position = Vector3(lx, h * 0.5, 0.0)
+		_visual_root.add_child(block)
+
+	for end_sign: float in [-1.0, 1.0]:
+		var pier := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(prop_size.z * 1.15, prop_size.y * 1.04, prop_size.z * 1.24)
+		pier.mesh = cm
+		pier.material_override = _body_mat
+		pier.position = Vector3(end_sign * (prop_size.x * 0.46), prop_size.y * 0.52, 0.0)
+		_visual_root.add_child(pier)
+
+	var seam := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(prop_size.x * 0.92, 0.09, prop_size.z * 1.06)
+	seam.mesh = sm
+	var dim_glow := glow_mat.duplicate() as StandardMaterial3D
+	dim_glow.emission_energy_multiplier = 1.0
+	seam.material_override = dim_glow
+	seam.position = Vector3(0.0, prop_size.y * 0.42, 0.0)
+	seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual_root.add_child(seam)
+
+
 func _spawn_debris(impact_origin: Vector3, force: float) -> void:
 	var debris_parent := get_parent()
 	if debris_parent == null or not is_inside_tree():
@@ -294,36 +351,19 @@ func _spawn_debris(impact_origin: Vector3, force: float) -> void:
 		var chunk: RigidBody3D
 		if is_interactive:
 			var pchunk := PhysicsDebris.new()
-			pchunk.configure_shape(size, _body_mat, 22.0, false)
+			pchunk.configure_shape(size, _body_mat, 22.0, false, true, seed_value + i * 37)
 			chunk = pchunk
 		else:
-			var rchunk := RigidBody3D.new()
-			rchunk.collision_layer = DEBRIS_LAYER
-			rchunk.collision_mask = DEBRIS_MASK
-			rchunk.mass = 12.0
-			rchunk.linear_damp = 0.55
-			rchunk.angular_damp = 0.75
-			rchunk.continuous_cd = true
-			var col := CollisionShape3D.new()
-			var bs := BoxShape3D.new()
-			bs.size = size
-			col.shape = bs
-			rchunk.add_child(col)
-			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = size
-			mi.mesh = bm
-			mi.material_override = _body_mat
-			rchunk.add_child(mi)
-			chunk = rchunk
+			chunk = _build_rubble_body(size, 12.0, 0.55, 0.75, seed_value + i * 53, RUBBLE_LIFE, DEBRIS_FADE)
 
 		debris_parent.add_child(chunk)
 		var height_frac := (float(i) + 0.5) / float(maxi(shard_count, 1))
-		var offset := Vector3(
+		var local_off := Vector3(
 			_rng.randf_range(-prop_size.x * 0.35, prop_size.x * 0.35),
 			clampf(height_frac * prop_size.y * 0.85, 0.4, prop_size.y - 0.3),
 			_rng.randf_range(-prop_size.z * 0.35, prop_size.z * 0.35)
 		)
+		var offset := global_basis * local_off
 		chunk.global_position = global_position + offset
 		chunk.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
 		var radial := Vector3(offset.x, 0.0, offset.z)
@@ -337,14 +377,10 @@ func _spawn_debris(impact_origin: Vector3, force: float) -> void:
 			_rng.randf_range(-6.0, 6.0)
 		)
 		_debris.append(chunk)
+		_register_prop_debris(chunk)
 
 		if chunk is PhysicsDebris:
 			(chunk as PhysicsDebris).fade_and_free(DEBRIS_LIFE, DEBRIS_FADE)
-		else:
-			var tw := chunk.create_tween()
-			tw.tween_interval(RUBBLE_LIFE)
-			tw.tween_property(chunk, "scale", Vector3.ZERO, DEBRIS_FADE)
-			tw.tween_callback(chunk.queue_free)
 
 
 func _spawn_stump(parent: Node, cut_y: float, seam_col: Color) -> StaticBody3D:
@@ -352,6 +388,7 @@ func _spawn_stump(parent: Node, cut_y: float, seam_col: Color) -> StaticBody3D:
 	stump.collision_layer = 1
 	stump.collision_mask = 0
 	stump.position = position
+	stump.rotation = rotation
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(prop_size.x, cut_y, prop_size.z)
@@ -390,34 +427,61 @@ func _spawn_chip_rubble(at: Vector3, dir: Vector3, count: int, hit_col: Color) -
 		return
 	var base_dir := dir if dir.length_squared() > 0.001 else Vector3.FORWARD
 	for i in count:
-		var rchunk := RigidBody3D.new()
-		rchunk.collision_layer = DEBRIS_LAYER
-		rchunk.collision_mask = DEBRIS_MASK
-		rchunk.mass = 6.0
 		var sz := Vector3(_rng.randf_range(0.18, 0.36), _rng.randf_range(0.18, 0.36), _rng.randf_range(0.18, 0.36))
-		var col := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = sz
-		col.shape = bs
-		rchunk.add_child(col)
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
-		mi.mesh = bm
-		mi.material_override = _body_mat
-		rchunk.add_child(mi)
+		var rchunk := _build_rubble_body(sz, 6.0, 0.35, 0.45, seed_value + i * 71 + _crack_count * 13, CHIP_RUBBLE_LIFE, CHIP_RUBBLE_FADE)
 		parent.add_child(rchunk)
 		rchunk.global_position = at + Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.4, 0.4))
 		rchunk.linear_velocity = base_dir * _rng.randf_range(4.0, 9.0) + Vector3(
 			_rng.randf_range(-3.0, 3.0), _rng.randf_range(2.5, 5.5), _rng.randf_range(-3.0, 3.0))
 		rchunk.angular_velocity = Vector3(_rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0))
+		_register_prop_debris(rchunk)
 		_extra_nodes.append(rchunk)
-		var tw := rchunk.create_tween()
-		tw.tween_interval(1.6)
-		tw.tween_property(rchunk, "scale", Vector3.ZERO, 0.35)
-		tw.tween_callback(rchunk.queue_free)
 	if hit_col.a > 0.01 and _visual_root and _visual_root.visible and _crack_count < 4:
 		_add_crack_mark(at, hit_col)
+
+
+func _register_prop_debris(node: RigidBody3D) -> void:
+	if node == null or not is_inside_tree():
+		return
+	var tree := get_tree()
+	var live := tree.get_nodes_in_group(GROUP_PROP_DEBRIS)
+	var excess := live.size() - MAX_ACTIVE_DEBRIS + 1
+	for idx in maxi(excess, 0):
+		var old := live[idx]
+		if is_instance_valid(old) and not old.is_queued_for_deletion():
+			old.queue_free()
+	node.add_to_group(GROUP_PROP_DEBRIS)
+
+
+func _build_rubble_body(sz: Vector3, body_mass: float, lin_damp: float, ang_damp: float,
+		rock_seed: int, life_delay: float, fade_dur: float) -> RigidBody3D:
+	var rchunk := RigidBody3D.new()
+	rchunk.collision_layer = DEBRIS_LAYER
+	rchunk.collision_mask = DEBRIS_MASK
+	rchunk.mass = body_mass
+	rchunk.linear_damp = lin_damp
+	rchunk.angular_damp = ang_damp
+	rchunk.continuous_cd = true
+	var rock := PhysicsDebris.build_faceted_rock(sz, rock_seed)
+	var col := CollisionShape3D.new()
+	var conv := ConvexPolygonShape3D.new()
+	conv.points = rock["points"] as PackedVector3Array
+	col.shape = conv
+	rchunk.add_child(col)
+	var mi := MeshInstance3D.new()
+	mi.mesh = rock["mesh"] as ArrayMesh
+	mi.material_override = _body_mat
+	rchunk.add_child(mi)
+	# Scale visual mesh child only; scaling RigidBody3D toward zero triggers Jolt singular basis warnings.
+	var tw := rchunk.create_tween()
+	tw.tween_interval(life_delay)
+	tw.tween_callback(func() -> void:
+		rchunk.collision_layer = 0
+		rchunk.collision_mask = 0
+	)
+	tw.tween_property(mi, "scale", Vector3.ZERO, fade_dur)
+	tw.tween_callback(rchunk.queue_free)
+	return rchunk
 
 
 func _add_crack_mark(at: Vector3, glow_col: Color) -> void:

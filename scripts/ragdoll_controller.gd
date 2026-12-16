@@ -24,9 +24,9 @@ const BONES := {
 	"Foot_L": [0.055, 0.20, 0.04, 1.5],
 	"Foot_R": [0.055, 0.20, 0.04, 1.5],
 }
-## Lớp va chạm: 1 = thế giới, 2 = xương ragdoll (không đụng viên nang của player).
+## Lớp va chạm: 2 = xương ragdoll; đụng thế giới (1), mặt đất (16), mảnh đá (64) — không đụng PlayerBody (8).
 const LAYER_BONES := 2
-const LAYER_WORLD := 1
+const LAYER_WORLD := 1 | 16 | 64
 const BONE_LINEAR_DAMP := 1.0
 const BONE_ANGULAR_DAMP := 4.5
 const BONE_FRICTION := 0.85

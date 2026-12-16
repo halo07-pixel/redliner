@@ -25,6 +25,7 @@ signal flight_changed(is_flying: bool)
 signal flight_speed_changed(level: int)
 signal plunge_started
 signal plunge_landed(world_pos: Vector3, fall_speed: float)
+signal flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: float)
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
@@ -90,6 +91,13 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 const DOUBLE_TAP_WINDOW := 0.25
 const PLUNGE_FALL_SPEED := 26.0
 const PLUNGE_MIN_HEIGHT := 1.35
+## Va chạm tường khi bay Phong Thăng (FlightMotion.DASH_SPEED = 18.0 m/s):
+## >= 10.5 trượt/nảy + bụi + rung; >= 13.0 bật nảy rõ & phá/mẻ công trình yếu.
+const FLIGHT_WALL_IMPACT_MIN := 10.5
+const FLIGHT_WALL_BOUNCE_MIN := 13.0
+const FLIGHT_WALL_COOLDOWN := 0.25
+const FLIGHT_WALL_PROP_MIN_DMG := 18.0
+const FLIGHT_WALL_PROP_MAX_DMG := 45.0
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
@@ -110,6 +118,7 @@ var _crouch_tap_left: float = 0.0
 ## Đã lướt và còn giữ Q: sau cú lướt chuyển sang tăng tốc.
 var _boost_armed: bool = false
 var _flight_speed_level: int = 0
+var _flight_wall_cd: float = 0.0
 var _floor_snap: float = 0.0
 ## Ngã khi đang ở trên không: viên nang phải theo cả độ cao của thân.
 var _ragdoll_airborne: bool = false
@@ -190,6 +199,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
+	_flight_wall_cd = maxf(_flight_wall_cd - delta, 0.0)
 	if is_on_floor() and velocity.y <= 0.05:
 		_coyote_left = coyote_time
 	else:
@@ -229,6 +239,8 @@ func _physics_process(delta: float) -> void:
 	var pre_on_floor := is_on_floor() or _coyote_left > 0.0
 	var fall_speed := -velocity.y
 	move_and_slide()
+	if _state == State.FLY:
+		_handle_flight_wall_collisions(pre_vel)
 	if (_state == State.NORMAL or _state == State.ROLL) and pre_on_floor and pre_vel.y <= 0.1:
 		_try_step_up(pre_pos, pre_vel, delta)
 	_track_landing(fall_speed)
@@ -684,6 +696,39 @@ func _set_flight_speed_level(level: int) -> void:
 		return
 	_flight_speed_level = level
 	flight_speed_changed.emit(level)
+
+
+func _handle_flight_wall_collisions(pre_vel: Vector3) -> void:
+	if _flight_wall_cd > 0.0:
+		return
+	var best_speed := 0.0
+	var best_col: KinematicCollision3D = null
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var n := col.get_normal()
+		if absf(n.y) >= 0.72:
+			continue
+		var speed_into := -pre_vel.dot(n)
+		if speed_into > best_speed:
+			best_speed = speed_into
+			best_col = col
+	if best_col == null or best_speed < FLIGHT_WALL_IMPACT_MIN:
+		return
+	_flight_wall_cd = FLIGHT_WALL_COOLDOWN
+	var normal := best_col.get_normal().normalized()
+	var hit_pos := best_col.get_position()
+	var tangent := pre_vel.slide(normal)
+	if best_speed >= FLIGHT_WALL_BOUNCE_MIN:
+		_dash_left = 0.0
+		velocity = tangent * 0.72 + normal * clampf(best_speed * 0.42, 4.5, 8.2)
+	else:
+		velocity = tangent * 0.92 + normal * 1.8
+	var collider := best_col.get_collider()
+	if collider is DestructibleProp and (collider as DestructibleProp).is_intact():
+		var dmg := clampf(FLIGHT_WALL_PROP_MIN_DMG + (best_speed - FLIGHT_WALL_IMPACT_MIN) * 3.6,
+			FLIGHT_WALL_PROP_MIN_DMG, FLIGHT_WALL_PROP_MAX_DMG)
+		(collider as DestructibleProp).apply_impact(dmg, hit_pos, best_speed * 0.85, Color(0.75, 0.88, 1.0))
+	flight_wall_impacted.emit(hit_pos, normal, best_speed)
 
 
 ## Nối với signal `hit_received` của Hurtbox: đẩy lùi 3D có quán tính, đòn cực nặng từ Boss

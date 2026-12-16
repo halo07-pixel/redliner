@@ -25,7 +25,7 @@ func _test_pillar_tiers_and_ground_pool() -> void:
 	var gp := world.get_node("GroundPhysicsFx") as GroundPhysicsFx
 
 	var props := get_nodes_in_group(&"destructible_prop")
-	_check(props.size() == 6, "Co 6 DestructibleProp tren san (%d)" % props.size())
+	_check(props.size() == 10, "Co 10 DestructibleProp tren san Map 1: 6 tru + 4 tuong vo (%d)" % props.size())
 	if props.size() < 2:
 		world.queue_free()
 		return
@@ -87,7 +87,7 @@ func _test_pillar_tiers_and_ground_pool() -> void:
 		var pr := n as DestructibleProp
 		if not pr.is_intact() or pr.health.current < pr.health.max_health:
 			all_intact_full = false
-	_check(all_intact_full, "reset_encounter khoi phuc du 6 tru nguyen mau 100%")
+	_check(all_intact_full, "reset_encounter khoi phuc du 10 cong trinh nguyen mau 100%")
 
 	world.queue_free()
 	await process_frame

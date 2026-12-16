@@ -93,30 +93,33 @@ static func strafe_sign(clock: float, seed_val: int = 0) -> float:
 	return 1.0 if phase % 2 == 0 else -1.0
 
 
-## Bắn 2 tia phía trước mặt đất để lách cột đá / tinh thể khi đang đuổi hoặc đi vòng.
+## Bắn 3 chùm tia tầm thấp/vai phía trước mặt đất để lách cột đá, trụ đuốc & lan can.
 static func steer_around_obstacles(origin: Vector3, desired_dir: Vector3,
 		space: PhysicsDirectSpaceState3D, exclude_rids: Array[RID]) -> Vector3:
 	var dir := Vector3(desired_dir.x, 0.0, desired_dir.z)
 	if dir.length_squared() < 0.0001 or space == null:
 		return desired_dir
 	dir = dir.normalized()
-	var probe_origin := origin + Vector3.UP * 1.0
+	var probe_origin := origin + Vector3.UP * 0.68
+	var side := Vector3(-dir.z, 0.0, dir.x) * 0.62
 	var probe_dist := 3.6
-	var left_dir := dir.rotated(Vector3.UP, deg_to_rad(28.0))
-	var right_dir := dir.rotated(Vector3.UP, deg_to_rad(-28.0))
+	var left_dir := dir.rotated(Vector3.UP, deg_to_rad(32.0))
+	var right_dir := dir.rotated(Vector3.UP, deg_to_rad(-32.0))
 
-	var hit_center := _ray_blocked(space, probe_origin, dir * probe_dist, exclude_rids)
+	var hit_center := _ray_blocked(space, probe_origin, dir * probe_dist, exclude_rids) \
+		or _ray_blocked(space, probe_origin + side, dir * (probe_dist * 0.85), exclude_rids) \
+		or _ray_blocked(space, probe_origin - side, dir * (probe_dist * 0.85), exclude_rids)
 	if not hit_center:
 		return dir
 	var hit_left := _ray_blocked(space, probe_origin, left_dir * probe_dist, exclude_rids)
 	var hit_right := _ray_blocked(space, probe_origin, right_dir * probe_dist, exclude_rids)
 	if not hit_left and hit_right:
-		return left_dir.rotated(Vector3.UP, deg_to_rad(26.0))
+		return left_dir.rotated(Vector3.UP, deg_to_rad(28.0))
 	if not hit_right and hit_left:
-		return right_dir.rotated(Vector3.UP, deg_to_rad(-26.0))
+		return right_dir.rotated(Vector3.UP, deg_to_rad(-28.0))
 	if not hit_left:
-		return left_dir.rotated(Vector3.UP, deg_to_rad(26.0))
-	return dir.rotated(Vector3.UP, deg_to_rad(75.0))
+		return left_dir.rotated(Vector3.UP, deg_to_rad(28.0))
+	return dir.rotated(Vector3.UP, deg_to_rad(78.0))
 
 
 static func _ray_blocked(space: PhysicsDirectSpaceState3D, from: Vector3, delta_vec: Vector3,

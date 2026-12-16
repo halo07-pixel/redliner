@@ -15,6 +15,8 @@ const AIM_FOV_OFFSET := -10.0
 const AIM_SHOULDER_OFFSET := 0.35
 const AIM_MIN_DISTANCE := 1.2
 const AIM_SMOOTH := 12.0
+const HIDE_TARGET_BELOW := 0.75
+const SHOW_TARGET_ABOVE := 0.85
 
 @export var mouse_sensitivity: float = 0.003
 @export var follow_height: float = 1.5
@@ -71,6 +73,7 @@ var _zoom_length: float = 5.0
 var _zoom_tween: Tween
 var _tilt_tween: Tween
 var _shoulder_tween: Tween
+var _target_model: Node3D
 
 
 func _ready() -> void:
@@ -81,6 +84,7 @@ func _ready() -> void:
 	var target := get_parent() as CollisionObject3D
 	if target:
 		_arm.add_excluded_object(target.get_rid())
+		_target_model = target.get_node_or_null("Body/Model") as Node3D
 	_arm.rotation.x = _pitch
 	_zoom_length = _arm.spring_length
 	_base_fov = _camera.fov
@@ -245,6 +249,12 @@ func _process(delta: float) -> void:
 	_aim_weight = lerpf(_aim_weight, 1.0 if _aiming else 0.0, 1.0 - exp(-AIM_SMOOTH * delta))
 	var base_length := _zoom_length + back_offset
 	_arm.spring_length = maxf(base_length + AIM_ZOOM_OFFSET * _aim_weight, minf(AIM_MIN_DISTANCE, base_length))
+	if _target_model:
+		var hit_len := _arm.get_hit_length()
+		if _target_model.visible and hit_len < HIDE_TARGET_BELOW:
+			_target_model.visible = false
+		elif not _target_model.visible and hit_len >= SHOW_TARGET_ABOVE:
+			_target_model.visible = true
 	_update_shake(delta)
 
 

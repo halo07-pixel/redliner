@@ -1,4 +1,4 @@
-[gd_scene load_steps=82 format=3]
+[gd_scene load_steps=83 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -84,6 +84,9 @@ size = Vector3(1.4, 2.4, 14)
 [sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
 radius = 0.8
 
+[sub_resource type="SphereShape3D" id="SphereShape3D_spring_cam"]
+radius = 0.26
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_swing"]
 shader = ExtResource("32_swingarc")
 
@@ -146,8 +149,10 @@ book = NodePath("../SpellBook")
 script = ExtResource("2_rig")
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+collision_mask = 17
+shape = SubResource("SphereShape3D_spring_cam")
 spring_length = 5.0
-margin = 0.2
+margin = 0.28
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
 
