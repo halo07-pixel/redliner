@@ -3,15 +3,20 @@ extends SceneTree
 ## - Giữ Ground collision_layer = 17; ranh giới vực làm riêng theo theme.
 ## - Vá khe thềm đá TWILIGHT_RUINS (raycast quanh vành thềm không hở).
 ## - Test nhảy & bay Phong Thăng lao vào lan can không rơi ra ngoài.
-## - Thử cả 3 Boss (Thiết Khôi, Băng Vệ, Thiên Khôi) ở bán kính 48 m và 50 m:
+## - Thử cả 3 Boss (Thiết Khôi, Băng Vệ, Thiên Khôi) ở bán kính 50 m (mốc cũ), 58 m và 60 m (chốt):
 ##   báo thời gian tới người chơi, tỉ lệ kẹt, số lần chạm lan can.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_1a_test.gd
+## Đo riêng vài bán kính: ... -s tests/map1_m1_1a_test.gd -- 58,60   (các bước khác chạy bình thường, chỉ benchmark Boss đổi bán kính)
+
+const CROSS_EDGE_MARGIN := 8.0  ## Boss xuất phát cách lan can 8 m
+const CROSS_START_DIST := 70.0  ## Dưới Boss.lose_radius (75 m), nếu không Boss bỏ truy đuổi ngay
+const CROSS_MAX_TICKS := 3600  ## 60 s
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
-	create_timer(300.0).timeout.connect(func() -> void:
+	create_timer(900.0).timeout.connect(func() -> void:
 		printerr("TIMEOUT map1_m1_1a_test")
 		quit(1)
 	)
@@ -74,18 +79,31 @@ func _run_all() -> void:
 	# 3. Kiểm tra nhảy và bay Phong Thăng lao vào lan can không rơi ra ngoài
 	await _test_jump_and_flight_boundary(director, arena)
 
-	# 4. Benchmark cả 3 Boss ở bán kính 48.0 m và 50.0 m
+	# 4. Benchmark cả 3 Boss ở các bán kính BENCH_RADII (mặc định 50 m cũ, 58 m, 60 m)
 	var orig_radius := twilight.arena_radius
-	for test_r: float in [48.0, 50.0]:
+	for test_r: float in _bench_radii():
 		twilight.arena_radius = test_r
 		for boss_idx in 3:
 			await _benchmark_boss(director, arena, twilight, boss_idx, test_r)
+			await _cross_arena_chase(director, arena, boss_idx, test_r, Vector3.BACK, "Z")
+			await _cross_arena_chase(director, arena, boss_idx, test_r, Vector3.RIGHT, "X")
 	twilight.arena_radius = orig_radius
 	director.select_boss(0, true)
 
 	world.queue_free()
 	await process_frame
 	await process_frame
+
+
+func _bench_radii() -> Array[float]:
+	var out: Array[float] = []
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		for part in args[0].split(",", false):
+			out.append(float(part))
+	if out.is_empty():
+		out.assign([50.0, 58.0, 60.0])
+	return out
 
 
 func _test_jump_and_flight_boundary(director: ArenaDirector, arena: ArenaBuilder) -> void:
@@ -253,6 +271,46 @@ func _benchmark_boss(director: ArenaDirector, arena: ArenaBuilder, theme: ArenaT
 		"Boss %s (r=%.0f) khong lot ra ngoai lan can (final_r=%.2f)" % [boss.display_name, radius, b_r])
 	_check(stuck_pct < 20.0,
 		"Boss %s (r=%.0f) ti le ket thap (<20%%, got %.1f%%)" % [boss.display_name, radius, stuck_pct])
+	p_health.set_invulnerable(false)
+
+
+## Đo đường chạy dài: Boss xuất phát sát rìa (r - CROSS_EDGE_MARGIN), đã truy đuổi, người chơi đứng yên cách
+## CROSS_START_DIST về phía tâm sân. Trục Z là hành lang bậc thềm trống; trục X đi xuyên 2 đại trụ ở 0° và 180°.
+func _cross_arena_chase(director: ArenaDirector, arena: ArenaBuilder, boss_idx: int, radius: float,
+		axis: Vector3, axis_name: String) -> void:
+	director.set_boss_ai_enabled(false)
+	director.select_boss(boss_idx, false)
+	await _wait_physics(4)
+	var player := director.player as CharacterBody3D
+	var boss := director.boss as Boss
+	var p_health := player.get_node("Health") as Health
+	p_health.set_invulnerable(true)
+	var is_ranged := boss.profile != null and boss.profile.trait_kind == BossProfile.TraitKind.FROST_DOMAIN
+	var is_sky := boss.profile != null and boss.profile.trait_kind == BossProfile.TraitKind.SKY_SERAPH
+	var target_range := 14.0 if is_ranged else (12.0 if is_sky else 6.0)
+	var edge := radius - CROSS_EDGE_MARGIN
+	var player_at := arena.center + axis * (CROSS_START_DIST - edge) + Vector3(0.0, 0.55, 0.0)
+	boss.global_position = arena.center + axis * -edge + Vector3(0.0, 0.55, 0.0)
+	boss.velocity = Vector3.ZERO
+	player.global_position = player_at
+	player.velocity = Vector3.ZERO
+	await _wait_physics(2)
+	director.set_boss_ai_enabled(true)
+	boss._state = Boss.State.CHASE
+	var reach_sec := -1.0
+	for f in CROSS_MAX_TICKS:
+		await physics_frame
+		player.global_position = player_at
+		var dist := Vector2(boss.global_position.x - player.global_position.x,
+			boss.global_position.z - player.global_position.z).length()
+		if dist <= target_range:
+			reach_sec = float(f + 1) / 60.0
+			break
+	print("CROSS_METRIC r=%.1f axis=%s boss=%s start_dist=%.0fm reach<=%.0fm_s=%.2f" % [
+		radius, axis_name, boss.display_name, CROSS_START_DIST, target_range, reach_sec])
+	_check(reach_sec > 0.0,
+		"Boss %s (r=%.0f, truc %s) bang qua san toi tam danh <=%.0fm trong %.0fs (%.2fs)" % [
+			boss.display_name, radius, axis_name, target_range, float(CROSS_MAX_TICKS) / 60.0, reach_sec])
 	p_health.set_invulnerable(false)
 
 

@@ -6,7 +6,7 @@
 script = ExtResource("1_theme")
 display_name = "Tàn tích Chạng vạng"
 layout = 0
-arena_radius = 50.0
+arena_radius = 60.0
 floor_color = Color(0.54, 0.56, 0.64, 1)
 stone_color = Color(0.42, 0.44, 0.52, 1)
 rune_glow_color = Color(0.38, 0.74, 1.0, 1)
