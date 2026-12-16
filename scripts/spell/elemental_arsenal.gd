@@ -41,6 +41,12 @@ const SIPHON_TICK_INTERVAL := 0.5
 const SIPHON_HEAL_LEVELS: Array[float] = [2.5, 4.0, 6.0]
 const SIPHON_STAMINA_LEVELS: Array[float] = [6.0, 9.0, 12.0]
 
+const BLACK_HOLE_AIM_DISTANCE := 12.0
+const BLACK_HOLE_DEFAULT_DURATION := 4.5
+const BLACK_HOLE_TICK_INTERVAL := 0.45
+const BLACK_HOLE_PULL_SPEEDS: Array[float] = [5.5, 7.5, 9.5]
+const BLACK_HOLE_TICK_DAMAGE: Array[float] = [7.0, 11.0, 16.0]
+
 @export var player: Node3D
 @export var body: Node3D
 @export var lock_on: LockOn
@@ -54,6 +60,7 @@ var _pending_strikes: Array[Dictionary] = []
 var _slash_waves: Array[Dictionary] = []
 var _pending_slashes: Array[Dictionary] = []
 var _siphon_zones: Array[Dictionary] = []
+var _black_holes: Array[Dictionary] = []
 var _sphere_shape := SphereShape3D.new()
 var _cylinder_shape := CylinderShape3D.new()
 var _box_shape := BoxShape3D.new()
@@ -72,9 +79,11 @@ func tick(delta: float) -> void:
 	_tick_pending_slashes(delta)
 	_tick_slash_waves(delta)
 	_tick_siphon_zones(delta)
+	_tick_black_holes(delta)
 
 
-func execute(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) -> void:
+func execute(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float,
+		slash_roll_deg: float = 0.0, spread_mode: bool = false) -> void:
 	if skill == null:
 		return
 	var clamped_level := clampi(level, 1, 3)
@@ -82,13 +91,15 @@ func execute(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) ->
 		SpellSkill.EffectKind.NOVA:
 			_cast_nova(skill, clamped_level)
 		SpellSkill.EffectKind.STRIKE:
-			_cast_strike(skill, clamped_level, aim_yaw, aim_pitch)
+			_cast_strike(skill, clamped_level, aim_yaw, aim_pitch, spread_mode)
 		SpellSkill.EffectKind.SLASH:
-			_cast_slash(skill, clamped_level, aim_yaw, aim_pitch)
+			_cast_slash(skill, clamped_level, aim_yaw, aim_pitch, slash_roll_deg)
 		SpellSkill.EffectKind.PRISON:
 			_cast_prison(skill, clamped_level, aim_yaw, aim_pitch)
 		SpellSkill.EffectKind.SIPHON:
 			_cast_siphon(skill, clamped_level)
+		SpellSkill.EffectKind.BLACK_HOLE:
+			_cast_black_hole(skill, clamped_level, aim_yaw, aim_pitch)
 
 
 ## Dọn sạch mọi vùng cháy, tia phụ, kiếm khí và trận pháp đang hoạt động (khi reset trận).
@@ -98,12 +109,13 @@ func clear_active() -> void:
 	_slash_waves.clear()
 	_pending_slashes.clear()
 	_siphon_zones.clear()
+	_black_holes.clear()
 	cleared.emit()
 
 
 func active_count() -> int:
 	return _burn_zones.size() + _pending_strikes.size() + _slash_waves.size() \
-		+ _pending_slashes.size() + _siphon_zones.size()
+		+ _pending_slashes.size() + _siphon_zones.size() + _black_holes.size()
 
 
 # ------------------------------------------------------------ 5 phép nguyên tố
@@ -143,10 +155,10 @@ func _cast_nova(skill: SpellSkill, level: int) -> void:
 	elemental_triggered.emit(SpellSkill.EffectKind.NOVA, level, zone_origin, zone_origin, skill)
 
 
-func _cast_strike(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) -> void:
+func _cast_strike(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float, spread_mode: bool = false) -> void:
 	var origin := _origin_pos()
 	var target_pos := _resolve_target_pos(origin, aim_yaw, aim_pitch, STRIKE_AIM_DISTANCE)
-	var radius := maxf(skill.width_for(level), 1.0)
+	var radius := maxf(skill.width_for(level), 1.0) * (1.22 if spread_mode else 0.92)
 	var dmg := _scaled_damage(skill.damage_for(level))
 	var kb := skill.knockback_for(level)
 	for hb in _query_cylinder(target_pos + Vector3.UP * 1.5, radius, 5.0):
@@ -157,13 +169,15 @@ func _cast_strike(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: floa
 	var sub_count: int = STRIKE_SUB_COUNTS[level - 1]
 	if sub_count > 0:
 		var sub_dmg := _scaled_damage(STRIKE_SUB_DAMAGE)
+		var sub_offset := STRIKE_SUB_OFFSET * (1.48 if spread_mode else 0.72)
+		var sub_rad := STRIKE_SUB_RADIUS * (1.25 if spread_mode else 1.0)
 		for i in sub_count:
 			var angle := float(i) * TAU / float(sub_count) + 0.35
-			var sub_pos := target_pos + Vector3(cos(angle), 0.0, sin(angle)) * STRIKE_SUB_OFFSET
+			var sub_pos := target_pos + Vector3(cos(angle), 0.0, sin(angle)) * sub_offset
 			_pending_strikes.append({
 				"origin": origin,
 				"pos": sub_pos,
-				"radius": STRIKE_SUB_RADIUS,
+				"radius": sub_rad,
 				"damage": sub_dmg,
 				"delay": STRIKE_SUB_DELAY,
 				"skill": skill,
@@ -171,7 +185,7 @@ func _cast_strike(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: floa
 	elemental_triggered.emit(SpellSkill.EffectKind.STRIKE, level, origin, target_pos, skill)
 
 
-func _cast_slash(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) -> void:
+func _cast_slash(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float, extra_roll_deg: float = 0.0) -> void:
 	var origin := _origin_pos()
 	var dir := Basis.from_euler(Vector3(aim_pitch, aim_yaw, 0.0)) * Vector3.FORWARD
 	var max_range := maxf(skill.length_for(level), 4.0)
@@ -179,7 +193,8 @@ func _cast_slash(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float
 	var dmg := _scaled_damage(skill.damage_for(level))
 	var kb := skill.knockback_for(level)
 	var spawn_origin := origin + Vector3.UP * SLASH_SPAWN_HEIGHT + dir * SLASH_SPAWN_FORWARD
-	var first_roll := deg_to_rad(-SLASH_DUAL_ROLL_DEG) if level >= 3 else 0.0
+	var base_roll := deg_to_rad(extra_roll_deg)
+	var first_roll := base_roll + (deg_to_rad(-SLASH_DUAL_ROLL_DEG) if level >= 3 else 0.0)
 	_spawn_slash_wave(spawn_origin, dir, width, max_range, dmg, kb, first_roll, skill)
 	if level >= 3:
 		_pending_slashes.append({
@@ -188,7 +203,7 @@ func _cast_slash(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float
 			"max_range": max_range,
 			"damage": dmg,
 			"knockback": kb,
-			"roll_rad": deg_to_rad(SLASH_DUAL_ROLL_DEG),
+			"roll_rad": base_roll + deg_to_rad(SLASH_DUAL_ROLL_DEG),
 			"delay": SLASH_DUAL_DELAY,
 			"skill": skill,
 		})
@@ -233,6 +248,28 @@ func _cast_siphon(skill: SpellSkill, level: int) -> void:
 		"skill": skill,
 	})
 	elemental_triggered.emit(SpellSkill.EffectKind.SIPHON, level, zone_origin, zone_origin, skill)
+
+
+func _cast_black_hole(skill: SpellSkill, level: int, aim_yaw: float, aim_pitch: float) -> void:
+	var origin := _origin_pos()
+	var target_pos := _resolve_target_pos(origin, aim_yaw, aim_pitch, BLACK_HOLE_AIM_DISTANCE)
+	var hole_pos := target_pos + Vector3.UP * 1.5
+	var radius := maxf(skill.length_for(level), 5.0)
+	var duration := skill.duration_for(level)
+	if duration <= 0.0:
+		duration = BLACK_HOLE_DEFAULT_DURATION
+	_black_holes.append({
+		"origin": hole_pos,
+		"radius": radius,
+		"pull_speed": BLACK_HOLE_PULL_SPEEDS[level - 1],
+		"tick_dmg": _scaled_damage(BLACK_HOLE_TICK_DAMAGE[level - 1]),
+		"burst_dmg": _scaled_damage(skill.damage_for(level)),
+		"kb": skill.knockback_for(level),
+		"left": duration,
+		"tick_acc": 0.0,
+		"skill": skill,
+	})
+	elemental_triggered.emit(SpellSkill.EffectKind.BLACK_HOLE, level, origin, hole_pos, skill)
 
 
 # ------------------------------------------------------------ cập nhật vùng & đạn
@@ -291,6 +328,7 @@ func _spawn_slash_wave(origin: Vector3, dir: Vector3, width: float, max_range: f
 		"width": width,
 		"max_range": max_range,
 		"travelled": 0.0,
+		"gouge_acc": 2.4,
 		"damage": damage,
 		"knockback": knockback,
 		"hit_ids": {},
@@ -299,6 +337,7 @@ func _spawn_slash_wave(origin: Vector3, dir: Vector3, width: float, max_range: f
 
 
 func _tick_slash_waves(delta: float) -> void:
+	var tree := get_tree() if is_inside_tree() else null
 	for i in range(_slash_waves.size() - 1, -1, -1):
 		var w: Dictionary = _slash_waves[i]
 		var prev_pos: Vector3 = w["pos"]
@@ -313,12 +352,42 @@ func _tick_slash_waves(delta: float) -> void:
 		var flat_dir: Vector3 = w["dir"]
 		flat_dir.y = 0.0
 		var push_dir := flat_dir.normalized() if flat_dir.length_squared() > 0.0001 else Vector3.FORWARD
+		var wave_dmg := float(w["damage"])
+		var wave_kb := float(w["knockback"])
 		for hb in _query_box(Transform3D(orient, center), size):
-			var iid := hb.get_instance_id()
+			var iid := hb.health.get_instance_id() if hb.health else hb.get_instance_id()
 			if hit_ids.has(iid):
 				continue
 			hit_ids[iid] = true
-			hb.hit(float(w["damage"]), push_dir * float(w["knockback"]), player)
+			var prop := hb.get_parent() as DestructibleProp
+			if prop != null and prop.is_intact():
+				var hp_left := prop.health.current - wave_dmg if prop.health else 0.0
+				if hp_left <= prop.max_health * 0.48:
+					prop.cleave(center, orient.y, push_dir * clampf(wave_kb, 8.0, 15.0), Color(0.45, 0.92, 1.0))
+					continue
+			hb.hit(wave_dmg, push_dir * wave_kb, player)
+
+		if tree:
+			var inv_orient := orient.inverse()
+			var hx := size.x * 0.55
+			var hy := size.y * 0.65
+			var hz := size.z * 0.65
+			for node in tree.get_nodes_in_group(&"boss_projectile"):
+				if not (node is BossProjectile) or not is_instance_valid(node):
+					continue
+				var proj := node as BossProjectile
+				var local := inv_orient * (proj.global_position - center)
+				if absf(local.x) <= hx + proj.radius and absf(local.y) <= hy + proj.radius and absf(local.z) <= hz + proj.radius:
+					proj.shatter_by_clash(Color(0.45, 0.92, 1.0))
+
+			w["gouge_acc"] = float(w.get("gouge_acc", 0.0)) + step_len
+			if center.y <= 2.3 and float(w["gouge_acc"]) >= 2.4:
+				w["gouge_acc"] = 0.0
+				var gp := tree.get_first_node_in_group(&"ground_physics_fx")
+				if gp and gp.has_method(&"spawn_gouge_trail"):
+					gp.call(&"spawn_gouge_trail", prev_pos, next_pos + push_dir * 0.8,
+						float(w["width"]) * 0.55, Color(0.45, 0.92, 1.0), int(float(w["travelled"]) * 10.0) + 1)
+
 		w["pos"] = next_pos
 		w["travelled"] = float(w["travelled"]) + step_len
 		if float(w["travelled"]) >= float(w["max_range"]):
@@ -345,6 +414,91 @@ func _tick_siphon_zones(delta: float) -> void:
 			zone_ticked.emit(SpellSkill.EffectKind.SIPHON, origin, radius, z["skill"])
 		if float(z["left"]) <= 0.0:
 			_siphon_zones.remove_at(i)
+
+
+func _tick_black_holes(delta: float) -> void:
+	var tree := get_tree() if is_inside_tree() else null
+	var scene_root := player.get_parent() if is_instance_valid(player) and player.get_parent() else (tree.current_scene if tree else null)
+	for i in range(_black_holes.size() - 1, -1, -1):
+		var bh: Dictionary = _black_holes[i]
+		var origin: Vector3 = bh["origin"]
+		var radius: float = bh["radius"]
+		var pull_speed: float = bh["pull_speed"]
+		bh["left"] = float(bh["left"]) - delta
+
+		# 1. Hút nhẹ Boss/kẻ địch trong vùng.
+		if tree:
+			for enemy in tree.get_nodes_in_group(&"enemy"):
+				var body_e := enemy as CharacterBody3D
+				if body_e == null or not is_instance_valid(body_e):
+					continue
+				var delta_v := origin - body_e.global_position
+				var flat_d := Vector2(delta_v.x, delta_v.z).length()
+				if flat_d > 0.8 and flat_d <= radius:
+					var dir := Vector3(delta_v.x, 0.0, delta_v.z).normalized()
+					body_e.global_position += dir * minf(pull_speed * delta * 0.55, flat_d - 0.6)
+
+		# 2. Hút & nuốt BossProjectile bay ngang vùng ảnh hưởng + kéo mảnh vỡ công trình.
+		if scene_root:
+			for child in scene_root.get_children():
+				if child is BossProjectile and is_instance_valid(child):
+					var proj := child as BossProjectile
+					var d := origin.distance_to(proj.global_position)
+					if d <= 1.25:
+						proj._despawn()
+					elif d <= radius * 1.25:
+						var pull_dir := (origin - proj.global_position).normalized()
+						proj.velocity = proj.velocity.lerp(pull_dir * proj.speed, clampf(delta * 8.0, 0.0, 1.0))
+			var arena_root := scene_root.get_node_or_null("Arena/BuiltArena")
+			if arena_root:
+				for node in arena_root.get_children():
+					if node is RigidBody3D and is_instance_valid(node):
+						var rb := node as RigidBody3D
+						var to_core := origin - rb.global_position
+						if to_core.length() <= radius * 1.35:
+							var swirl := Vector3(-to_core.z, 0.0, to_core.x).normalized()
+							rb.apply_central_force((to_core.normalized() * 140.0 + swirl * 90.0))
+		if tree:
+			for node in tree.get_nodes_in_group(&"physics_debris"):
+				if node is PhysicsDebris and is_instance_valid(node):
+					var debris := node as PhysicsDebris
+					if debris.is_kinetic_held():
+						continue
+					var to_core := origin - debris.global_position
+					if to_core.length() <= radius * 1.35 and to_core.length_squared() > 0.01:
+						var swirl := Vector3(-to_core.z, 0.0, to_core.x).normalized()
+						debris.apply_central_force(to_core.normalized() * 210.0 + swirl * 130.0)
+
+		# 3. Gây sát thương nhịp + phát nổ khi kết thúc.
+		bh["tick_acc"] = float(bh["tick_acc"]) + delta
+		while float(bh["tick_acc"]) >= BLACK_HOLE_TICK_INTERVAL:
+			bh["tick_acc"] = float(bh["tick_acc"]) - BLACK_HOLE_TICK_INTERVAL
+			var tick_dmg: float = bh["tick_dmg"]
+			for hb in _query_sphere(origin, radius * 0.85):
+				hb.hit(tick_dmg, Vector3.ZERO, player)
+			zone_ticked.emit(SpellSkill.EffectKind.BLACK_HOLE, origin, radius, bh["skill"])
+
+		if float(bh["left"]) <= 0.0:
+			var burst_dmg: float = bh["burst_dmg"]
+			var kb: float = bh["kb"]
+			for hb in _query_sphere(origin, radius * 0.9):
+				var away := hb.global_position - origin
+				away.y = 0.0
+				var push := away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
+				hb.hit(burst_dmg, push * kb, player)
+			if tree:
+				for node in tree.get_nodes_in_group(&"physics_debris"):
+					if node is PhysicsDebris and is_instance_valid(node):
+						var debris := node as PhysicsDebris
+						if debris.is_kinetic_held():
+							continue
+						var out_v := debris.global_position - origin
+						if out_v.length() <= radius * 1.3:
+							var out_dir := out_v.normalized() if out_v.length_squared() > 0.01 else Vector3.FORWARD
+							debris.arm_projectile(24.0, 22.0, player, 2.2)
+							debris.linear_velocity = out_dir * 18.0 + Vector3.UP * 5.0
+			secondary_strike.emit(origin, origin, radius * 0.85, bh["skill"])
+			_black_holes.remove_at(i)
 
 
 # ------------------------------------------------------------ tiện ích vật lý & mục tiêu
@@ -446,13 +600,26 @@ func _intersect_hurtboxes(shape: Shape3D, xform: Transform3D) -> Array[Hurtbox]:
 	query.collision_mask = HURTBOX_MASK
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
-	var seen: Dictionary = {}
+	var seen_iid: Dictionary = {}
+	var by_health: Dictionary = {}
 	for hit in space.intersect_shape(query, MAX_HITS):
 		var hb := hit.get("collider") as Hurtbox
 		if hb == null:
 			continue
 		var iid := hb.get_instance_id()
-		if not seen.has(iid):
-			seen[iid] = true
+		if seen_iid.has(iid):
+			continue
+		seen_iid[iid] = true
+		if hb.health == null:
 			result.append(hb)
+			continue
+		var hid := hb.health.get_instance_id()
+		if not by_health.has(hid):
+			by_health[hid] = hb
+		else:
+			var existing := by_health[hid] as Hurtbox
+			if existing.name == &"CoreHurtbox" and hb.name != &"CoreHurtbox":
+				by_health[hid] = hb
+	for hid in by_health:
+		result.append(by_health[hid] as Hurtbox)
 	return result

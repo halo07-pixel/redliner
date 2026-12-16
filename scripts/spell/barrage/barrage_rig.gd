@@ -118,6 +118,7 @@ var _target_getter: Callable
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_vel: Vector3 = Vector3.ZERO
 var _fade_age: float = 0.0
+var spread_mode: bool = false
 
 
 func _ready() -> void:
@@ -323,6 +324,10 @@ func clear() -> void:
 	_state = STATE_IDLE
 
 
+func set_spread_mode(enabled: bool) -> void:
+	spread_mode = enabled
+
+
 func is_busy() -> bool:
 	return _state == STATE_HOLD or _state == STATE_RELEASE
 
@@ -422,6 +427,8 @@ func _launch(i: int) -> void:
 	f.velocity = (out + Vector3.UP * 0.3).normalized() * PURSUE_SPEED * LAUNCH_KICK
 	var toward := to_global(Vector3.ZERO) - _target_pos
 	f.hover_offset = BarragePlan.hover_offset(i, _seed, toward)
+	if spread_mode:
+		f.hover_offset *= 2.05
 	f.age = 0.0
 	f.phase = PHASE_PURSUE
 

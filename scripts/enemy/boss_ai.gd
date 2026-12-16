@@ -1,0 +1,129 @@
+class_name BossAI
+extends RefCounted
+## Bộ não chiến thuật 3D cho Boss: đánh giá khoảng cách ngang/dọc, trạng thái bay/khiên/vùng đốt của Player,
+## điều phối strafe vòng cung, né chướng ngại vật, chọn kỹ năng hỗ trợ và nối chuỗi combo.
+
+
+class Context:
+	var flat_dist: float = 0.0
+	var height_diff: float = 0.0
+	var player_flying: bool = false
+	var player_casting: bool = false
+	var player_shield_up: bool = false
+	var in_player_zone: bool = false
+	var blocked_streak: int = 0
+	var guard_cooldown: float = 0.0
+	var reposition_cooldown: float = 0.0
+	var support_cooldown: float = 0.0
+	var aerial_mode: bool = false
+	var phase: int = 1
+	var active_hazards: int = 0
+
+
+## Kiểm tra Boss có nên lập tức lùi/lướt thoát vùng nguy hiểm hoặc Player đang gồng sát cạnh.
+static func should_reposition(ctx: Context) -> bool:
+	if ctx.reposition_cooldown > 0.0:
+		return false
+	if ctx.in_player_zone:
+		return true
+	return ctx.player_casting and ctx.flat_dist < 4.4 and ctx.phase >= 1
+
+
+## Chọn chiêu chiến thuật dựa trên ngữ cảnh 3D + trọng số động.
+static func choose_skill(attacks: Array, ctx: Context, last: BossAttack,
+		repeat_count: int, roll: float) -> BossAttack:
+	var pool: Array[BossAttack] = []
+	var weights: Array[float] = []
+	var total := 0.0
+	var player_high := ctx.height_diff > 2.2 or ctx.player_flying
+	var eff_dist := sqrt(ctx.flat_dist * ctx.flat_dist + ctx.height_diff * ctx.height_diff) if player_high else ctx.flat_dist
+
+	for entry in attacks:
+		var a := entry as BossAttack
+		if a == null or a.min_phase > ctx.phase:
+			continue
+		if a == last and repeat_count >= 2:
+			continue
+		if not _skill_allowed(a, ctx, eff_dist, player_high):
+			continue
+		var w := maxf(a.weight, 0.05)
+		if player_high and a.anti_air:
+			w *= 2.2
+		if ctx.blocked_streak >= 2 and a.guard_bypass:
+			w *= 2.5
+		if ctx.player_shield_up and a.guard_bypass:
+			w *= 1.6
+		if a.skill_kind == BossAttack.SkillKind.REPOSITION and ctx.in_player_zone:
+			w *= 3.0
+		if a.skill_kind == BossAttack.SkillKind.SUMMON_HAZARD and ctx.active_hazards == 0:
+			w *= 1.5
+		pool.append(a)
+		weights.append(w)
+		total += w
+
+	if pool.is_empty():
+		return null
+	var pick := clampf(roll, 0.0, 0.9999) * total
+	for i in pool.size():
+		pick -= weights[i]
+		if pick <= 0.0:
+			return pool[i]
+	return pool[pool.size() - 1]
+
+
+static func _skill_allowed(a: BossAttack, ctx: Context, dist: float, player_high: bool) -> bool:
+	if dist < a.min_range or dist > a.max_range:
+		return false
+	match a.skill_kind:
+		BossAttack.SkillKind.GUARD:
+			return ctx.guard_cooldown <= 0.0 and not ctx.aerial_mode
+		BossAttack.SkillKind.REPOSITION:
+			return ctx.reposition_cooldown <= 0.0
+		BossAttack.SkillKind.BUFF, BossAttack.SkillKind.SUMMON_HAZARD:
+			return ctx.support_cooldown <= 0.0 and ctx.active_hazards < 4
+		_:
+			if player_high and not a.anti_air and a.projectile_count <= 0 and a.hover_height <= 0.0 and not a.is_jump():
+				return false
+			return true
+
+
+## Hướng đi vòng lượn quanh Player (-1 trái, +1 phải), đổi chiều mượt mỗi ~3.4 s.
+static func strafe_sign(clock: float, seed_val: int = 0) -> float:
+	var phase := int(floor((clock + float(seed_val) * 0.7) / 3.4))
+	return 1.0 if phase % 2 == 0 else -1.0
+
+
+## Bắn 2 tia phía trước mặt đất để lách cột đá / tinh thể khi đang đuổi hoặc đi vòng.
+static func steer_around_obstacles(origin: Vector3, desired_dir: Vector3,
+		space: PhysicsDirectSpaceState3D, exclude_rids: Array[RID]) -> Vector3:
+	var dir := Vector3(desired_dir.x, 0.0, desired_dir.z)
+	if dir.length_squared() < 0.0001 or space == null:
+		return desired_dir
+	dir = dir.normalized()
+	var probe_origin := origin + Vector3.UP * 1.0
+	var probe_dist := 3.6
+	var left_dir := dir.rotated(Vector3.UP, deg_to_rad(28.0))
+	var right_dir := dir.rotated(Vector3.UP, deg_to_rad(-28.0))
+
+	var hit_center := _ray_blocked(space, probe_origin, dir * probe_dist, exclude_rids)
+	if not hit_center:
+		return dir
+	var hit_left := _ray_blocked(space, probe_origin, left_dir * probe_dist, exclude_rids)
+	var hit_right := _ray_blocked(space, probe_origin, right_dir * probe_dist, exclude_rids)
+	if not hit_left and hit_right:
+		return left_dir.rotated(Vector3.UP, deg_to_rad(26.0))
+	if not hit_right and hit_left:
+		return right_dir.rotated(Vector3.UP, deg_to_rad(-26.0))
+	if not hit_left:
+		return left_dir.rotated(Vector3.UP, deg_to_rad(26.0))
+	return dir.rotated(Vector3.UP, deg_to_rad(75.0))
+
+
+static func _ray_blocked(space: PhysicsDirectSpaceState3D, from: Vector3, delta_vec: Vector3,
+		exclude_rids: Array[RID]) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, from + delta_vec, 1)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = exclude_rids
+	var res := space.intersect_ray(query)
+	return not res.is_empty()

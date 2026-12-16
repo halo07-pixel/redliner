@@ -13,17 +13,21 @@ const ART_BY_LEVEL: Array[Array] = [[0], [0, 3, 6], [0, 1, 2, 3, 4, 5, 6]]
 const LAYER_GAP := 0.2
 ## Chỉ chặn đòn từ cung ±ARC_HALF_DEG độ phía trước (xét trên mặt phẳng ngang).
 const ARC_HALF_DEG := 70.0
+const PARRY_WINDOW := 0.28
 const EPSILON := 0.0001
 
 var level: int = 1
 var hp: float = 0.0
 var max_hp: float = 0.0
 var time_left: float = 0.0
+var age: float = 0.0
+var parry_enabled: bool = false
 var broken: bool = false
 var expired: bool = false
 
 
-func _init(start_level: int = 1) -> void:
+func _init(start_level: int = 1, enable_parry: bool = false) -> void:
+	parry_enabled = enable_parry
 	_fill(start_level)
 
 
@@ -92,6 +96,7 @@ func absorb(damage: float) -> float:
 func tick(delta: float) -> void:
 	if not active():
 		return
+	age += delta
 	time_left -= delta
 	if time_left <= 0.0:
 		time_left = 0.0
@@ -115,8 +120,13 @@ static func arc_blocks(to_source: Vector3, facing: Vector3) -> bool:
 	return source.angle_to(front) <= deg_to_rad(ARC_HALF_DEG)
 
 
+func in_parry_window() -> bool:
+	return parry_enabled and active() and age <= PARRY_WINDOW
+
+
 func _fill(lv: int) -> void:
 	level = clampi(lv, 1, LAYERS.size())
 	max_hp = absorb_for(level)
 	hp = max_hp
 	time_left = duration_for(level)
+	age = 0.0

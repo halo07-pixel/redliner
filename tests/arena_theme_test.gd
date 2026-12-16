@@ -57,8 +57,14 @@ func _run_checks() -> void:
 		arena.apply_theme(t)
 		lighting.apply_theme(t)
 		_check(arena._built_root != null, "co _built_root sau apply_theme %s" % t.display_name)
+		_check(arena.active_radius() >= 44.0, "san %s rong >= 44 m (%.1f)" % [t.display_name, arena.active_radius()])
 		_check(arena._built_root.get_node_or_null("AmbientParticles") is GPUParticles3D,
 			"co hat khi quyen cho %s" % t.display_name)
+		var prop_count := 0
+		for child in arena._built_root.get_children():
+			if child is DestructibleProp:
+				prop_count += 1
+		_check(prop_count >= 4, "san %s co >= 4 cong trinh pha huy duoc (%d)" % [t.display_name, prop_count])
 		_check(is_equal_approx(world_env.environment.fog_density, t.fog_density),
 			"LightingRig dong bo fog_density cho %s" % t.display_name)
 		_check(sun.light_color.is_equal_approx(t.sun_color),

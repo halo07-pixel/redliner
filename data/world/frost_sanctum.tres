@@ -5,14 +5,17 @@
 [resource]
 script = ExtResource("1_theme")
 display_name = "Thánh địa Băng giá"
-floor_color = Color(0.68, 0.78, 0.86, 1)
-stone_color = Color(0.54, 0.65, 0.76, 1)
-rune_glow_color = Color(0.40, 0.92, 1.0, 1)
+layout = 1
+arena_radius = 46.0
+floor_color = Color(0.66, 0.78, 0.88, 1)
+stone_color = Color(0.46, 0.58, 0.72, 1)
+rune_glow_color = Color(0.38, 0.92, 1.0, 1)
+secondary_glow_color = Color(0.72, 0.97, 1.0, 1)
 torch_color = Color(0.42, 0.86, 1.0, 1)
-sky_top_color = Color(0.08, 0.19, 0.34, 1)
-sky_horizon_color = Color(0.54, 0.76, 0.90, 1)
+sky_top_color = Color(0.07, 0.17, 0.32, 1)
+sky_horizon_color = Color(0.52, 0.74, 0.90, 1)
 sun_color = Color(0.86, 0.95, 1.0, 1)
 sun_energy = 1.3
-fog_color = Color(0.56, 0.76, 0.88, 1)
-fog_density = 0.0045
-ambient_particle_color = Color(0.85, 0.96, 1.0, 0.7)
+fog_color = Color(0.54, 0.74, 0.88, 1)
+fog_density = 0.0026
+ambient_particle_color = Color(0.85, 0.96, 1.0, 0.72)

@@ -27,6 +27,9 @@ signal dummy_toggled(enabled: bool)
 @export var boss_surface: SurfacePolish
 @export var cinematic_camera: CinematicCamera
 @export var damage_numbers: DamageNumbers
+@export var impact_frame: ImpactFrameOverlay
+@export var impact_burst: ImpactBurstFx
+@export var ground_physics: GroundPhysicsFx
 
 var mode: Mode = Mode.BOSS_RUSH
 var state: MatchState = MatchState.READY
@@ -45,11 +48,19 @@ var _dummy: TrainingDummy
 
 
 func _ready() -> void:
+	_resolve_fx_refs()
 	if player:
 		_player_spawn = player.global_transform
 		_player_health = player.get_node_or_null("Health") as Health
 		if _player_health:
 			_player_health.died.connect(_on_player_died)
+		_bind_player_fx_signals()
+	if arena_builder:
+		if not arena_builder.prop_spawned.is_connected(_bind_prop):
+			arena_builder.prop_spawned.connect(_bind_prop)
+		for node in get_tree().get_nodes_in_group(&"destructible_prop"):
+			if node is DestructibleProp:
+				_bind_prop(node as DestructibleProp)
 	if boss:
 		_boss_spawn = boss.global_transform
 		_boss_parent = boss.get_parent()
@@ -150,17 +161,36 @@ func reset_encounter() -> void:
 		var elemental := player.get_node_or_null("ElementalArsenal") as ElementalArsenal
 		if elemental:
 			elemental.clear_active()
+		var barrier := player.get_node_or_null("Barrier") as Barrier
+		if barrier:
+			barrier.clear()
+		var kinetic := player.get_node_or_null("KineticGrasp") as KineticGrasp
+		if kinetic:
+			kinetic.clear_held()
 		if player.has_method(&"reset_to_spawn"):
 			player.call(&"reset_to_spawn", _player_spawn)
 		var lock_on := player.get_node_or_null("LockOn") as LockOn
 		if lock_on and lock_on.target != null:
 			lock_on.toggle()
+	if impact_frame:
+		impact_frame.clear_active()
+	if impact_burst:
+		impact_burst.clear_active()
+	if ground_physics:
+		ground_physics.clear_active()
+	for debris in get_tree().get_nodes_in_group(&"physics_debris"):
+		if is_instance_valid(debris):
+			debris.queue_free()
 	if _boss_parent:
 		for child in _boss_parent.get_children():
-			if child is BossProjectile:
+			if child is BossProjectile or child is BossHazard:
 				child.queue_free()
+	for hz in get_tree().get_nodes_in_group(&"boss_hazard"):
+		if is_instance_valid(hz):
+			hz.queue_free()
 	if is_instance_valid(_dummy):
 		_dummy.reset_stats()
+	_restore_destructibles_if_needed()
 	_respawn_boss()
 	if ambient_music:
 		ambient_music.set_mode(&"idle", 0.5)
@@ -169,6 +199,18 @@ func reset_encounter() -> void:
 	state = MatchState.READY
 	stats_updated.emit(elapsed_time, damage_dealt)
 	state_changed.emit(state)
+
+
+func _restore_destructibles_if_needed() -> void:
+	if arena_builder == null or not is_inside_tree():
+		return
+	for node in get_tree().get_nodes_in_group(&"destructible_prop"):
+		if node is DestructibleProp:
+			var prop := node as DestructibleProp
+			var hurt := prop.health != null and prop.health.current < prop.health.max_health
+			if not prop.is_intact() or hurt:
+				arena_builder.apply_theme(arena_builder.theme)
+				return
 
 
 func current_profile() -> BossProfile:
@@ -285,6 +327,7 @@ func _rebind_world_listeners(fresh: Boss) -> void:
 				fresh.ground_impact.connect(motion_fx.on_ground_impact)
 			if fresh.health and not fresh.health.damaged.is_connected(motion_fx.on_boss_damaged):
 				fresh.health.damaged.connect(motion_fx.on_boss_damaged)
+	_bind_boss_fx_signals(fresh)
 
 
 func _bind_boss(target_boss: Boss) -> void:
@@ -298,6 +341,267 @@ func _bind_boss(target_boss: Boss) -> void:
 		_bound_boss.defeated.connect(_on_boss_defeated)
 	if _bound_boss.health and not _bound_boss.health.damaged.is_connected(_on_boss_damaged):
 		_bound_boss.health.damaged.connect(_on_boss_damaged)
+	_bind_boss_fx_signals(_bound_boss)
+
+
+func _resolve_fx_refs() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	if impact_frame == null:
+		impact_frame = parent.get_node_or_null("ImpactFrameOverlay") as ImpactFrameOverlay
+	if impact_burst == null:
+		impact_burst = parent.get_node_or_null("ImpactBurstFx") as ImpactBurstFx
+	if ground_physics == null:
+		ground_physics = parent.get_node_or_null("GroundPhysicsFx") as GroundPhysicsFx
+
+
+func _bind_player_fx_signals() -> void:
+	if player == null:
+		return
+	var barrier := player.get_node_or_null("Barrier") as Barrier
+	if barrier and not barrier.parried.is_connected(_on_player_parried):
+		barrier.parried.connect(_on_player_parried)
+	var caster := player.get_node_or_null("Spell") as SpellCaster
+	if caster:
+		if not caster.released.is_connected(_on_spell_released):
+			caster.released.connect(_on_spell_released)
+		if caster.has_signal(&"clash_triggered") and not caster.is_connected(&"clash_triggered", _on_spell_clash):
+			caster.connect(&"clash_triggered", _on_spell_clash)
+		if caster.has_signal(&"riposte_cast") and not caster.is_connected(&"riposte_cast", _on_spell_riposte_cast):
+			caster.connect(&"riposte_cast", _on_spell_riposte_cast)
+	var combat := player.get_node_or_null("Combat") as PlayerCombat
+	if combat:
+		if not combat.heavy_smashed.is_connected(_on_combat_heavy_smashed):
+			combat.heavy_smashed.connect(_on_combat_heavy_smashed)
+		if not combat.riposte_landed.is_connected(_on_combat_riposte_landed):
+			combat.riposte_landed.connect(_on_combat_riposte_landed)
+	var kinetic := player.get_node_or_null("KineticGrasp") as KineticGrasp
+	if kinetic:
+		if not kinetic.launched.is_connected(_on_kinetic_launched):
+			kinetic.launched.connect(_on_kinetic_launched)
+		if not kinetic.force_pulsed.is_connected(_on_kinetic_force_pulsed):
+			kinetic.force_pulsed.connect(_on_kinetic_force_pulsed)
+	var arsenal := player.get_node_or_null("ElementalArsenal") as ElementalArsenal
+	if arsenal:
+		if not arsenal.elemental_triggered.is_connected(_on_elemental_triggered):
+			arsenal.elemental_triggered.connect(_on_elemental_triggered)
+		if not arsenal.secondary_strike.is_connected(_on_secondary_strike):
+			arsenal.secondary_strike.connect(_on_secondary_strike)
+
+
+func _bind_boss_fx_signals(target_boss: Boss) -> void:
+	if not is_instance_valid(target_boss):
+		return
+	if not target_boss.ground_impact.is_connected(_on_boss_ground_impact):
+		target_boss.ground_impact.connect(_on_boss_ground_impact)
+	if not target_boss.staggered.is_connected(_on_boss_staggered):
+		target_boss.staggered.connect(_on_boss_staggered)
+	if not target_boss.defeated.is_connected(_on_boss_defeated_fx):
+		target_boss.defeated.connect(_on_boss_defeated_fx)
+
+
+func _bind_prop(prop: DestructibleProp) -> void:
+	if not is_instance_valid(prop):
+		return
+	if not prop.chipped.is_connected(_on_prop_chipped):
+		prop.chipped.connect(_on_prop_chipped)
+	if not prop.cleaved.is_connected(_on_prop_cleaved):
+		prop.cleaved.connect(_on_prop_cleaved)
+	if not prop.shattered.is_connected(_on_prop_shattered):
+		prop.shattered.connect(_on_prop_shattered)
+	if not prop.debris_slammed.is_connected(_on_prop_debris_slammed):
+		prop.debris_slammed.connect(_on_prop_debris_slammed)
+
+
+func _on_player_parried(src: Node, _dmg: float) -> void:
+	var pos := (src as Node3D).global_position if src is Node3D else (player.global_position + Vector3.UP * 1.25)
+	if impact_burst:
+		impact_burst.spawn_starburst(pos, Color(1.0, 0.85, 0.35), Color(1.0, 0.98, 0.85), 2.3, int(pos.length_squared()))
+		impact_burst.spawn_shock_disc(pos, Vector3.FORWARD, 2.2, Color(1.0, 0.88, 0.4))
+	_trigger_impact_frame(pos, 0.048, true)
+
+
+func _on_spell_released(lvl: int, yaw: float) -> void:
+	if player == null:
+		return
+	var caster := player.get_node_or_null("Spell") as SpellCaster
+	var skill := caster.active_skill if caster else null
+	var length := skill.length_for(lvl) if skill else 14.0
+	var width := skill.width_for(lvl) if skill else 1.8
+	var tint := skill.color_main if skill else Color(0.3, 1.0, 0.7)
+	var pitch := caster.aim_pitch if caster else 0.0
+	var dir := Basis.from_euler(Vector3(pitch, yaw, 0.0)) * Vector3.FORWARD
+	var start := player.global_position + Vector3.UP * 1.2 + dir * 1.2
+	var end := start + dir * length
+	if ground_physics:
+		ground_physics.spawn_gouge_trail(start, end, width, tint, int(absf(yaw * 100.0)) + lvl)
+	if lvl >= 3:
+		_trigger_impact_frame(start + dir * (length * 0.35), 0.048, true)
+
+
+func _on_elemental_triggered(kind: int, lvl: int, origin: Vector3, target_pos: Vector3, skill: SpellSkill) -> void:
+	var tint := skill.color_main if skill else Color(1.0, 0.5, 0.2)
+	var accent := skill.color_accent if skill else Color.WHITE
+	match kind:
+		SpellSkill.EffectKind.NOVA:
+			var r := skill.length_for(lvl) if skill else 5.5
+			if ground_physics:
+				ground_physics.spawn_crater(origin, r * 0.72, 0.55 + 0.25 * lvl, tint, lvl * 13)
+			if impact_burst:
+				impact_burst.spawn_ground_smoke(origin, r * 0.7)
+			if lvl >= 3:
+				_trigger_impact_frame(origin + Vector3.UP * 1.0, 0.052, true)
+		SpellSkill.EffectKind.STRIKE:
+			var w := skill.width_for(lvl) if skill else 2.8
+			if ground_physics:
+				ground_physics.spawn_crater(target_pos, w * 0.9, 0.5 + 0.25 * lvl, tint, lvl * 29)
+			if impact_burst:
+				impact_burst.spawn_starburst(target_pos + Vector3.UP * 0.9, tint, accent, 2.0 + 0.5 * lvl, lvl * 31)
+				impact_burst.spawn_ground_smoke(target_pos, w * 0.9)
+			if lvl >= 3:
+				_trigger_impact_frame(target_pos + Vector3.UP * 0.9, 0.052, true)
+		SpellSkill.EffectKind.SLASH:
+			if impact_burst:
+				impact_burst.spawn_starburst(origin, tint, accent, 1.45, lvl * 7)
+		SpellSkill.EffectKind.BLACK_HOLE:
+			if impact_burst:
+				impact_burst.spawn_shock_disc(target_pos, Vector3.UP, 3.2, tint)
+
+
+func _on_secondary_strike(_origin: Vector3, target_pos: Vector3, radius: float, skill: SpellSkill) -> void:
+	var tint := skill.color_main if skill else Color(0.6, 0.35, 1.0)
+	var accent := skill.color_accent if skill else Color.WHITE
+	if ground_physics:
+		ground_physics.spawn_crater(target_pos, maxf(radius * 0.7, 2.2), 0.75, tint, int(absf(target_pos.x * 17.0)) + 5)
+	if impact_burst:
+		impact_burst.spawn_starburst(target_pos + Vector3.UP * 0.6, tint, accent, clampf(radius * 0.45, 1.6, 3.4), 77)
+		impact_burst.spawn_ground_smoke(target_pos, radius * 0.6)
+	if skill and skill.effect_kind == SpellSkill.EffectKind.BLACK_HOLE:
+		_trigger_impact_frame(target_pos, 0.058, true)
+
+
+func _on_boss_ground_impact(at: Vector3, strength: float) -> void:
+	if ground_physics and strength >= 0.4:
+		var col := _bound_boss.glow_color if is_instance_valid(_bound_boss) else Color(1.0, 0.4, 0.15)
+		ground_physics.spawn_crater(at, 2.4 + 2.0 * strength, strength, col, int(absf(at.x * 11.0 + at.z * 7.0)) + 3)
+	if impact_burst and strength >= 0.4:
+		impact_burst.spawn_ground_smoke(at, 2.0 + 1.8 * strength)
+	if strength >= 0.95:
+		_trigger_impact_frame(at + Vector3.UP * 0.8, 0.044, false)
+
+
+func _on_boss_staggered(active: bool) -> void:
+	if not active or not is_instance_valid(_bound_boss):
+		return
+	var at := _bound_boss.get_lock_point()
+	if impact_burst:
+		impact_burst.spawn_starburst(at, _bound_boss.glow_color, Color.WHITE, 2.8, 91)
+	_trigger_impact_frame(at, 0.055, true)
+
+
+func _on_boss_defeated_fx() -> void:
+	if not is_instance_valid(_bound_boss):
+		return
+	var at := _bound_boss.get_lock_point()
+	if impact_burst:
+		impact_burst.spawn_starburst(at, _bound_boss.glow_color, Color.WHITE, 3.6, 99)
+	_trigger_impact_frame(at, 0.068, true)
+
+
+func _on_prop_chipped(_prop: DestructibleProp, impact_pos: Vector3, color: Color) -> void:
+	if impact_burst:
+		impact_burst.spawn_starburst(impact_pos, color, Color.WHITE, 1.15, int(absf(impact_pos.x * 19.0)) + 3)
+	_play_combat_sfx(&"play_stone_chip")
+
+
+func _on_prop_cleaved(prop: DestructibleProp, cut_pos: Vector3, cut_normal: Vector3, _top: RigidBody3D) -> void:
+	if impact_burst:
+		impact_burst.spawn_starburst(cut_pos, prop.accent_color, Color.WHITE, 2.6, prop.seed_value)
+		impact_burst.spawn_shock_disc(cut_pos, cut_normal, 3.0, prop.accent_color)
+		impact_burst.spawn_ground_smoke(prop.global_position, 2.8)
+	_trigger_impact_frame(cut_pos, 0.048, true)
+	_play_combat_sfx(&"play_stone_cleave")
+
+
+func _on_prop_shattered(prop: DestructibleProp, impact_origin: Vector3) -> void:
+	var pos := prop.global_position + Vector3.UP * (prop.prop_size.y * 0.45)
+	if impact_burst:
+		impact_burst.spawn_starburst(pos, prop.accent_color, Color.WHITE, 2.5, prop.seed_value)
+		impact_burst.spawn_ground_smoke(prop.global_position, 3.2)
+	if ground_physics:
+		ground_physics.spawn_crater(prop.global_position, prop.prop_size.x * 1.45, 0.7, prop.accent_color, prop.seed_value)
+	_trigger_impact_frame(impact_origin if impact_origin.is_finite() else pos, 0.044, false)
+	_play_combat_sfx(&"play_stone_collapse")
+
+
+func _on_prop_debris_slammed(impact_pos: Vector3, strength: float) -> void:
+	if ground_physics:
+		ground_physics.spawn_crater(impact_pos, 2.6, clampf(strength, 0.4, 1.0), Color(0.65, 0.65, 0.7), int(absf(impact_pos.z * 23.0)) + 1)
+	if impact_burst:
+		impact_burst.spawn_ground_smoke(impact_pos, 2.6)
+	if player and player.get_node_or_null("CameraRig"):
+		(player.get_node("CameraRig") as CameraRig).shake(0.055 * strength, 0.28)
+	_play_combat_sfx(&"play_stone_collapse")
+
+
+func _trigger_impact_frame(pos: Vector3, dur: float, invert: bool) -> void:
+	if impact_frame and impact_frame.trigger(pos, dur, invert):
+		_play_combat_sfx(&"play_impact_frame")
+
+
+func _on_combat_heavy_smashed(origin: Vector3, dir: Vector3, power: float) -> void:
+	var floor_pos := Vector3(origin.x, 0.0, origin.z)
+	if ground_physics:
+		ground_physics.spawn_crater(floor_pos, 3.2 * power, clampf(power, 0.7, 1.3), Color(1.0, 0.76, 0.35), int(absf(origin.x * 13.0 + origin.z * 7.0)) + 11)
+		ground_physics.blast_nearby_debris(origin, 5.2, 22.0)
+	if impact_burst:
+		impact_burst.spawn_starburst(origin + Vector3.UP * 0.4, Color(1.0, 0.85, 0.35), Color.WHITE, 2.4 * power, 53)
+		impact_burst.spawn_ground_smoke(floor_pos, 3.4 * power)
+	if dir == Vector3.UP or power >= 0.9:
+		_trigger_impact_frame(origin, 0.052, true)
+	if player and player.get_node_or_null("CameraRig"):
+		(player.get_node("CameraRig") as CameraRig).shake(0.06 * power, 0.26)
+
+
+func _on_combat_riposte_landed(origin: Vector3, dir: Vector3) -> void:
+	if impact_burst:
+		impact_burst.spawn_starburst(origin, Color(1.0, 0.92, 0.42), Color.WHITE, 3.0, 67)
+		impact_burst.spawn_shock_disc(origin, dir, 2.8, Color(1.0, 0.85, 0.35))
+	_trigger_impact_frame(origin, 0.055, true)
+	if player and player.get_node_or_null("CameraRig"):
+		(player.get_node("CameraRig") as CameraRig).shake(0.075, 0.28)
+
+
+func _on_spell_clash(pos: Vector3, _count: int) -> void:
+	if impact_burst:
+		impact_burst.spawn_shock_disc(pos, Vector3.UP, 2.2, Color(0.45, 0.92, 1.0))
+	_trigger_impact_frame(pos, 0.042, false)
+
+
+func _on_spell_riposte_cast(_skill: SpellSkill, _level: int) -> void:
+	if player:
+		_trigger_impact_frame(player.global_position + Vector3.UP * 1.4, 0.048, true)
+
+
+func _on_kinetic_launched(_count: int, _target_pos: Vector3) -> void:
+	if impact_burst and player:
+		impact_burst.spawn_shock_disc(player.global_position + Vector3.UP * 1.4, Vector3.UP, 2.1, Color(0.45, 0.9, 1.0))
+
+
+func _on_kinetic_force_pulsed(origin: Vector3, _count: int) -> void:
+	if impact_burst:
+		impact_burst.spawn_shock_disc(origin, Vector3.UP, 4.2, Color(0.45, 0.9, 1.0))
+		impact_burst.spawn_starburst(origin, Color(0.45, 0.92, 1.0), Color.WHITE, 2.3, 41)
+	_trigger_impact_frame(origin, 0.048, true)
+
+
+func _play_combat_sfx(method_name: StringName) -> void:
+	if player == null:
+		return
+	var audio := player.get_node_or_null("CombatAudio")
+	if audio and audio.has_method(method_name):
+		audio.call(method_name)
 
 
 func _disconnect_boss(target_boss: Boss) -> void:

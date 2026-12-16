@@ -1,4 +1,4 @@
-[gd_scene load_steps=81 format=3]
+[gd_scene load_steps=82 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -64,9 +64,11 @@
 [ext_resource type="Resource" path="res://data/skills/crescent_slash.tres" id="69_slash"]
 [ext_resource type="Resource" path="res://data/skills/frost_prison.tres" id="70_prison"]
 [ext_resource type="Resource" path="res://data/skills/spirit_siphon.tres" id="71_siphon"]
+[ext_resource type="Resource" path="res://data/skills/void_singularity.tres" id="76_void"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_arsenal.gd" id="72_arsenal"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_spell_fx.gd" id="73_elementalfx"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_cast_rig.gd" id="75_elementalcast"]
+[ext_resource type="Script" path="res://scripts/combat/kinetic_grasp.gd" id="77_kinetic"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -133,8 +135,8 @@ inventory = NodePath("../Inventory")
 
 [node name="SpellBook" type="Node" parent="."]
 script = ExtResource("36_book")
-catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("67_nova"), ExtResource("68_strike"), ExtResource("69_slash"), ExtResource("70_prison"), ExtResource("71_siphon")])
-starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon"])
+catalog = Array[Resource]([ExtResource("39_barrage"), ExtResource("40_grand"), ExtResource("67_nova"), ExtResource("68_strike"), ExtResource("69_slash"), ExtResource("70_prison"), ExtResource("71_siphon"), ExtResource("76_void")])
+starting_known = Array[StringName]([&"arcane_barrage", &"arcane_barrage_grand", &"fire_nova", &"thunder_strike", &"crescent_slash", &"frost_prison", &"spirit_siphon", &"void_singularity"])
 
 [node name="SkillBar" type="Node" parent="." node_paths=PackedStringArray("book")]
 script = ExtResource("37_bar")
@@ -200,7 +202,7 @@ flight = NodePath("../Flight")
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
 
-[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier")]
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "kinetic")]
 script = ExtResource("65_combataudio")
 player = NodePath("..")
 combat = NodePath("../Combat")
@@ -210,6 +212,7 @@ spell_caster = NodePath("../Spell")
 barrage_rig = NodePath("../Body/BarrageRig")
 elemental = NodePath("../ElementalArsenal")
 barrier = NodePath("../Barrier")
+kinetic = NodePath("../KineticGrasp")
 
 [node name="IdleBreathingRig" type="Node" parent="." node_paths=PackedStringArray("model", "animator", "character")]
 script = ExtResource("74_breathrig")
@@ -275,8 +278,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 visible = false
 mesh = SubResource("BoxMesh_swing")
 
-[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("player", "barrier", "kinetic", "hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
 script = ExtResource("22_combat")
+player = NodePath("..")
+barrier = NodePath("../Barrier")
+kinetic = NodePath("../KineticGrasp")
 hitbox = NodePath("../Body/Hitbox")
 loadout = NodePath("../Loadout")
 health = NodePath("../Health")
@@ -284,6 +290,14 @@ stamina = NodePath("../Stamina")
 body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 swing = NodePath("../Body/Hitbox/Swing")
+
+[node name="KineticGrasp" type="Node" parent="." node_paths=PackedStringArray("player", "body", "camera_rig", "lock_on", "mana")]
+script = ExtResource("77_kinetic")
+player = NodePath("..")
+body = NodePath("../Body")
+camera_rig = NodePath("../CameraRig")
+lock_on = NodePath("../LockOn")
+mana = NodePath("../Mana")
 
 [node name="MeleeFX" type="Node" parent="." node_paths=PackedStringArray("source", "hitbox")]
 script = ExtResource("33_meleefx")
@@ -501,7 +515,7 @@ character = NodePath("..")
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../CastChallenge")
 
-[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "air_aim", "lock_on", "elemental", "barrage")]
+[node name="Spell" type="Node" parent="." node_paths=PackedStringArray("challenge", "loadout", "skill_bar", "stamina", "mana", "health", "body", "camera_rig", "beam_hitbox", "beam_shape", "flight", "air_aim", "lock_on", "elemental", "barrage", "barrier")]
 script = ExtResource("28_caster")
 challenge = NodePath("../CastChallenge")
 loadout = NodePath("../Loadout")
@@ -518,6 +532,7 @@ air_aim = NodePath("../FlightAim")
 lock_on = NodePath("../LockOn")
 elemental = NodePath("../ElementalArsenal")
 barrage = NodePath("../Body/BarrageRig")
+barrier = NodePath("../Barrier")
 
 [node name="ElementalArsenal" type="Node" parent="." node_paths=PackedStringArray("player", "body", "lock_on", "camera_rig", "loadout", "health", "stamina")]
 script = ExtResource("72_arsenal")
@@ -556,6 +571,7 @@ body = NodePath("../Body")
 [connection signal="opened" from="UI/InventoryUI" to="." method="set_inventory_open"]
 [connection signal="opened" from="UI/InventoryUI" to="UI/PauseMenu" method="set_blocked"]
 [connection signal="opened" from="UI/InventoryUI" to="Combat" method="set_blocked"]
+[connection signal="opened" from="UI/InventoryUI" to="KineticGrasp" method="set_blocked"]
 [connection signal="aim_changed" from="." to="CameraRig" method="set_aiming"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
 [connection signal="rune_enabled_changed" from="UI/PauseMenu" to="Spell" method="set_rune_enabled"]

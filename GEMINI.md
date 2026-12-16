@@ -17,7 +17,7 @@ Mọi yêu cầu từ người dùng phải đi theo đúng trình tự sau:
 
 ### Bước 1: Phân tích & Đề xuất (KHÔNG CODE)
 - Đọc các file liên quan trong codebase để nắm chính xác trạng thái hiện tại.
-- Tự động đọc `SKILL.md` của các skill phù hợp trong `.agents/skills/` (vd: `godot-physics`, `physics-tuning`, `godot-3d-essentials`, `godot-audio`, `ponytail`...) để bám đúng kỹ thuật chuẩn.
+- Tự động đọc `SKILL.md` của các skill phù hợp trong `.agents/skills/` (vd: `godot-physics`, `physics-tuning`, `godot-3d-essentials`, `godot-audio`, `redliner-vfx`, `ponytail`...) để bám đúng kỹ thuật chuẩn.
 - Phân tích yêu cầu, nêu rõ:
   - Phương án / ý kiến kỹ thuật đề xuất (và các lựa chọn thay thế nếu có), kèm **các skill dự kiến áp dụng**.
   - Danh sách file dự kiến tạo mới / chỉnh sửa (`[NEW]`, `[MODIFY]`, `[DELETE]`).
@@ -33,7 +33,7 @@ Mọi yêu cầu từ người dùng phải đi theo đúng trình tự sau:
 - Tuân thủ kiến trúc dự án:
   - **"Call down, signal up"**: node con báo lên bằng signal; các node FX/Audio chỉ nghe signal, không can thiệp logic gameplay.
   - Hằng số đặt tên rõ ràng (không dùng magic number rải rác).
-  - Giữ kích thước mỗi file `< 800` dòng (chia nhỏ module khi cần).
+  - Giữ kích thước mỗi file gọn theo phân tầng: GDScript thông thường `< 1200` dòng, file điều phối trung tâm (như `player.gd`, `boss.gd`) tối đa `1500` dòng, script tool Python (`tools/*.py`) `< 2000` dòng; chỉ tách module khi có cụm trách nhiệm độc lập rõ ràng (không tách vụn gượng ép để né số dòng).
   - Không đổi chữ ký public đã chốt trong `docs/interfaces.md` nếu chưa báo và được duyệt.
   - Không sửa tay file `.glb` được sinh từ script (`tools/build_player.py`, `tools/build_boss.py`); khi chạy lại hoặc sinh model mới trên Windows local, dùng `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe -b --python <script.py> -- <output.glb>`. Nếu mở rộng khung xương hoặc dùng model `.glb` ngoài, đảm bảo tương thích với socket và AnimationTree hiện có.
   - Không commit các file `.import` và `.uid` do Godot tự sinh.

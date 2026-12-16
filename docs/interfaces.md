@@ -294,13 +294,42 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 
 ## Bộ Phép Nguyên Tố — Milestone 2B (nhánh `feature/m2-arsenal`)
 
-- `SpellSkill`: mở rộng cuối `EffectKind`: `NOVA = 3`, `STRIKE = 4`, `SLASH = 5`, `PRISON = 6`, `SIPHON = 7`; thêm `@export var effect_duration_levels: PackedFloat32Array` và `duration_for(level: int) -> float`.
+- `SpellSkill`: mở rộng cuối `EffectKind`: `NOVA = 3`, `STRIKE = 4`, `SLASH = 5`, `PRISON = 6`, `SIPHON = 7`, `BLACK_HOLE = 8` (Hư Không Hố Đen, `data/skills/void_singularity.tres`); thêm `@export var effect_duration_levels: PackedFloat32Array` và `duration_for(level: int) -> float`.
 - `SpellCaster`: thêm `@export var elemental: ElementalArsenal`. Trong `_fire(skill)`, phép `effect_kind >= NOVA` cập nhật aim/xoay `body`, gọi `elemental.execute(skill, level, yaw, aim_pitch)` và phát `shake_requested` (không bật `beam_hitbox` và không phát `released`). `SpellRig` bỏ qua `effect_kind >= BARRAGE`.
 - `ElementalArsenal` (`scripts/spell/elemental_arsenal.gd`, con của `Player`):
   - Signal: `elemental_triggered(kind, level, origin, target_pos, skill)`, `secondary_strike(origin, target_pos, radius, skill)`, `slash_wave_spawned(origin, velocity, width, roll_rad, max_range, skill)`, `zone_ticked(kind, origin, radius, skill)`, `cleared`.
-  - API: `execute(skill, level, aim_yaw, aim_pitch)`, `tick(delta)`, `clear_active()`, `active_count()`.
-  - `ArenaDirector.reset_encounter()` gọi `elemental.clear_active()` để dọn sạch vùng cháy/tia phụ/kiếm khí/trận pháp còn sót.
-- `ElementalSpellFx` (`scripts/spell/elemental_spell_fx.gd`): chỉ nghe signal từ `ElementalArsenal` và `SpellCaster` (hiện vòng định vị khi `STRIKE` ở `READY` và vòng tụ lửa khi `NOVA` ở `CHALLENGE`/`CAST`/`CHARGE`).
+  - API: `execute(skill, level, aim_yaw, aim_pitch)`, `tick(delta)`, `clear_active()`, `active_count()`. `BLACK_HOLE` hút nhẹ `Boss`, nuốt `BossProjectile`, kéo mảnh vỡ `RigidBody3D` vào tâm và phát nổ khi hết giờ.
+  - `ArenaDirector.reset_encounter()` gọi `elemental.clear_active()` để dọn sạch vùng cháy/tia phụ/kiếm khí/trận pháp/hố đen còn sót.
+- `ElementalSpellFx` (`scripts/spell/elemental_spell_fx.gd`): chỉ nghe signal từ `ElementalArsenal` và `SpellCaster` (hiện vòng định vị khi `STRIKE`/`BLACK_HOLE` ở `READY` và vòng tụ lửa khi `NOVA` ở `CHALLENGE`/`CAST`/`CHARGE`).
 - `Boss`: thêm `signal chill_changed(active: bool)` và `apply_chill(multiplier: float, duration: float) -> void` (làm chậm tốc chạy & `_time_scale`, tự hết sau `duration` hoặc khi `apply_profile` / `_on_died`).
 - `Stamina`: thêm `restore(amount: float) -> void` (cộng tối đa `max_stamina`, phát `changed`).
 - `SoundSynth`: thêm `make_elemental_sound(kind: int) -> AudioStreamWAV`; `CombatAudio` thêm `@export var elemental: ElementalArsenal` phát qua bus `SFX`.
+
+## Đại tu 3 Boss, AI Chiến thuật, 3 Map Hoành tráng & Perfect Parry (`feature/boss-arena-overhaul`)
+
+- `ArenaTheme`: thêm `enum Layout { TWILIGHT_RUINS, FROST_SANCTUM, EMBER_CITADEL }`, `arena_radius` (`44–48 m`), `secondary_glow_color`.
+- `DestructibleProp` (`scripts/world/destructible_prop.gd`, `StaticBody3D` layer 1 + `Hurtbox` layer 4 không vào `lock_target`): `signal shattered(prop, impact_origin)`, `is_intact()`, `apply_impact(damage, impact_origin, force)`, `shatter(impact_origin, force)` sinh mảnh vỡ `RigidBody3D` (Jolt). `ArenaDirector.reset_encounter()` khôi phục công trình đã vỡ.
+- `BossAttack`: thêm `enum SkillKind { ATTACK, GUARD, BUFF, SUMMON_HAZARD, REPOSITION }`, `anti_air`, `guard_bypass`, `follow_up`, `support_duration`, `reposition_velocity`, `hazard_kind`, `hazard_count`, `shockwave_speed`. Giữ nguyên chữ ký `BossAttack.choose(...)`.
+- `BossProfile`: thêm `enum TraitKind { NONE, IRON_COLOSSUS, FROST_DOMAIN, SKY_SERAPH }`, `poise_max`, `core_height`, `aerial_phase2`.
+- `Boss`: giữ toàn bộ signal/hàm cũ; thêm `signal guard_changed(active: bool)`, `staggered(active: bool)`, `tactical_cue(cue: StringName)`, `trigger_stagger(duration)`, `add_poise_damage(amount)`, `filter_incoming_damage(amount, source, from_hurtbox)`. Tách logic chọn chiêu & né cột sang `BossAI` (`scripts/enemy/boss_ai.gd`) và thực thể hỗ trợ sang `BossHazard` (`scripts/enemy/boss_hazard.gd`).
+- `Hurtbox`: thêm `@export var damage_scale: float = 1.0` và gọi `filter_incoming_damage` trên node chủ sở hữu `health` nếu có.
+- `WardModel` & `Barrier`: thêm `PARRY_WINDOW := 0.28`, `raise(level = 1, allow_parry = false)`, `in_parry_window()`, `was_parried()`, `signal parried(source, damage)`. `WardCaster._unhandled_input` (phím `F`) gọi `try_use(true)` để bật Perfect Parry phản `BossProjectile` về Boss (`x1.6` tốc độ, `x2.0` sát thương) hoặc cộng `+60` Poise khi parry cận chiến.
+
+## Impact Frame, Vật lý Địa hình/Cột đá & Chiến đấu Phức hợp (`feature/boss-arena-overhaul`)
+
+- `PhysicsDebris` (`scripts/world/physics_debris.gd`, `RigidBody3D` layer 7 = `64`, nhóm `physics_debris`): va chạm với `World (1) | GroundFloor (16) | EnemyBody (32) | PhysicsDebris (64)`, không thuộc mask mặc định của `PlayerBody`.
+  - API: `configure_shape(size, mat, mass, heavy_section)`, `arm_projectile(dmg, poise, attacker, duration)`, `set_slam_payload(dmg, poise)`, `set_kinetic_held(held)`, `is_kinetic_held()`, `fade_and_free(delay, fade_time)`.
+  - Signal: `slammed(world_pos, strength, is_heavy)`, `hit_enemy(hurtbox, pos, damage)`.
+- `DestructibleProp` (`scripts/world/destructible_prop.gd`): mở rộng 3 tầng vỡ — nứt/mẻ (`signal chipped(prop, impact_pos, color)`), chẻ đôi giữ gốc + khối trên nặng đổ đè (`signal cleaved(prop, cut_pos, cut_normal, top_chunk)`, `signal debris_slammed(impact_pos, strength)`, `cleave(cut_origin, cut_normal, impulse, cut_color) -> PhysicsDebris`), vỡ vụn `shatter()` gồm 4 `PhysicsDebris` tương tác + gạch vụn (giữ `_debris.size() == shard_count`), và `extract_chunk(from_pos) -> PhysicsDebris`.
+- `GroundPhysicsFx` (`scripts/fx/ground_physics_fx.gd`, nhóm `ground_physics_fx`): pool cứng `MAX_CHUNKS = 48`, `MAX_SCARS = 24`. API: `spawn_gouge_trail(start, end, width, glow_color, seed)`, `spawn_crater(center, radius, strength, glow_color, seed)`, `blast_nearby_debris(origin, radius, impulse)`, `clear_active()`.
+- `ImpactFrameOverlay` (`scripts/fx/impact_frame_overlay.gd` + `shaders/impact_frame.gdshader`): `trigger(world_pos, duration = 0.048, invert = true) -> bool` (giãn cách tối thiểu `MIN_COOLDOWN = 0.42 s`), `set_reduced_flashes(bool)` (nối từ `PauseMenu.reduce_flashes_changed`), `clear_active()`.
+- `ImpactBurstFx` (`scripts/fx/impact_burst_fx.gd`, nhóm `impact_burst_fx`): `spawn_starburst(...)`, `spawn_shock_disc(...)`, `spawn_ground_smoke(...)`, `clear_active()`.
+- `WardRig`: bổ sung chùm 7 ô lục giác phát sáng khi `hit_absorbed` / `parried`.
+- `Player` (`scripts/player.gd`): thêm `signal plunge_started`, `signal plunge_landed(world_pos, fall_speed)`, `can_air_plunge() -> bool`, `start_air_plunge() -> bool`, `is_plunging() -> bool`.
+- `PlayerCombat` (`scripts/combat/player_combat.gd`): combo 3 nhịp (`COMBO_WINDOW = 0.78 s`, `combo_step`, `try_attack()` vẫn trả `false` khi đang bay/chọn phép), `CHARGE_HOLD_TIME = 0.28 s` (`try_heavy_smash()`), `try_air_plunge()`, `try_riposte()` (hoặc `try_attack()` khi `barrier.consume_riposte()` true). Signal mới: `combo_attacked(step, is_heavy, is_riposte)`, `heavy_smashed(origin, dir, power)`, `riposte_landed(origin, dir)`.
+- `KineticGrasp` (`scripts/combat/kinetic_grasp.gd`, phím `E`, action `kinetic`): nhấc tối đa `3` `PhysicsDebris` (hoặc `extract_chunk` từ `DestructibleProp`, hoặc Force Pulse phản `BossProjectile`), phím `E` lần 2 / `LMB` phóng về tâm ngắm/`LockOn`. Signal: `grasped(count)`, `launched(count, target_pos)`, `force_pulsed(origin, deflected_count)`. API: `try_grasp_or_launch()`, `launch_all()`, `clear_held()`, `has_held_debris()`, `held_count()`.
+- `Barrier` (`scripts/spell/ward/barrier.gd`): thêm `RIPOSTE_WINDOW = 0.85`, `has_riposte_window()`, `consume_riposte()`, `clear()`.
+- `SpellCaster`, `ElementalArsenal`, `BarrageRig`, `BossProjectile`:
+  - `SpellCaster`: phím `R` (`spell_rotate`) / cuộn chuột khi ngắm hoặc giữ phép gọi `rotate_spell_mode()` (`SLASH_ROTATIONS = [0, 35, 90, -35]`, đảo `spread_mode`); tiêu thụ `Barrier.consume_riposte()` để tung phép tức thì >= cấp 2 (`riposte_cast`); tia `BEAM` cắt đạn `BossProjectile` giữa không (`clash_triggered`, hoàn `+5` mana mỗi đạn).
+  - `ElementalArsenal.execute(..., slash_roll_deg := 0.0, spread_mode := false)`: giữ tương thích gọi 4 đối số; `SLASH` xoay mặt phẳng chém, chẻ đôi `DestructibleProp` (`cleave`), cắt `BossProjectile` và cày rãnh `GroundPhysicsFx`; `STRIKE` Focus/Spread; `BLACK_HOLE` hút & bắn `PhysicsDebris` nhóm `physics_debris`.
+  - `BarrageRig.set_spread_mode(enabled)`, `BossProjectile.shatter_by_clash(burst_color)` & `deflect_toward(new_dir, attacker, speed_mult)`.

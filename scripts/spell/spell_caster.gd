@@ -17,6 +17,9 @@ const AIR_CAST_MIN_SPEED := 4.8
 const BARRAGE_TARGET_HEIGHT := 1.5
 const BARRAGE_AIM_DISTANCE := 12.0
 
+const SLASH_ROTATIONS: Array[float] = [0.0, 35.0, 90.0, -35.0]
+const CLASH_MANA_REFUND := 5.0
+
 signal phase_changed(phase: int, level: int)
 ## Mỗi khung vật lý lúc đang nạp: tiến độ 0..1 và cấp hiện tại.
 signal charge_updated(progress: float, level: int)
@@ -36,6 +39,9 @@ signal fizzled
 signal buff_released(skill: SpellSkill, level: int)
 ## Ô phép đang chọn trên thanh 1-5 (-1 = không chọn, chuột trái về đánh gậy).
 signal selected_slot_changed(slot: int)
+signal mode_rotated(slash_deg: float, spread: bool)
+signal clash_triggered(pos: Vector3, count: int)
+signal riposte_cast(skill: SpellSkill, level: int)
 
 @export var loadout: Loadout
 ## Chạy lượt gõ chuỗi cho phép có `challenge`.
@@ -59,6 +65,7 @@ signal selected_slot_changed(slot: int)
 @export var lock_on: LockOn
 ## Bộ thực thi 5 phép nguyên tố (NOVA, STRIKE, SLASH, PRISON, SIPHON).
 @export var elemental: ElementalArsenal
+@export var barrier: Barrier
 ## Đàn vòng phép của phép BARRAGE. Mỗi `bolt_hit` gây sát thương qua Hurtbox.
 @export var barrage: BarrageRig:
 	set(value):
@@ -86,6 +93,9 @@ var aim_airborne: bool = false
 ## Lượt thi triển hiện tại bắt đầu lúc đang bay (đặt trong `begin`, chỉ đọc bên ngoài). SpellRig bỏ các vòng
 ## lớn khi cờ này bật; AirCastRig vẽ vòng cổ tay thay thế.
 var air_cast: bool = false
+var slash_angle_index: int = 0
+var slash_angle_deg: float = 0.0
+var spread_mode: bool = false
 
 var _held: bool = false
 var _phase_time: float = 0.0
@@ -206,6 +216,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if selected_slot < 0:
 		return
+	if event.is_action_pressed(&"spell_rotate"):
+		rotate_spell_mode(1)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if _is_aiming() or phase in [Phase.CAST, Phase.CHARGE, Phase.CHALLENGE, Phase.READY]:
+				rotate_spell_mode(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				get_viewport().set_input_as_handled()
+				return
 	if event.is_action_pressed(&"attack"):
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
@@ -214,6 +235,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_released(&"attack"):
 		set_held(false)
+
+
+func rotate_spell_mode(step: int = 1) -> void:
+	slash_angle_index = posmod(slash_angle_index + step, SLASH_ROTATIONS.size())
+	slash_angle_deg = SLASH_ROTATIONS[slash_angle_index]
+	spread_mode = not spread_mode
+	if barrage and barrage.has_method(&"set_spread_mode"):
+		barrage.call(&"set_spread_mode", spread_mode)
+	mode_rotated.emit(slash_angle_deg, spread_mode)
 
 
 ## Chọn / bỏ chọn ô phép `slot` (0-4). Bấm lại đúng ô đang chọn thì bỏ chọn (chuột trái về đánh gậy).
@@ -315,8 +345,16 @@ func begin(skill: SpellSkill) -> bool:
 	air_cast = _cast_in_air
 	aim_pitch = 0.0
 	aim_airborne = false
-	_enter(Phase.CAST)
 	_barrage_level = 0
+	if skill.effect_kind != SpellSkill.EffectKind.SELF_BUFF and barrier and barrier.consume_riposte():
+		level = maxi(level, 2)
+		_pending_level = level
+		if _is_barrage(skill):
+			_summon_barrage(level)
+		_enter(Phase.RELEASE)
+		riposte_cast.emit(skill, level)
+		return true
+	_enter(Phase.CAST)
 	if _use_challenge(skill):
 		_enter(Phase.CHALLENGE)  # gõ được ngay, vòng phép mọc song song
 		challenge.start(RuneSequence.effective(skill.sequence, all_z), skill.challenge)
@@ -548,7 +586,7 @@ func _fire(skill: SpellSkill) -> void:
 		if body:
 			body.rotation.y = elemental_yaw
 		if elemental:
-			elemental.execute(skill, level, elemental_yaw, aim_pitch)
+			elemental.execute(skill, level, elemental_yaw, aim_pitch, slash_angle_deg, spread_mode)
 		shake_requested.emit(0.03 + 0.025 * level, 0.3 + 0.08 * level)
 		return
 	_update_aim()
@@ -567,6 +605,7 @@ func _fire(skill: SpellSkill) -> void:
 			(beam_shape.shape as BoxShape3D).size = Vector3(width, 2.4, length)
 		beam_hitbox.activate()
 		_hit_left = skill.hit_time
+	_clash_projectiles_along_beam(yaw, aim_pitch, length, width, skill.color_main)
 	released.emit(level, yaw)
 	shake_requested.emit(0.03 + 0.025 * level, 0.35 + 0.1 * level)
 
@@ -595,7 +634,35 @@ func _dismiss_barrage() -> void:
 
 func _fire_barrage() -> void:
 	if barrage:
+		if barrage.has_method(&"set_spread_mode"):
+			barrage.call(&"set_spread_mode", spread_mode)
 		barrage.unleash(_barrage_target)
+
+
+func _clash_projectiles_along_beam(yaw: float, pitch: float, length: float, width: float, color: Color) -> void:
+	var tree := get_tree() if is_inside_tree() else null
+	if tree == null or body == null:
+		return
+	var dir := Basis.from_euler(Vector3(pitch, yaw, 0.0)) * Vector3.FORWARD
+	var start := body.global_position + Vector3.UP * beam_height + dir * 0.6
+	var hit_radius := width * 0.72 + 0.5
+	var clashed := 0
+	var last_pos := start
+	for node in tree.get_nodes_in_group(&"boss_projectile"):
+		if not (node is BossProjectile) or not is_instance_valid(node):
+			continue
+		var p := node as BossProjectile
+		var rel := p.global_position - start
+		var t := clampf(rel.dot(dir), 0.0, length)
+		var closest := start + dir * t
+		if closest.distance_to(p.global_position) <= hit_radius + p.radius:
+			last_pos = p.global_position
+			p.shatter_by_clash(color)
+			clashed += 1
+	if clashed > 0:
+		if mana:
+			mana.refund(CLASH_MANA_REFUND * float(clashed))
+		clash_triggered.emit(last_pos, clashed)
 
 
 ## Điểm đích toàn cục, được rig hỏi mỗi khung.

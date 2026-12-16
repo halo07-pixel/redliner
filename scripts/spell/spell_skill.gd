@@ -13,7 +13,7 @@ extends Resource
 ## BEAM bắn tia; SELF_BUFF tác dụng lên chính mình (phép bay); BARRAGE xả đàn vòng phép bay
 ## truy đuổi và bắn từng mũi (Vạn Pháp Trận, sát thương theo `BarragePlan`);
 ## NOVA/STRIKE/SLASH/PRISON/SIPHON thực thi qua ElementalArsenal. Chỉ thêm mục mới ở cuối.
-enum EffectKind { BEAM, SELF_BUFF, BARRAGE, NOVA, STRIKE, SLASH, PRISON, SIPHON }
+enum EffectKind { BEAM, SELF_BUFF, BARRAGE, NOVA, STRIKE, SLASH, PRISON, SIPHON, BLACK_HOLE }
 @export var effect_kind: EffectKind = EffectKind.BEAM
 
 @export_group("Mini game")

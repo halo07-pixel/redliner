@@ -23,6 +23,8 @@ signal invulnerable_changed(is_invulnerable: bool)
 signal flight_changed(is_flying: bool)
 ## Mức hiệu ứng tốc độ khi bay: 0 = thường, 1 = bay nhanh, 2 = đang lướt, 3 = tăng tốc (giữ Q sau cú lướt).
 signal flight_speed_changed(level: int)
+signal plunge_started
+signal plunge_landed(world_pos: Vector3, fall_speed: float)
 
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.0
@@ -86,6 +88,8 @@ const LYING_HIP_HEIGHT := 0.2
 const FLIGHT_FACE_MIN_SPEED := 0.5
 ## Cửa sổ bấm đôi (Space để bay, Ctrl giữa trời để hủy bay).
 const DOUBLE_TAP_WINDOW := 0.25
+const PLUNGE_FALL_SPEED := 26.0
+const PLUNGE_MIN_HEIGHT := 1.35
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
@@ -138,6 +142,7 @@ var _casting: bool = false
 var _cast_speed: float = 1.5
 ## Đang bắn (cast_speed = 0): đứng yên và giữ hướng mặt để tia bắn đúng hướng đã chốt.
 var _cast_face_lock: bool = false
+var _plunging: bool = false
 
 
 func _ready() -> void:
@@ -190,7 +195,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
 
-	if _state == State.NORMAL and _action_just_pressed("jump"):
+	if _state == State.NORMAL and not _plunging and _action_just_pressed("jump"):
 		if _jump_tap_left > 0.0 and not is_on_floor() and _try_double_space_flight():
 			_jump_tap_left = 0.0
 			_jump_buffer_left = 0.0
@@ -204,7 +209,9 @@ func _physics_process(delta: float) -> void:
 	if _state != State.FLY and not is_on_floor():
 		var grav_mult := fall_gravity_multiplier if velocity.y < 0.0 else 1.0
 		velocity.y -= _gravity * grav_mult * delta
-	if _state == State.NORMAL and velocity.y > 0.0 and _input_enabled and Input.is_action_just_released("jump"):
+	if _plunging:
+		velocity.y = minf(velocity.y, -PLUNGE_FALL_SPEED)
+	if _state == State.NORMAL and not _plunging and velocity.y > 0.0 and _input_enabled and Input.is_action_just_released("jump"):
 		velocity.y *= jump_cut_multiplier
 
 	match _state:
@@ -234,6 +241,7 @@ func _physics_process(delta: float) -> void:
 func knock_down(auto_recover: bool = true) -> void:
 	if _state != State.NORMAL:
 		return
+	_plunging = false
 	_set_crouching(false)
 	_set_aiming(false)
 	_set_sprinting(false)
@@ -246,6 +254,7 @@ func knock_down(auto_recover: bool = true) -> void:
 ## Mềm người ra và ngã theo vật lý (chết hoặc trúng đòn cực nặng từ Boss).
 func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.INF,
 		duration_range: Vector2 = Vector2(-1.0, -1.0)) -> void:
+	_plunging = false
 	var was_flying := _state == State.FLY
 	if was_flying and _flight:
 		_flight.stop(FlightController.Reason.INTERRUPTED)  # tắt bay trước, rồi mới ngã
@@ -402,8 +411,59 @@ func _set_crouching(value: bool) -> void:
 	crouch_changed.emit(_crouching)
 
 
+func is_plunging() -> bool:
+	return _plunging
+
+
+func can_air_plunge() -> bool:
+	if _state == State.RAGDOLL or _state == State.DOWN or _state == State.GETTING_UP or _state == State.ROLL or _plunging:
+		return false
+	if _state == State.FLY:
+		return true
+	if is_on_floor():
+		return false
+	var world := get_world_3d()
+	if world == null:
+		return velocity.y < -1.0
+	var q := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 0.25,
+		global_position + Vector3.DOWN * PLUNGE_MIN_HEIGHT,
+		1 | 16,
+		[get_rid()]
+	)
+	return world.direct_space_state.intersect_ray(q).is_empty()
+
+
+func start_air_plunge() -> bool:
+	if not can_air_plunge():
+		return false
+	if _state == State.FLY:
+		if _flight:
+			_flight.stop(FlightController.Reason.INTERRUPTED)
+		else:
+			end_flight()
+	_plunging = true
+	_jump_tap_left = 0.0
+	_jump_buffer_left = 0.0
+	_coyote_left = 0.0
+	_crouch_tap_left = 0.0
+	_set_crouching(false)
+	_set_aiming(false)
+	_set_sprinting(false)
+	velocity.x *= 0.25
+	velocity.z *= 0.25
+	velocity.y = -PLUNGE_FALL_SPEED
+	if _body:
+		_body.rotation.y = _camera_yaw
+	plunge_started.emit()
+	return true
+
+
 func _track_landing(fall_speed: float) -> void:
 	var on_floor := is_on_floor()
+	if on_floor and _plunging:
+		_plunging = false
+		plunge_landed.emit(global_position, maxf(fall_speed, PLUNGE_FALL_SPEED))
 	if on_floor and not _was_on_floor and fall_speed >= landing_min_speed:
 		landed.emit(fall_speed)
 	_was_on_floor = on_floor
@@ -662,6 +722,7 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 	_crouch_tap_left = 0.0
 	_takeoff_left = 0.0
 	_knockback_stun_left = 0.0
+	_plunging = false
 	_collision.disabled = false
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position

@@ -259,7 +259,7 @@ func _ring_transform(kind: int, i: int, scl: float, ang: float) -> Transform3D:
 
 
 func _update_accents(kind: int, fade: float, pulse: float, air_scl: float) -> void:
-	var show_orb := kind == SpellSkill.EffectKind.NOVA or kind == SpellSkill.EffectKind.STRIKE
+	var show_orb := kind == SpellSkill.EffectKind.NOVA or kind == SpellSkill.EffectKind.STRIKE or kind == SpellSkill.EffectKind.BLACK_HOLE
 	_orb.visible = show_orb and fade > 0.02
 	if _orb.visible:
 		var dir_basis := Basis(Vector3.RIGHT, _pitch)
@@ -272,7 +272,7 @@ func _update_accents(kind: int, fade: float, pulse: float, air_scl: float) -> vo
 		_orb_mat.albedo_color.a = 0.45 * fade
 
 	var shard_count := 0
-	if kind == SpellSkill.EffectKind.PRISON or kind == SpellSkill.EffectKind.SIPHON or kind == SpellSkill.EffectKind.STRIKE:
+	if kind == SpellSkill.EffectKind.PRISON or kind == SpellSkill.EffectKind.SIPHON or kind == SpellSkill.EffectKind.STRIKE or kind == SpellSkill.EffectKind.BLACK_HOLE:
 		shard_count = _level * 2
 	for i in _shards.size():
 		var s := _shards[i]

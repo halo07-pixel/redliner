@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"sky_orbs"
+clip = &"summon"
+weight = 1.0
+min_phase = 1
+min_range = 4.0
+max_range = 34.0
+skill_kind = 2
+anti_air = true
+hit_times = PackedFloat32Array(0.85)
+active = 0.2
+recover = 0.5
+turn_until = 0.4
+damage = 14.0
+knockback = 4.5
+telegraph = 0
+melee_enabled = false
+support_duration = 8.5
+hazard_kind = 3
+hazard_count = 3

@@ -1,4 +1,4 @@
-[gd_scene load_steps=31 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Shader" path="res://shaders/ground_grid.gdshader" id="1_shader"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -23,6 +23,9 @@
 [ext_resource type="Resource" path="res://data/boss/profiles/frost_warden.tres" id="21_frost"]
 [ext_resource type="Resource" path="res://data/boss/profiles/sky_sovereign.tres" id="22_sky"]
 [ext_resource type="PackedScene" path="res://scenes/enemy/training_dummy.tscn" id="23_dummy"]
+[ext_resource type="Script" path="res://scripts/fx/impact_frame_overlay.gd" id="24_impactframe"]
+[ext_resource type="Script" path="res://scripts/fx/impact_burst_fx.gd" id="25_impactburst"]
+[ext_resource type="Script" path="res://scripts/fx/ground_physics_fx.gd" id="26_groundphys"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 frequency = 0.08
@@ -77,7 +80,7 @@ glow_blend_mode = 1
 glow_hdr_threshold = 1.2
 fog_enabled = true
 fog_light_color = Color(0.34, 0.44, 0.62, 1)
-fog_density = 0.004
+fog_density = 0.0024
 fog_sky_affect = 0.5
 fog_aerial_perspective = 0.4
 volumetric_fog_enabled = true
@@ -101,7 +104,7 @@ shadow_bias = 0.04
 shadow_normal_bias = 1.5
 shadow_blur = 1.5
 directional_shadow_mode = 2
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 120.0
 
 [node name="Ground" type="StaticBody3D" parent="."]
 collision_layer = 17
@@ -155,6 +158,16 @@ boss = NodePath("../Boss")
 script = ExtResource("14_music")
 boss = NodePath("../Boss")
 
+[node name="ImpactFrameOverlay" type="CanvasLayer" parent="." node_paths=PackedStringArray("camera_rig")]
+script = ExtResource("24_impactframe")
+camera_rig = NodePath("../Player/CameraRig")
+
+[node name="ImpactBurstFx" type="Node3D" parent="."]
+script = ExtResource("25_impactburst")
+
+[node name="GroundPhysicsFx" type="Node3D" parent="."]
+script = ExtResource("26_groundphys")
+
 [node name="BossHud" type="CanvasLayer" parent="."]
 
 [node name="BossBar" type="Control" parent="BossHud" node_paths=PackedStringArray("boss")]
@@ -181,7 +194,7 @@ mouse_filter = 2
 script = ExtResource("15_dmgnum")
 boss = NodePath("../../Boss")
 
-[node name="ArenaDirector" type="Node" parent="." node_paths=PackedStringArray("player", "boss", "arena_builder", "lighting_rig", "ambient_music", "boss_audio", "boss_fx", "boss_bar", "boss_surface", "cinematic_camera", "damage_numbers")]
+[node name="ArenaDirector" type="Node" parent="." node_paths=PackedStringArray("player", "boss", "arena_builder", "lighting_rig", "ambient_music", "boss_audio", "boss_fx", "boss_bar", "boss_surface", "cinematic_camera", "damage_numbers", "impact_frame", "impact_burst", "ground_physics")]
 script = ExtResource("16_director")
 player = NodePath("../Player")
 boss = NodePath("../Boss")
@@ -196,6 +209,9 @@ boss_bar = NodePath("../BossHud/BossBar")
 boss_surface = NodePath("../BossSurface")
 cinematic_camera = NodePath("../CinematicCamera")
 damage_numbers = NodePath("../BossHud/DamageNumbers")
+impact_frame = NodePath("../ImpactFrameOverlay")
+impact_burst = NodePath("../ImpactBurstFx")
+ground_physics = NodePath("../GroundPhysicsFx")
 
 [node name="GameUi" type="CanvasLayer" parent="."]
 layer = 2
@@ -237,3 +253,4 @@ themes = Array[Resource]([ExtResource("10_twilight"), ExtResource("11_ember"), E
 [connection signal="phase_changed" from="Boss" to="BossFX" method="on_phase_changed"]
 [connection signal="defeated" from="Boss" to="BossFX" method="on_defeated"]
 [connection signal="changed" from="Boss/Health" to="BossFX" method="on_health_changed"]
+[connection signal="reduce_flashes_changed" from="Player/UI/PauseMenu" to="ImpactFrameOverlay" method="set_reduced_flashes"]

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"sky_beam_sweep"
+clip = &"summon"
+weight = 1.15
+min_phase = 2
+min_range = 4.0
+max_range = 28.0
+skill_kind = 3
+guard_bypass = true
+hit_times = PackedFloat32Array(0.9)
+active = 0.2
+recover = 0.65
+turn_until = 0.5
+damage = 22.0
+knockback = 6.5
+telegraph = 0
+melee_enabled = false
+hazard_kind = 4
+hazard_count = 1

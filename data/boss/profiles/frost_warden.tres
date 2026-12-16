@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BossProfile" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="BossProfile" load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy/boss_profile.gd" id="1_profile"]
 [ext_resource type="Resource" path="res://data/world/frost_sanctum.tres" id="2_theme"]
@@ -7,21 +7,27 @@
 [ext_resource type="Resource" path="res://data/boss/lunge.tres" id="5_lunge"]
 [ext_resource type="Resource" path="res://data/boss/frost_bolt.tres" id="6_bolt"]
 [ext_resource type="Resource" path="res://data/boss/frost_fan.tres" id="7_fan"]
+[ext_resource type="Resource" path="res://data/boss/frost_backstep.tres" id="8_backstep"]
+[ext_resource type="Resource" path="res://data/boss/frost_summon.tres" id="9_summon"]
+[ext_resource type="Resource" path="res://data/boss/frost_armor.tres" id="10_armor"]
+[ext_resource type="Resource" path="res://data/boss/frost_rain.tres" id="11_rain"]
 
 [resource]
 script = ExtResource("1_profile")
 id = &"frost_warden"
 display_name = "Băng Vệ"
-max_health = 380.0
-model_scale = 1.65
-chase_speed = 3.0
+max_health = 460.0
+model_scale = 1.72
+chase_speed = 3.2
 enraged_speed_multiplier = 1.35
 enrage_fraction = 0.5
-body_color = Color(0.12, 0.24, 0.38, 1)
-joint_color = Color(0.34, 0.78, 0.96, 1)
+trait_kind = 2
+poise_max = 95.0
+body_color = Color(0.11, 0.22, 0.36, 1)
+joint_color = Color(0.24, 0.62, 0.84, 1)
 eye_color = Color(0.45, 0.96, 1, 1)
 glow_color = Color(0.32, 0.88, 1, 1)
 preferred_theme = ExtResource("2_theme")
 model_scene = ExtResource("3_model")
 override_colors = false
-attacks = Array[Resource]([ExtResource("4_sweep"), ExtResource("5_lunge"), ExtResource("6_bolt"), ExtResource("7_fan")])
+attacks = Array[Resource]([ExtResource("4_sweep"), ExtResource("5_lunge"), ExtResource("6_bolt"), ExtResource("7_fan"), ExtResource("8_backstep"), ExtResource("9_summon"), ExtResource("10_armor"), ExtResource("11_rain")])

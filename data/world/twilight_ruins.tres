@@ -5,14 +5,17 @@
 [resource]
 script = ExtResource("1_theme")
 display_name = "Tàn tích Chạng vạng"
-floor_color = Color(0.58, 0.60, 0.68, 1)
-stone_color = Color(0.48, 0.50, 0.58, 1)
+layout = 0
+arena_radius = 44.0
+floor_color = Color(0.54, 0.56, 0.64, 1)
+stone_color = Color(0.42, 0.44, 0.52, 1)
 rune_glow_color = Color(0.38, 0.74, 1.0, 1)
+secondary_glow_color = Color(0.58, 0.84, 1.0, 1)
 torch_color = Color(1.0, 0.62, 0.30, 1)
-sky_top_color = Color(0.10, 0.15, 0.30, 1)
-sky_horizon_color = Color(0.32, 0.42, 0.60, 1)
+sky_top_color = Color(0.08, 0.13, 0.28, 1)
+sky_horizon_color = Color(0.30, 0.40, 0.58, 1)
 sun_color = Color(1.0, 0.88, 0.72, 1)
 sun_energy = 1.25
-fog_color = Color(0.34, 0.44, 0.62, 1)
-fog_density = 0.004
+fog_color = Color(0.32, 0.42, 0.60, 1)
+fog_density = 0.0024
 ambient_particle_color = Color(0.72, 0.84, 1.0, 0.55)
