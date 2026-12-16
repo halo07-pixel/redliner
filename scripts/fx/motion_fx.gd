@@ -87,6 +87,8 @@ func _ready() -> void:
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
 		player.connect(&"landed", _on_landed)
+	if player.has_signal(&"flight_wall_impacted"):
+		player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
 	if health:
 		health.damaged.connect(_on_damaged)
 	else:
@@ -272,10 +274,19 @@ func _on_landed(fall_speed: float) -> void:
 
 ## Nối với signal `ground_impact` của Boss (khai báo connection trong world.tscn).
 func on_ground_impact(at: Vector3, strength: float) -> void:
+	_emit_impact_burst(at + Vector3.UP * 0.1, strength)
+
+
+func _on_flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: float) -> void:
+	var strength := clampf(impact_speed / FlightMotion.DASH_SPEED, 0.45, 1.0)
+	_emit_impact_burst(world_pos + normal * 0.12, strength)
+
+
+func _emit_impact_burst(at: Vector3, strength: float) -> void:
 	for burst in [_impact_dust, _impact_sparks]:
 		if burst == null:
 			continue
-		burst.global_position = at + Vector3.UP * 0.1
+		burst.global_position = at
 		burst.restart()
 		burst.emitting = true
 	if SHAKE_ENABLED and camera_rig:

@@ -68,7 +68,7 @@ sky = SubResource("Sky_main")
 ambient_light_source = 2
 ambient_light_color = Color(0.30, 0.37, 0.52, 1)
 ambient_light_energy = 0.65
-tonemap_mode = 3
+tonemap_mode = 4
 ssao_enabled = true
 ssao_radius = 2.0
 ssao_intensity = 4.0
@@ -86,7 +86,8 @@ fog_aerial_perspective = 0.4
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.002
 volumetric_fog_albedo = Color(0.55, 0.65, 0.85, 1)
-volumetric_fog_length = 40.0
+volumetric_fog_anisotropy = 0.35
+volumetric_fog_length = 120.0
 
 [node name="World" type="Node3D"]
 
@@ -104,7 +105,11 @@ shadow_bias = 0.04
 shadow_normal_bias = 1.5
 shadow_blur = 1.5
 directional_shadow_mode = 2
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 160.0
+
+[node name="ReflectionProbe" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 14, -6)
+size = Vector3(130, 56, 130)
 
 [node name="Ground" type="StaticBody3D" parent="."]
 collision_layer = 17
@@ -126,12 +131,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 [node name="Boss" parent="." instance=ExtResource("3_boss")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -12)
 
-[node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun", "boss", "lock_on")]
+[node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun", "boss", "lock_on", "reflection_probe")]
 script = ExtResource("5_lighting")
 world_environment = NodePath("../WorldEnvironment")
 sun = NodePath("../Sun")
 boss = NodePath("../Boss")
 lock_on = NodePath("../Player/LockOn")
+reflection_probe = NodePath("../ReflectionProbe")
 
 [node name="CinematicCamera" type="Node" parent="." node_paths=PackedStringArray("camera_rig", "player", "player_health", "boss", "lock_on", "spell_caster")]
 script = ExtResource("6_cinecam")

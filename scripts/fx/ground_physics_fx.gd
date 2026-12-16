@@ -9,7 +9,9 @@ extends Node3D
 const MAX_CHUNKS := 48
 const MAX_SCARS := 24
 const CHUNK_LIFE := 6.5
+const CHUNK_FADE := 0.45
 const SCAR_LIFE := 10.0
+const SCAR_FADE := 1.8
 const SCAR_LIFT := 0.035
 
 const SCAR_SHADER_CODE := """
@@ -77,49 +79,71 @@ func spawn_gouge_trail(from: Vector3, to: Vector3, width: float, tint: Color, se
 	var steps := mini(int(total_len / step_dist) + 1, 16)
 	var first_hit := Vector3.INF
 	var last_hit := Vector3.INF
+	var normal_sum := Vector3.ZERO
+	var hit_count := 0
 
 	for i in steps:
 		var pt := from + dir * minf(float(i) * step_dist, total_len)
-		var ground := _sample_floor(space, pt, 2.7)
-		if not ground.is_finite():
+		var hit := _sample_floor_hit(space, pt, 2.7)
+		if hit.is_empty():
 			continue
+		var ground := hit["position"] as Vector3
+		var surf_n := hit["normal"] as Vector3
 		if not first_hit.is_finite():
 			first_hit = ground
 		last_hit = ground
+		normal_sum += surf_n
+		hit_count += 1
 		var half_w := clampf(width * 0.45, 0.5, 2.2)
 		for s: float in [-1.0, 1.0]:
 			var off: Vector3 = side * (s * rng.randf_range(0.18, half_w))
-			var vel: Vector3 = (side * s * rng.randf_range(2.2, 5.2)) + flat_dir * rng.randf_range(1.2, 3.6) + Vector3.UP * rng.randf_range(4.2, 7.6)
-			_spawn_rock_chunk(ground + off + Vector3.UP * 0.16, rng.randf_range(0.24, 0.48), vel, rng)
+			var vel: Vector3 = (side * s * rng.randf_range(2.2, 5.2)) + flat_dir * rng.randf_range(1.2, 3.6) + surf_n * rng.randf_range(4.2, 7.6)
+			_spawn_rock_chunk(ground + off + surf_n * 0.16, rng.randf_range(0.24, 0.48), vel, rng)
 
 	if first_hit.is_finite() and last_hit.is_finite():
 		var mid := (first_hit + last_hit) * 0.5
+		var mid_hit := _sample_floor_hit(space, mid + Vector3.UP * 1.2, 2.8)
+		var trail_n := (mid_hit["normal"] as Vector3) if not mid_hit.is_empty() else (normal_sum / float(maxi(hit_count, 1))).normalized()
+		if not mid_hit.is_empty():
+			mid = mid_hit["position"] as Vector3
+		var seg_vec := last_hit - first_hit
+		var seg_xz := Vector3(seg_vec.x, 0.0, seg_vec.z)
+		var aim_xz := seg_xz.normalized() if seg_xz.length_squared() > 0.001 else flat_dir
 		var seg_len := maxf(first_hit.distance_to(last_hit), 1.8)
-		_spawn_scar(mid, Vector2(clampf(width * 0.72, 0.9, 3.2), seg_len), atan2(-flat_dir.x, -flat_dir.z), tint, false, 0)
+		_spawn_scar(mid, Vector2(clampf(width * 0.72, 0.9, 3.2), seg_len), atan2(-aim_xz.x, -aim_xz.z), tint, false, 0, 2.0, null, trail_n)
 
 
 func spawn_crater(pos: Vector3, radius: float, strength: float, tint: Color, seed_val: int = 1) -> void:
 	if not is_inside_tree():
 		return
 	var space := get_world_3d().direct_space_state if get_world_3d() else null
-	var floor_pt := _sample_floor(space, pos + Vector3.UP * 0.8, 4.2)
-	if not floor_pt.is_finite():
+	var hit := _sample_floor_hit(space, pos + Vector3.UP * 0.8, 4.2)
+	var floor_pt := Vector3.INF
+	var floor_n := Vector3.UP
+	if hit.is_empty():
 		if pos.y <= 2.4:
 			floor_pt = Vector3(pos.x, 0.0, pos.z)
 		else:
 			return
+	else:
+		floor_pt = hit["position"] as Vector3
+		floor_n = hit["normal"] as Vector3
 	var r := clampf(radius, 1.6, 8.5)
 	var s := clampf(strength, 0.3, 1.5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val + 211
 
-	_spawn_scar(floor_pt, Vector2(r * 2.1, r * 2.1), rng.randf() * TAU, tint, true, int(roundf(6.0 + 2.0 * s)), r, rng)
+	_spawn_scar(floor_pt, Vector2(r * 2.1, r * 2.1), rng.randf() * TAU, tint, true, int(roundf(6.0 + 2.0 * s)), r, rng, floor_n)
 	var rock_count := clampi(int(roundf(5.0 + 4.0 * s)), 4, 10)
 	for i in rock_count:
 		var ang := TAU * float(i) / float(rock_count) + rng.randf_range(-0.22, 0.22)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
-		var spawn_at := floor_pt + radial * rng.randf_range(0.25, r * 0.65) + Vector3.UP * 0.22
-		var vel := radial * rng.randf_range(3.5, 8.5 * s) + Vector3.UP * rng.randf_range(4.5, 9.2 * s)
+		var tangent := radial.slide(floor_n)
+		if tangent.length_squared() < 0.001:
+			tangent = Vector3.RIGHT.slide(floor_n)
+		tangent = tangent.normalized()
+		var spawn_at := floor_pt + tangent * rng.randf_range(0.25, r * 0.65) + floor_n * 0.22
+		var vel := tangent * rng.randf_range(3.5, 8.5 * s) + floor_n * rng.randf_range(4.5, 9.2 * s)
 		_spawn_rock_chunk(spawn_at, rng.randf_range(0.28, 0.56), vel, rng)
 
 	blast_nearby_debris(floor_pt, r * 1.45, 9.0 + 7.5 * s)
@@ -180,7 +204,7 @@ func _process(delta: float) -> void:
 			continue
 		var mat := s["mat"] as ShaderMaterial
 		var heat := clampf(1.0 - age / 2.2, 0.0, 1.0)
-		var fade := 1.0 - clampf((age - (SCAR_LIFE - 1.8)) / 1.8, 0.0, 1.0)
+		var fade := 1.0 - clampf((age - (SCAR_LIFE - SCAR_FADE)) / SCAR_FADE, 0.0, 1.0)
 		mat.set_shader_parameter(&"heat", heat)
 		mat.set_shader_parameter(&"alpha", fade)
 		if s.has("rim"):
@@ -200,18 +224,19 @@ func _spawn_rock_chunk(at: Vector3, sz: float, vel: Vector3, rng: RandomNumberGe
 			oldest.queue_free()
 	var chunk := PhysicsDebris.new()
 	var box_sz := Vector3(sz, sz * rng.randf_range(0.65, 1.25), sz * rng.randf_range(0.75, 1.2))
-	chunk.configure_shape(box_sz, _rock_mat, 6.5, false)
+	chunk.configure_shape(box_sz, _rock_mat, 6.5, false, true, rng.randi())
 	add_child(chunk)
 	chunk.global_position = at
 	chunk.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
 	chunk.linear_velocity = vel
 	chunk.angular_velocity = Vector3(rng.randf_range(-8.0, 8.0), rng.randf_range(-8.0, 8.0), rng.randf_range(-8.0, 8.0))
-	chunk.fade_and_free(CHUNK_LIFE, 0.45)
+	chunk.fade_and_free(CHUNK_LIFE, CHUNK_FADE)
 	_chunks.append(chunk)
 
 
 func _spawn_scar(at: Vector3, size: Vector2, yaw: float, tint: Color, is_ring: bool,
-		rim_stones: int = 0, radius: float = 2.0, rng: RandomNumberGenerator = null) -> void:
+		rim_stones: int = 0, radius: float = 2.0, rng: RandomNumberGenerator = null,
+		normal: Vector3 = Vector3.UP) -> void:
 	while _scars.size() >= MAX_SCARS:
 		var oldest: Dictionary = _scars.pop_front()
 		var old_node := oldest.get("node") as Node
@@ -221,8 +246,15 @@ func _spawn_scar(at: Vector3, size: Vector2, yaw: float, tint: Color, is_ring: b
 	var root_node := Node3D.new()
 	root_node.top_level = true
 	add_child(root_node)
-	root_node.global_position = at + Vector3.UP * SCAR_LIFT
-	root_node.rotation.y = yaw
+	var up := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	var ref_fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var proj_fwd := ref_fwd.slide(up)
+	if proj_fwd.length_squared() < 0.0001:
+		proj_fwd = Vector3.RIGHT.slide(up)
+	var fwd := proj_fwd.normalized()
+	var right := fwd.cross(up).normalized()
+	root_node.global_position = at + up * SCAR_LIFT
+	root_node.global_basis = Basis(right, up, -fwd).orthonormalized()
 
 	var mat := ShaderMaterial.new()
 	mat.shader = _scar_shader
@@ -268,12 +300,20 @@ func _prune_chunks() -> void:
 
 
 func _sample_floor(space: PhysicsDirectSpaceState3D, origin: Vector3, max_down: float) -> Vector3:
+	var hit := _sample_floor_hit(space, origin, max_down)
+	return hit["position"] as Vector3 if not hit.is_empty() else Vector3.INF
+
+
+func _sample_floor_hit(space: PhysicsDirectSpaceState3D, origin: Vector3, max_down: float) -> Dictionary:
 	if space == null:
-		return Vector3(origin.x, 0.0, origin.z) if origin.y <= max_down else Vector3.INF
+		return {"position": Vector3(origin.x, 0.0, origin.z), "normal": Vector3.UP} if origin.y <= max_down else {}
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.DOWN * max_down, 1 | 16)
 	q.collide_with_areas = false
 	q.collide_with_bodies = true
 	var hit := space.intersect_ray(q)
 	if hit.is_empty():
-		return Vector3.INF
-	return hit["position"] as Vector3
+		return {}
+	return {
+		"position": hit["position"] as Vector3,
+		"normal": (hit["normal"] as Vector3).normalized(),
+	}

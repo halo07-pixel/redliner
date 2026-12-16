@@ -172,7 +172,7 @@ func _tick_chill_field(delta: float) -> void:
 
 
 func _tick_solar_orb(delta: float) -> void:
-	if not is_instance_valid(owner_boss) or owner_boss._state == Boss.State.DEAD:
+	if not is_instance_valid(owner_boss) or not owner_boss.is_inside_tree() or owner_boss._state == Boss.State.DEAD:
 		queue_free()
 		return
 	orbit_angle += delta * 2.4

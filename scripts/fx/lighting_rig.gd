@@ -52,6 +52,7 @@ const GRADE_SATURATION := 0.9
 		if is_inside_tree():
 			_bind_boss_internal(value)
 @export var lock_on: LockOn
+@export var reflection_probe: ReflectionProbe
 
 var _boss_light: OmniLight3D
 var _vignette_material: ShaderMaterial
@@ -65,6 +66,9 @@ func _ready() -> void:
 	set_process(false)
 	if sun == null and get_parent():
 		sun = get_parent().get_node_or_null("Sun") as DirectionalLight3D
+	if reflection_probe == null and get_parent():
+		reflection_probe = get_parent().get_node_or_null("ReflectionProbe") as ReflectionProbe
+	_setup_reflection_probe()
 	_setup_grade()
 	_setup_vignette()
 	_setup_dof()
@@ -83,15 +87,22 @@ func apply_theme(theme: ArenaTheme) -> void:
 			sky_mat.sky_horizon_color = theme.sky_horizon_color
 			sky_mat.ground_horizon_color = theme.sky_horizon_color
 			sky_mat.ground_bottom_color = theme.sky_top_color.darkened(0.35)
-		env.ambient_light_color = theme.sky_horizon_color.lerp(theme.sun_color, 0.2)
+			sky_mat.sky_curve = 0.14
+			sky_mat.sun_angle_max = 18.0
+			sky_mat.sun_curve = 0.12
+		env.ambient_light_color = theme.sky_horizon_color.lerp(theme.sun_color, 0.22)
 		env.fog_light_color = theme.fog_color
 		env.fog_density = theme.fog_density
 		env.volumetric_fog_albedo = theme.fog_color.lerp(Color.WHITE, 0.25)
+		env.volumetric_fog_length = maxf(theme.arena_radius * 2.4, 100.0)
 	if sun == null and get_parent():
 		sun = get_parent().get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.light_color = theme.sun_color
 		sun.light_energy = theme.sun_energy
+	if reflection_probe:
+		reflection_probe.visible = false
+		reflection_probe.set_deferred(&"visible", true)
 
 
 func bind_boss(new_boss: Boss) -> void:
@@ -115,10 +126,20 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 		_bound_boss.glow_changed.connect(_on_boss_glow_changed)
 
 
+func _setup_reflection_probe() -> void:
+	if reflection_probe == null:
+		return
+	reflection_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	reflection_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+	reflection_probe.intensity = 0.72
+	reflection_probe.enable_shadows = false
+
+
 func _setup_grade() -> void:
 	if not GRADE_ENABLED or world_environment == null or world_environment.environment == null:
 		return
 	var env := world_environment.environment
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.adjustment_enabled = true
 	env.adjustment_brightness = GRADE_BRIGHTNESS
 	env.adjustment_contrast = GRADE_CONTRAST
