@@ -399,8 +399,10 @@ func _physics_process(delta: float) -> void:
 func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
 	if duration <= 0.0 or _tree == null or not _tree.active:
 		return
+	var new_scale := clampf(scale, 0.0, 1.0)
+	# Đang khựng thì cú mạnh hơn (scale thấp hơn) thắng, cú nhẹ không được nâng scale lên.
+	_hit_stop_scale = minf(_hit_stop_scale, new_scale) if _hit_stop_left > 0.0 else new_scale
 	_hit_stop_left = maxf(_hit_stop_left, duration)
-	_hit_stop_scale = clampf(scale, 0.0, 1.0)
 	_tree.set("parameters/MasterTimeScale/scale", _hit_stop_scale)
 
 

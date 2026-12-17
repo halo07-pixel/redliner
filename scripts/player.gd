@@ -96,6 +96,8 @@ const PLUNGE_MIN_HEIGHT := 1.35
 const FLIGHT_WALL_IMPACT_MIN := 10.5
 const FLIGHT_WALL_BOUNCE_MIN := 13.0
 const FLIGHT_WALL_COOLDOWN := 0.25
+## Hiệu ứng bắt đầu từ `WallImpactTier.MIN_SPEED` (8.0); khựng cục bộ theo bậc ở `WallImpactTier.TABLE`.
+const WALL_HIT_STOP_ANIM_SCALE := 0.05
 const FLIGHT_WALL_PROP_MIN_DMG := 18.0
 const FLIGHT_WALL_PROP_MAX_DMG := 45.0
 
@@ -119,6 +121,9 @@ var _crouch_tap_left: float = 0.0
 var _boost_armed: bool = false
 var _flight_speed_level: int = 0
 var _flight_wall_cd: float = 0.0
+## Khựng cục bộ khi đâm tường: giữ vận tốc 0 rồi trả `_wall_hold_velocity` (không chạm Engine.time_scale).
+var _wall_hold_left: float = 0.0
+var _wall_hold_velocity: Vector3 = Vector3.ZERO
 var _floor_snap: float = 0.0
 ## Ngã khi đang ở trên không: viên nang phải theo cả độ cao của thân.
 var _ragdoll_airborne: bool = false
@@ -200,6 +205,15 @@ func _physics_process(delta: float) -> void:
 
 	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
 	_flight_wall_cd = maxf(_flight_wall_cd - delta, 0.0)
+	if _wall_hold_left > 0.0:
+		if _state == State.FLY:
+			_wall_hold_left -= delta
+			if _wall_hold_left > 0.0:
+				velocity = Vector3.ZERO
+				return
+			velocity = _wall_hold_velocity
+		else:
+			_wall_hold_left = 0.0
 	if is_on_floor() and velocity.y <= 0.05:
 		_coyote_left = coyote_time
 	else:
@@ -712,23 +726,33 @@ func _handle_flight_wall_collisions(pre_vel: Vector3) -> void:
 		if speed_into > best_speed:
 			best_speed = speed_into
 			best_col = col
-	if best_col == null or best_speed < FLIGHT_WALL_IMPACT_MIN:
+	if best_col == null or best_speed < WallImpactTier.MIN_SPEED:
 		return
 	_flight_wall_cd = FLIGHT_WALL_COOLDOWN
 	var normal := best_col.get_normal().normalized()
 	var hit_pos := best_col.get_position()
 	var tangent := pre_vel.slide(normal)
+	# Dưới FLIGHT_WALL_IMPACT_MIN chỉ có hiệu ứng (bậc LIGHT), vật lý trượt gốc của move_and_slide giữ nguyên.
 	if best_speed >= FLIGHT_WALL_BOUNCE_MIN:
 		_dash_left = 0.0
 		velocity = tangent * 0.72 + normal * clampf(best_speed * 0.42, 4.5, 8.2)
-	else:
+	elif best_speed >= FLIGHT_WALL_IMPACT_MIN:
 		velocity = tangent * 0.92 + normal * 1.8
 	var collider := best_col.get_collider()
-	if collider is DestructibleProp and (collider as DestructibleProp).is_intact():
+	if best_speed >= FLIGHT_WALL_IMPACT_MIN and collider is DestructibleProp \
+			and (collider as DestructibleProp).is_intact():
 		var dmg := clampf(FLIGHT_WALL_PROP_MIN_DMG + (best_speed - FLIGHT_WALL_IMPACT_MIN) * 3.6,
 			FLIGHT_WALL_PROP_MIN_DMG, FLIGHT_WALL_PROP_MAX_DMG)
 		(collider as DestructibleProp).apply_impact(dmg, hit_pos, best_speed * 0.85, Color(0.75, 0.88, 1.0))
 	flight_wall_impacted.emit(hit_pos, normal, best_speed)
+	var hit_stop := float(WallImpactTier.for_speed(best_speed).get("hit_stop", 0.0))
+	if hit_stop > 0.0:
+		_wall_hold_velocity = velocity
+		_wall_hold_left = hit_stop
+		velocity = Vector3.ZERO
+		var animator := get_node_or_null("Animator")
+		if animator and animator.has_method(&"apply_hit_stop"):
+			animator.call(&"apply_hit_stop", hit_stop, WALL_HIT_STOP_ANIM_SCALE)
 
 
 ## Nối với signal `hit_received` của Hurtbox: đẩy lùi 3D có quán tính, đòn cực nặng từ Boss
@@ -759,6 +783,7 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 		_ragdoll.stop(0.0)
 	_ragdoll_min_override = -1.0
 	_ragdoll_max_override = -1.0
+	_wall_hold_left = 0.0
 	_state = State.NORMAL
 	_state_timer = 0.0
 	_coyote_left = 0.0

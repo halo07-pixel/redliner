@@ -86,6 +86,8 @@ func _connect_signals() -> void:
 			player.connect(&"rolled", func() -> void: _play(_roll, -5.0))
 		if player.has_signal(&"landed"):
 			player.connect(&"landed", func(_speed: float) -> void: _play(_land, -4.0))
+		if player.has_signal(&"flight_wall_impacted"):
+			player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
 	if spell_caster:
 		spell_caster.phase_changed.connect(_on_spell_phase_changed)
 		spell_caster.released.connect(func(_lvl: int, _yaw: float) -> void: _play(_beam, -2.0))
@@ -139,12 +141,27 @@ func play_stone_chip() -> void:
 	_play(_stone_cleave, -8.5)
 
 
-func _play(stream: AudioStreamWAV, volume_db: float = SFX_DB) -> void:
+## Tiếng bay đâm tường theo bậc `WallImpactTier`: tái dùng các stream có sẵn, đậm dần theo bậc.
+func _on_flight_wall_impacted(_pos: Vector3, _normal: Vector3, impact_speed: float) -> void:
+	match WallImpactTier.level_for(impact_speed):
+		WallImpactTier.Level.LIGHT:
+			_play(_land, -9.0, 0.9)
+		WallImpactTier.Level.MEDIUM:
+			_play(_stone_cleave, -5.0, 0.95)
+		WallImpactTier.Level.HEAVY:
+			_play(_plunge_slam, -3.0)
+			_play(_stone_cleave, -8.5)
+		WallImpactTier.Level.CRASH:
+			_play(_plunge_slam, -1.0, 0.92)
+			_play(_stone_collapse, -4.0)
+
+
+func _play(stream: AudioStreamWAV, volume_db: float = SFX_DB, pitch_mul: float = 1.0) -> void:
 	if stream == null or _pool.is_empty():
 		return
 	var p := _pool[_next_player]
 	_next_player = (_next_player + 1) % _pool.size()
 	p.stream = stream
 	p.volume_db = volume_db
-	p.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX)
+	p.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX) * pitch_mul
 	p.play()

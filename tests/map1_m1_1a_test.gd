@@ -9,7 +9,7 @@ extends SceneTree
 ## Đo riêng vài bán kính: ... -s tests/map1_m1_1a_test.gd -- 58,60   (các bước khác chạy bình thường, chỉ benchmark Boss đổi bán kính)
 
 const CROSS_EDGE_MARGIN := 8.0  ## Boss xuất phát cách lan can 8 m
-const CROSS_START_DIST := 70.0  ## Dưới Boss.lose_radius (75 m), nếu không Boss bỏ truy đuổi ngay
+const CROSS_START_DIST := 70.0  ## Dưới Boss.lose_radius (130 m), nếu không Boss bỏ truy đuổi ngay
 const CROSS_MAX_TICKS := 3600  ## 60 s
 
 var _failures: int = 0
