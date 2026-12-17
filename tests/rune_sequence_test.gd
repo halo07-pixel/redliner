@@ -1,7 +1,5 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test chuỗi phím của phép và dữ liệu. Chạy: godot --headless -s tests/rune_sequence_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -74,9 +72,3 @@ func _skill(id: StringName, sequence: String, profile: ChallengeProfile) -> Spel
 	skill.sequence = sequence
 	skill.challenge = profile
 	return skill
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

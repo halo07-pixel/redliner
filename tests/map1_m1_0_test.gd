@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử M1.0: collision cho xà vòm (ArchLintel), trụ đuốc (TorchPost), lan can rìa ngoài
 ## (OuterParapet_*) và độ dài sương khối (volumetric_fog_length) >= 100 m.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_0_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -87,9 +85,3 @@ func _run_checks() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử M1.1a:
 ## - Giữ Ground collision_layer = 17; ranh giới vực làm riêng theo theme.
 ## - Vá khe thềm đá TWILIGHT_RUINS (raycast quanh vành thềm không hở).
@@ -11,8 +11,6 @@ extends SceneTree
 const CROSS_EDGE_MARGIN := 8.0  ## Boss xuất phát cách lan can 8 m
 const CROSS_START_DIST := 70.0  ## Dưới Boss.lose_radius (130 m), nếu không Boss bỏ truy đuổi ngay
 const CROSS_MAX_TICKS := 3600  ## 60 s
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -317,9 +315,3 @@ func _cross_arena_chase(director: ArenaDirector, arena: ArenaBuilder, boss_idx: 
 func _wait_physics(frames: int) -> void:
 	for _i in frames:
 		await physics_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

@@ -1,9 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test SpellCaster + mini game RUNE. Chạy: godot --headless -s tests/spell_caster_challenge_test.gd
 
 const START := 1_000_000
 
-var _failures: int = 0
 var _now: int = START
 var _log: Array = []
 var _caster: SpellCaster
@@ -368,9 +367,3 @@ func _count(kind: String) -> int:
 
 func _has(wanted: Array) -> bool:
 	return _log.has(wanted)
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

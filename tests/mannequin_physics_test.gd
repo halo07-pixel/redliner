@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Bộ test tích hợp vật lý 3D cho Gói 1B trên Jolt Physics:
 ## - Khớp ragdoll không gập ngược + ổn định toàn thân + đứng dậy sát cột không kẹt.
 ## - Đòn Boss cực nặng đánh ngã ragdoll ngắn + đẩy lùi 3D có quán tính.
@@ -6,8 +6,6 @@ extends SceneTree
 ## - Di chuyển 2D (deceleration), nhảy (jump-cut, coyote, jump buffer), leo bậc 0.16 m trên world.tscn.
 ## - Hit-stop cục bộ không chạm Engine.time_scale và không làm lag input.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/mannequin_physics_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -348,9 +346,5 @@ func _wait_physics(frames: int) -> void:
 		await physics_frame
 
 
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)
-	else:
-		print("PASS: ", msg)
+func _prints_pass() -> bool:
+	return true

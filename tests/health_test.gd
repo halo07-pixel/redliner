@@ -1,8 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Health, không cần giao diện. Chạy: godot --headless -s tests/health_test.gd
 ## Thoát với mã 0 nếu đạt hết, 1 nếu có lỗi.
 
-var _failures: int = 0
 var _died_count: int = 0
 var _damaged_total: float = 0.0
 var _last_changed: Array = []
@@ -47,9 +46,3 @@ func _initialize() -> void:
 	await process_frame
 	print("health_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 	quit(0 if _failures == 0 else 1)
-
-
-func _check(condition: bool, message: String) -> void:
-	if not condition:
-		_failures += 1
-		printerr("FAIL: ", message)

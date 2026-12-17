@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Đợt 1B: DestructibleProp 3 tầng (Chip, Cleave giữ Stump + TopChunk đổ đè, Shatter),
 ## BossProjectile phá cột, GroundPhysicsFx (Gouge Trail, Crater, pool cap 48/24) & Reset sạch.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/ground_pillar_physics_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -92,9 +90,3 @@ func _test_pillar_tiers_and_ground_pool() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

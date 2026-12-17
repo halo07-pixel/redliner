@@ -1,10 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Smoke test hiển thị mini game RUNE. Chạy: godot --headless -s tests/challenge_view_test.gd
 
 const START := 1_000_000
 const PREVIEW := "res://scenes/dev/challenge_preview.tscn"
 
-var _failures: int = 0
 var _now: int = START
 
 
@@ -137,9 +136,3 @@ func _test_preview() -> void:
 	_check(preview.challenge.is_running(), "het khoa thi thi trien lai duoc")
 	preview.queue_free()
 	await process_frame
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

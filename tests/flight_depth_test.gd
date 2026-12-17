@@ -1,11 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test hàm thuần của gói "chiều sâu khi bay": camera nghiêng theo hướng rẽ, bóng đổ dưới chân,
 ## vòng lõm trên đất (FlightFeel). Không cần cảnh.
 ## Chạy: godot --headless -s tests/flight_depth_test.gd
 
 const DT := 1.0 / 60.0
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -88,9 +86,3 @@ func _test_dent() -> void:
 	_check(ok, "vong lom chi mo dan")
 	_check(FlightFeel.DENT_LIFETIME >= 2.5 and FlightFeel.DENT_LIFETIME <= 3.5, "song khoang 3 giay")
 	_check(FlightFeel.DENT_MAX >= 1, "gioi han so vong lom dang ton tai")
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

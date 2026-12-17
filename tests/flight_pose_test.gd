@@ -1,11 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test phần toán thuần của tư thế bay (FlightPoseMath), không cần cảnh hay xương.
 ## Quy ước góc: xem scripts/flight/flight_pose_math.gd (cùng quy ước tools/build_player.py).
 ## Chạy: godot --headless -s tests/flight_pose_test.gd
 
 const DT := 1.0 / 60.0
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -289,9 +287,3 @@ func _test_weights() -> void:
 	_check(FlightPoseMath.blend_weight("Chest", 1.0) == 0.0, "dang thi trien: nhuong nguc cho lop phep")
 	_check(is_equal_approx(FlightPoseMath.blend_weight("UpperArm_L", 0.25), 0.75), "nhuong theo ti le")
 	_check(FlightPoseMath.blend_weight("UpperArm_L", 0.0) == 1.0, "khong thi trien: tay theo tu the bay")
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

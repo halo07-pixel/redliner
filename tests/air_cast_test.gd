@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test phần toán thuần của vòng phép cổ tay khi bay (AirCastMath) và bụi sát đất (FlightFeel).
 ## Chạy: godot --headless -s tests/air_cast_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -154,9 +152,3 @@ func _test_heat_color() -> void:
 	_check(FlightFeel.heat_blend(2.0) > FlightFeel.heat_blend(1.0), "nhiet tang thi ngả cam")
 	var mid := cool.lerp(hot, FlightFeel.heat_blend(2.0))
 	_check(mid.r > cool.r and mid.g < cool.g, "mau chuyen dan tu xanh ngoc sang cam")
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

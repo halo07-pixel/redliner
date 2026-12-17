@@ -1,7 +1,6 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Barrier (node kết giới, cung chắn). Chạy: godot --headless -s tests/barrier_test.gd
 
-var _failures: int = 0
 var _events: Array[String] = []
 
 
@@ -65,9 +64,3 @@ func _test_arc() -> void:
 	_check(overflow > 0.0 and not b.is_up() and b.knockback_blocked(), "don lam vo kết giới tu chinh dien")
 	_check(b.intercept(1.0, Vector3(0, 0, -6)) == 1.0 and not b.knockback_blocked(), "vo roi thi khong chan nua")
 	b.free()
-
-
-func _check(ok: bool, name: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", name)

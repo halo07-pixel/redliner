@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test AimAssist: lọc mục tiêu trong nón 10-15°, ưu tiên gần tâm nhất, ưu tiên LockOn, bỏ qua mục tiêu chết.
 ## Chạy: godot --headless --path . -s tests/aim_assist_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -76,9 +74,3 @@ func _make_target(pos: Vector3, is_dead: bool) -> Node3D:
 	if is_dead:
 		hp.take_damage(999.0)
 	return n
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

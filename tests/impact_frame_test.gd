@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Đợt 1A: ImpactFrameOverlay (shader compile, đảo cực 2 pha, cooldown 0.42s, công tắc giảm nháy),
 ## ImpactBurstFx (Starburst, Shock Disc, Smoke Pool, clear_active) và cụm lục giác trên WardRig.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/impact_frame_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -86,9 +84,3 @@ func _test_impact_burst_and_ward() -> void:
 	barrier.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

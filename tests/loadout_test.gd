@@ -1,8 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Loadout và StatModifier, không cần giao diện. Chạy: godot --headless -s tests/loadout_test.gd
 ## Thoát với mã 0 nếu đạt hết, 1 nếu có lỗi.
 
-var _failures: int = 0
 var _changed: int = 0
 
 
@@ -85,9 +84,3 @@ func _mod(stat: StatModifier.Stat, op: StatModifier.Op, value: float) -> StatMod
 	m.op = op
 	m.value = value
 	return m
-
-
-func _check(condition: bool, message: String) -> void:
-	if not condition:
-		_failures += 1
-		printerr("FAIL: ", message)

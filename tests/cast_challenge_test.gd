@@ -1,10 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test CastChallenge kiểu RUNE. Chạy: godot --headless -s tests/cast_challenge_test.gd
 ## Thời gian do test chỉ định (µs), không phụ thuộc khung hình.
 
 const START := 5_000_000
 
-var _failures: int = 0
 var _log: Array = []
 var _results: Array[ChallengeResult] = []
 var _now: int = START
@@ -215,9 +214,3 @@ func _key_event(key: int, pressed: bool, echo: bool) -> InputEventKey:
 	e.pressed = pressed
 	e.echo = echo
 	return e
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

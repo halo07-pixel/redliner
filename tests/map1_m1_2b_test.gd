@@ -1,12 +1,10 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử M1.2b:
 ## - Bay Phong Thăng đâm tường: không gây ragdoll hay mất máu người chơi; trượt góc lệch / bật nảy trực diện,
 ##   bật bụi + tia lửa MotionFx, rung camera, làm nứt/vỡ công trình yếu (DestructibleProp).
 ## - SpringArm3D dùng SphereShape3D + collision_mask = 1|16 (chống xuyên tường & mặt sàn layer 16).
 ## - Kiểm tra camera khi khóa Boss (không kẹt sau giáp/tường & không giật theo EnemyBody) và khi đi/bay dưới vòm cổng.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_2b_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -227,9 +225,5 @@ func _wait_ticks_and_frames(ticks: int) -> void:
 	await process_frame
 
 
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)
-	else:
-		print("PASS: ", msg)
+func _prints_pass() -> bool:
+	return true

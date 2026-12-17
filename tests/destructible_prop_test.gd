@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test DestructibleProp: nhận sát thương từ Hurtbox/apply_impact (không vào lock_target),
 ## vỡ thành mảnh vật lý RigidBody3D khi hết máu, và ArenaDirector.reset_encounter khôi phục lại.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/destructible_prop_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -57,9 +55,3 @@ func _test_prop_shatter_and_restore() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

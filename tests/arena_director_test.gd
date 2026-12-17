@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test ArenaDirector, SandboxPanel, MatchOverlay, Boss AI freeze va reset_encounter.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/arena_director_test.gd
 
@@ -8,7 +8,6 @@ var _sandbox: SandboxPanel
 var _overlay: MatchOverlay
 var _dmg_nums: DamageNumbers
 var _frame: int = 0
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -113,9 +112,3 @@ func _verify_after_reset() -> void:
 	player_health.take_damage(50.0, _director.boss)
 	_director.heal_player_and_reset_cooldowns()
 	_check(is_equal_approx(player_health.current, player_health.max_health), "hoi day mau player")
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

@@ -1,11 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử M1.1b:
 ## - Bán kính Map 1 = 60.0 m; trung cảnh cầu đá vỡ, tháp đổ, sương đáy vực (ChasmMist).
 ## - Núi xa đa lớp dạng ArrayMesh nhận ánh sáng (không còn nón unshaded cho Map 1).
 ## - ReflectionProbe (UPDATE_ONCE), AgX tonemap, Sun shadow >= 160 m, và compile toàn bộ .gdshader.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_1b_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -62,9 +60,3 @@ func _find_files(dir: String, ext: String) -> PackedStringArray:
 		if file.get_extension() == ext:
 			found.append(dir.path_join(file))
 	return found
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

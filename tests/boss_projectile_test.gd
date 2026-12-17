@@ -1,10 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test BossProjectile: quét va chạm chống xuyên khiên ở tốc độ cao,
 ## bị Barrier (Thất Tinh Kết Giới) chặn khi bay từ phía trước (±70°), xuyên qua khi bay từ sau lưng,
 ## và tự hủy khi đụng tường/mặt đất StaticBody3D.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/boss_projectile_test.gd
 
-var _failures: int = 0
 var _holder: Node3D
 var _health: Health
 var _barrier: Barrier
@@ -118,9 +117,3 @@ func _test_despawn_on_wall() -> void:
 	await _wait_physics(18)
 	_check(is_equal_approx(_health.current, 100.0), "dan dung tuong StaticBody3D khong trung nguoi choi")
 	_check(not is_instance_valid(proj), "dan tu huy khi dung tuong")
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

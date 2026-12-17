@@ -1,7 +1,5 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test WardModel (kết giới hấp thụ sát thương, layer, cung chắn). Chạy: godot --headless -s tests/ward_model_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -93,9 +91,3 @@ func _test_arc() -> void:
 	_check(WardModel.arc_blocks(Vector3(3, 2, -3), front), "do cao khong lam lech cung (chi xet mat phang ngang)")
 	var east := Vector3(1, 0, 0)
 	_check(WardModel.arc_blocks(Vector3(1, 0, 0), east) and not WardModel.arc_blocks(Vector3(-1, 0, 0), east), "cung xoay theo huong nhin")
-
-
-func _check(ok: bool, name: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", name)

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử M1.2a:
 ## - PhysicsDebris va chạm với PlayerBody (8) & RagdollBones (2), không đổi va chạm Player↔Boss (1).
 ## - Mảnh đá đập/vỡ có hình đa diện lồi (ConvexPolygonShape3D + ArrayMesh) pháp tuyến hướng ra ngoài,
@@ -6,8 +6,6 @@ extends SceneTree
 ## - Ragdoll (LAYER_WORLD = 1 | 16 | 64) đỡ/va chạm trên khối PhysicsDebris.
 ## - GroundPhysicsFx (spawn_crater, spawn_gouge_trail) bám đúng pháp tuyến mặt nghiêng.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_2a_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -219,9 +217,5 @@ func _wait_physics(frames: int) -> void:
 		await physics_frame
 
 
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)
-	else:
-		print("PASS: ", msg)
+func _prints_pass() -> bool:
+	return true
