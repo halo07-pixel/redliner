@@ -1,6 +1,6 @@
 extends SceneTree
 ## Kiểm thử M1.1b:
-## - Bán kính Map 1 = 50.0 m; trung cảnh cầu đá vỡ, tháp đổ, sương đáy vực (ChasmMist).
+## - Bán kính Map 1 = 60.0 m; trung cảnh cầu đá vỡ, tháp đổ, sương đáy vực (ChasmMist).
 ## - Núi xa đa lớp dạng ArrayMesh nhận ánh sáng (không còn nón unshaded cho Map 1).
 ## - ReflectionProbe (UPDATE_ONCE), AgX tonemap, Sun shadow >= 160 m, và compile toàn bộ .gdshader.
 ## Chạy: D:\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s tests/map1_m1_1b_test.gd
@@ -36,7 +36,7 @@ func _run_checks() -> void:
 	var sun := world.get_node("Sun") as DirectionalLight3D
 	var probe := world.get_node_or_null("ReflectionProbe") as ReflectionProbe
 
-	_check(is_equal_approx(arena.active_radius(), 50.0), "Map 1 chot ban kinh 50.0 m (got %.1f)" % arena.active_radius())
+	_check(is_equal_approx(arena.active_radius(), 60.0), "Map 1 chot ban kinh 60.0 m (got %.1f)" % arena.active_radius())
 	_check(built.get_node_or_null("ChasmMist") is MeshInstance3D, "co lop suong day vuc ChasmMist")
 	_check(sun.directional_shadow_max_distance >= 160.0,
 		"Sun shadow >= 160 m (got %.1f)" % sun.directional_shadow_max_distance)

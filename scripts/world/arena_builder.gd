@@ -28,6 +28,10 @@ const RUNE_MARKERS := 32
 const AMBIENT_PARTICLE_COUNT := 130
 const TWILIGHT_INNER_RADIUS := 23.5
 const TWILIGHT_TERRACE_HEIGHT := 0.48
+## Vòng đại trụ nằm trong lòng chảo (r < 23.5 m), chừa lối bậc thềm 4 hướng và để trống tâm sân.
+const TWILIGHT_PILLAR_RING_RADIUS := 19.0
+## Tường đá vỡ đặt trên vành đai thềm (y = +0.48 m), tách xa tâm để sân giữa thoáng hơn.
+const TWILIGHT_WALL_RING_RADIUS := 33.0
 
 var _rng := RandomNumberGenerator.new()
 var _stone_material: StandardMaterial3D
@@ -273,18 +277,18 @@ func _build_twilight_ruins(radius: float) -> void:
 	for dir_ang: float in [0.0, PI * 0.5, PI, PI * 1.5]:
 		_build_cardinal_stairs(dir_ang, TWILIGHT_INNER_RADIUS, 7.6)
 
-	# 6 Đại trụ cổ ngữ phá hủy được (vòng r = 15.8 m, chừa hành lang ±Z thông thoáng).
+	# 6 Đại trụ cổ ngữ phá hủy được (vòng r = TWILIGHT_PILLAR_RING_RADIUS, chừa hành lang ±Z thông thoáng).
 	var pillar_angles := [0.0, deg_to_rad(36.0), deg_to_rad(144.0), PI, deg_to_rad(216.0), deg_to_rad(324.0)]
 	for idx in pillar_angles.size():
 		var ang: float = pillar_angles[idx]
-		var pos := center + Vector3(cos(ang) * 15.8, 0.0, sin(ang) * 15.8)
+		var pos := center + Vector3(cos(ang) * TWILIGHT_PILLAR_RING_RADIUS, 0.0, sin(ang) * TWILIGHT_PILLAR_RING_RADIUS)
 		_add_destructible_prop(pos, Vector3(2.2, 7.4, 2.2), DestructibleProp.VisualKind.RUNE_PILLAR,
 			85.0, _active_theme.stone_color, _active_theme.rune_glow_color, 100 + idx)
 
-	# 4 Tường đá tàn tích phá hủy được ở 4 góc chéo r = 20.5 m (chặn tia Boss & vỡ khi lao/bay đâm).
+	# 4 Tường đá tàn tích phá hủy được ở 4 góc chéo, trên vành đai thềm (chặn tia Boss & vỡ khi lao/bay đâm).
 	for idx in 4:
 		var ang := deg_to_rad(45.0 + float(idx) * 90.0)
-		var pos := center + Vector3(cos(ang) * 20.5, 0.0, sin(ang) * 20.5)
+		var pos := center + Vector3(cos(ang) * TWILIGHT_WALL_RING_RADIUS, TWILIGHT_TERRACE_HEIGHT, sin(ang) * TWILIGHT_WALL_RING_RADIUS)
 		_add_destructible_prop(pos, Vector3(5.2, 2.5, 1.05), DestructibleProp.VisualKind.RUIN_WALL,
 			42.0, _active_theme.stone_color, _active_theme.rune_glow_color, 150 + idx, -ang + PI * 0.5)
 

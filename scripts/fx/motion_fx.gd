@@ -29,6 +29,10 @@ const IMPACT_COLOR := Color(0.65, 0.67, 0.74, 0.55)
 const IMPACT_SPARK_COLOR := Color(1.0, 0.75, 0.4, 0.9)
 const IMPACT_DUST_COUNT := 24
 const IMPACT_SPARK_COUNT := 10
+## Chùm hạt dựng sẵn ở mức tối đa; mỗi lần phát chỉnh `amount_ratio` (không tạo lại hạt).
+## Đâm tường theo bậc `WallImpactTier`; chạm đất/Boss dùng `IMPACT_*_COUNT` như cũ.
+const IMPACT_DUST_MAX := 40
+const IMPACT_SPARK_MAX := 16
 const IMPACT_LIFETIME := 0.7
 const IMPACT_SHAKE := Vector2(0.05, 0.3)  # nhân với strength
 const LAND_SHAKE := Vector2(0.01, 0.15)
@@ -188,7 +192,7 @@ func _build_impact() -> void:
 	dust_mesh.radial_segments = 6
 	dust_mesh.rings = 3
 	dust_mesh.material = _unshaded_material(IMPACT_COLOR)
-	_impact_dust = _make_burst(dust_pm, dust_mesh, IMPACT_DUST_COUNT, IMPACT_LIFETIME)
+	_impact_dust = _make_burst(dust_pm, dust_mesh, IMPACT_DUST_MAX, IMPACT_LIFETIME)
 	var spark_pm := ParticleProcessMaterial.new()
 	spark_pm.direction = Vector3.UP
 	spark_pm.spread = 60.0
@@ -199,7 +203,7 @@ func _build_impact() -> void:
 	var spark_mesh := BoxMesh.new()
 	spark_mesh.size = Vector3(0.02, 0.18, 0.02)
 	spark_mesh.material = _unshaded_material(IMPACT_SPARK_COLOR)
-	_impact_sparks = _make_burst(spark_pm, spark_mesh, IMPACT_SPARK_COUNT, IMPACT_LIFETIME * 0.7)
+	_impact_sparks = _make_burst(spark_pm, spark_mesh, IMPACT_SPARK_MAX, IMPACT_LIFETIME * 0.7)
 
 
 func _make_burst(pm: ParticleProcessMaterial, mesh: Mesh, amount: int, lifetime: float) -> GPUParticles3D:
@@ -278,19 +282,44 @@ func on_ground_impact(at: Vector3, strength: float) -> void:
 
 
 func _on_flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: float) -> void:
-	var strength := clampf(impact_speed / FlightMotion.DASH_SPEED, 0.45, 1.0)
-	_emit_impact_burst(world_pos + normal * 0.12, strength)
+	var tier := WallImpactTier.for_speed(impact_speed)
+	if tier.is_empty():
+		return
+	var at := world_pos + normal * 0.12
+	_fire_burst(at, float(tier["dust"]), float(tier["sparks"]), float(tier["dust_scale"]))
+	if SHAKE_ENABLED and camera_rig:
+		var shake: Vector2 = tier["shake"]
+		camera_rig.shake(shake.x, shake.y)
+	var tint := WallChipSpawner.DEFAULT_TINT
+	var seed_value := int(absf(world_pos.x * 19.0 + world_pos.z * 7.0)) + int(tier["level"]) * 101
+	if player and player.get_parent():
+		WallChipSpawner.spawn(player.get_parent(), world_pos + normal * 0.1, normal,
+			int(tier["chips"]), float(tier["power"]), tint, seed_value)
 
 
 func _emit_impact_burst(at: Vector3, strength: float) -> void:
+	_fire_burst(at, float(IMPACT_DUST_COUNT) / float(IMPACT_DUST_MAX),
+		float(IMPACT_SPARK_COUNT) / float(IMPACT_SPARK_MAX), 1.0)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(IMPACT_SHAKE.x * strength, IMPACT_SHAKE.y)
+
+
+## Phát bụi + tia lửa tại `at`: `dust_ratio`/`spark_ratio` là tỉ lệ so với mức tối đa dựng sẵn.
+func _fire_burst(at: Vector3, dust_ratio: float, spark_ratio: float, dust_scale: float) -> void:
+	if _impact_dust:
+		var dust_pm := _impact_dust.process_material as ParticleProcessMaterial
+		if dust_pm:
+			dust_pm.scale_min = dust_scale
+			dust_pm.scale_max = dust_scale
+		_impact_dust.amount_ratio = clampf(dust_ratio, 0.0, 1.0)
+	if _impact_sparks:
+		_impact_sparks.amount_ratio = clampf(spark_ratio, 0.0, 1.0)
 	for burst in [_impact_dust, _impact_sparks]:
 		if burst == null:
 			continue
 		burst.global_position = at
 		burst.restart()
 		burst.emitting = true
-	if SHAKE_ENABLED and camera_rig:
-		camera_rig.shake(IMPACT_SHAKE.x * strength, IMPACT_SHAKE.y)
 
 
 ## Nối với signal `damaged` của Health của Boss (khai báo connection trong world.tscn):
@@ -301,6 +330,7 @@ func on_boss_damaged(amount: float, _source: Node) -> void:
 	var boss := get_tree().get_first_node_in_group(&"enemy") as Node3D
 	if boss == null:
 		return
+	_impact_sparks.amount_ratio = float(IMPACT_SPARK_COUNT) / float(IMPACT_SPARK_MAX)
 	_impact_sparks.global_position = boss.global_position + Vector3.UP * HIT_SPARK_HEIGHT
 	_impact_sparks.restart()
 	_impact_sparks.emitting = true

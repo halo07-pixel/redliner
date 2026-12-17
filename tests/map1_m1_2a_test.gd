@@ -130,11 +130,11 @@ func _run_checks() -> void:
 		shard.configure_shape(Vector3(0.72, 0.52, 0.68), StandardMaterial3D.new(), 14.0, false, true, 50 + i * 11)
 		world.add_child(shard)
 		var ring_ang := TAU * float(i) / 6.0
-		shard.global_position = Vector3(-14.0 + cos(ring_ang) * 0.45, 0.35 + 0.12 * float(i % 2), 6.0 + sin(ring_ang) * 0.45)
+		shard.global_position = Vector3(-6.0 + cos(ring_ang) * 0.45, 0.35 + 0.12 * float(i % 2), 6.0 + sin(ring_ang) * 0.45)
 		pile.append(shard)
 	await _wait_physics(10)
 
-	player.global_position = Vector3(-14.0, 0.05, 6.0)
+	player.global_position = Vector3(-6.0, 0.05, 6.0)
 	player.velocity = Vector3.ZERO
 	await _wait_physics(2)
 	player.call(&"ragdoll", Vector3(0.4, -1.5, -0.3), player.global_position, Vector2(0.8, 2.5))

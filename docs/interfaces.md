@@ -333,3 +333,13 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
   - `SpellCaster`: phím `R` (`spell_rotate`) / cuộn chuột khi ngắm hoặc giữ phép gọi `rotate_spell_mode()` (`SLASH_ROTATIONS = [0, 35, 90, -35]`, đảo `spread_mode`); tiêu thụ `Barrier.consume_riposte()` để tung phép tức thì >= cấp 2 (`riposte_cast`); tia `BEAM` cắt đạn `BossProjectile` giữa không (`clash_triggered`, hoàn `+5` mana mỗi đạn).
   - `ElementalArsenal.execute(..., slash_roll_deg := 0.0, spread_mode := false)`: giữ tương thích gọi 4 đối số; `SLASH` xoay mặt phẳng chém, chẻ đôi `DestructibleProp` (`cleave`), cắt `BossProjectile` và cày rãnh `GroundPhysicsFx`; `STRIKE` Focus/Spread; `BLACK_HOLE` hút & bắn `PhysicsDebris` nhóm `physics_debris`.
   - `BarrageRig.set_spread_mode(enabled)`, `BossProjectile.shatter_by_clash(burst_color)` & `deflect_toward(new_dir, attacker, speed_mult)`.
+
+## Bay đâm tường theo bậc tốc độ (`feature/map1-scale-impact`, việc B)
+
+- `WallImpactTier` (`scripts/fx/wall_impact_tier.gd`, `RefCounted`, hàm tĩnh): `enum Level { LIGHT, MEDIUM, HEAVY, CRASH }`, `MIN_SPEED = 8.0`, `level_for(impact_speed) -> int` (`-1` nếu dưới `MIN_SPEED`), `for_speed(impact_speed) -> Dictionary` (khóa `level`, `hit_stop`, `shake`, `chips`, `dust`, `dust_scale`, `sparks`, `power`). Chỉ thêm bậc ở **cuối** enum.
+- `Player.flight_wall_impacted(world_pos, normal, impact_speed)`: chữ ký giữ nguyên; nay phát từ `impact_speed >= 8.0` (trước đây `10.5`). Phản ứng vật lý giữ nguyên: `>= 10.5` trượt bám tường, `>= 13.0` bật nảy + gây sát thương công trình; `8.0–10.5` chỉ có hiệu ứng.
+- Khựng cục bộ: `Player` giữ `velocity = 0` trong `hit_stop` giây thực (`0.0 / 0.04 / 0.07 / 0.10`) rồi trả vận tốc nảy; gọi `Animator.apply_hit_stop(duration, 0.05)`. Không chạm `Engine.time_scale`. `PlayerAnimation.apply_hit_stop`: khi đang khựng, cú có `scale` thấp hơn thắng (cú nhẹ không nâng `scale` lên).
+- `WallChipSpawner` (`scripts/fx/wall_chip_spawner.gd`, hàm tĩnh): `spawn(parent, at, normal, count, power, tint, seed_value) -> int`. Mảnh vào nhóm `prop_debris` (chung trần `MAX_ACTIVE_DEBRIS = 48`) và nhóm `wall_chip` (trần `MAX_WALL_CHIPS = 16`); hết ngân sách thì bỏ bớt mảnh mới, không đẩy mảnh vỡ công trình ra. Layer `0`, mask `1 | 8 | 16` (giống mảnh vỡ `DestructibleProp`).
+- `MotionFx`: chùm bụi/tia lửa dựng ở mức tối đa (`IMPACT_DUST_MAX = 40`, `IMPACT_SPARK_MAX = 16`), chỉnh `amount_ratio` mỗi lần phát. `CombatAudio` nghe `flight_wall_impacted` (tái dùng stream có sẵn, bus `SFX`).
+- `Boss.lose_radius`: `75.0 -> 130.0` (lớn hơn đường kính sân Map 1 `120 m`).
+

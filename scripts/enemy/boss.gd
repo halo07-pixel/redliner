@@ -38,7 +38,7 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD, GUARD, STAGGERED, AERIAL }
 @export var turn_speed: float = 4.5
 @export var acceleration: float = 14.0
 @export var detect_radius: float = 28.0
-@export var lose_radius: float = 75.0
+@export var lose_radius: float = 130.0
 
 @export_group("Khoảng cách")
 @export var stop_distance: float = 2.1
