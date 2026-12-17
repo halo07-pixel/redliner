@@ -11,6 +11,9 @@ extends Node
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "rune_pillar_shots" in args:
+		call_deferred(&"_run_rune_pillar")
+		return
 	if "stage_impact_physics_2" in args:
 		call_deferred(&"_run_impact_physics_2")
 		return
@@ -865,3 +868,84 @@ func _shot_d2_slash_angle_cleave() -> void:
 		await _wait_frames(2)
 	_save("d2_slash_angle_cleave")
 	caster.select_slot(-1)
+
+
+# --- Tạo hình đại trụ RUNE_PILLAR (feature/map1-rune-pillar): `-- rune_pillar_shots` + SHOT=<thu_muc_anh> ---
+func _run_rune_pillar() -> void:
+	print("WorldShots RunePillar renderer=", RenderingServer.get_current_rendering_method(), " dir=", OS.get_environment("SHOT"))
+	await _wait_frames(8)
+	if director == null:
+		get_tree().quit(1)
+		return
+	director.set_boss_ai_enabled(false)
+	director.select_boss(0, true)
+	await _wait_frames(8)
+
+	var ring := ArenaBuilder.TWILIGHT_PILLAR_RING_RADIUS
+	var east := _rune_pillar_near(Vector3(ring, 0.0, 0.0))
+	var west := _rune_pillar_near(Vector3(-ring, 0.0, 0.0))
+	if east == null or west == null:
+		get_tree().quit(1)
+		return
+	var pos := east.global_position
+	var inward := -Vector3(pos.x, 0.0, pos.z).normalized()
+	var side := Vector3.UP.cross(inward)
+	var up := Vector3.UP
+
+	await _rune_pillar_cam_shot("rp_ring_overview", Vector3(0.0, 22.0, 42.0), Vector3(0.0, 2.0, -8.0))
+	await _rune_pillar_cam_shot("rp_close_front", pos + inward * 6.5 + up * 2.4 + side * 1.5, pos + up * 3.4)
+	await _rune_pillar_cam_shot("rp_low_angle", pos + inward * 3.8 + up * 0.5 + side * 1.2, pos + up * 6.2)
+
+	east.apply_impact(14.0, pos + inward * 3.0 + up * 2.2, 9.0, Color(1.0, 0.55, 0.2))
+	east.apply_impact(14.0, pos + inward * 3.0 + up * 4.4, 9.0, Color(1.0, 0.55, 0.2))
+	await _wait_physics(8)
+	await _rune_pillar_cam_shot("rp_chipped", pos + inward * 6.5 + up * 2.4 + side * 1.5, pos + up * 3.4)
+
+	east.cleave(pos + up * 3.2, inward)
+	await _wait_physics(14)
+	await _rune_pillar_cam_shot("rp_cleave", pos + inward * 9.0 + up * 4.5 + side * 2.0, pos + up * 2.5)
+
+	west.shatter(west.global_position + Vector3(0.0, 1.0, 1.5), 11.0)
+	await _wait_physics(10)
+	var wpos := west.global_position
+	var w_in := -Vector3(wpos.x, 0.0, wpos.z).normalized()
+	await _rune_pillar_cam_shot("rp_shatter", wpos + w_in * 9.0 + up * 4.5, wpos + up * 2.0)
+
+	director.select_boss(2, true)
+	await _wait_frames(8)
+	var m3 := _rune_pillar_near(Vector3(cos(deg_to_rad(32.0)) * 14.8, 0.0, sin(deg_to_rad(32.0)) * 14.8))
+	if m3 != null:
+		var mp := m3.global_position
+		var m_in := -Vector3(mp.x, 0.0, mp.z).normalized()
+		await _rune_pillar_cam_shot("rp_map3_pillar", mp + m_in * 6.0 + up * 2.2 + Vector3.UP.cross(m_in) * 1.4, mp + up * 3.2)
+	get_tree().quit(0)
+
+
+func _rune_pillar_near(at: Vector3) -> DestructibleProp:
+	var best: DestructibleProp = null
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group(&"destructible_prop"):
+		var dp := n as DestructibleProp
+		if dp == null or dp.visual_kind != DestructibleProp.VisualKind.RUNE_PILLAR:
+			continue
+		var d := dp.global_position.distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = dp
+	return best
+
+
+func _rune_pillar_cam_shot(shot_name: String, cam_pos: Vector3, look_at_pt: Vector3) -> void:
+	var player := director.player
+	var rig := player.get_node_or_null("CameraRig") as CameraRig
+	var old_cam := rig.camera_node() if rig else null
+	var free_cam := Camera3D.new()
+	get_tree().current_scene.add_child(free_cam)
+	free_cam.global_position = cam_pos
+	free_cam.look_at(look_at_pt, Vector3.UP)
+	free_cam.make_current()
+	await _wait_frames(4)
+	_save(shot_name)
+	if old_cam:
+		old_cam.make_current()
+	free_cam.queue_free()
