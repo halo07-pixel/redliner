@@ -122,6 +122,15 @@ func configure_shape(size: Vector3, mat: Material, p_mass: float = 18.0, heavy_s
 	_ensure_sensor(size + Vector3(0.32, 0.32, 0.32))
 
 
+## Thay mô hình nhìn thấy (vd. lát trụ cổ ngữ khi `DestructibleProp.cleave`); va chạm giữ nguyên.
+## Mesh phải tự mang vật liệu theo surface vì `material_override` của `configure_shape` bị gỡ.
+func set_visual_mesh(mesh: Mesh) -> void:
+	if _visual_mesh == null or mesh == null:
+		return
+	_visual_mesh.mesh = mesh
+	_visual_mesh.material_override = null
+
+
 func _ensure_sensor(sensor_size: Vector3) -> void:
 	if _sensor == null:
 		_sensor = Area3D.new()

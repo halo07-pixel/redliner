@@ -25,6 +25,9 @@ const DEBRIS_MASK := 1 | 8 | 16
 const INTERACTIVE_SHARD_COUNT := 4
 const MAX_ACTIVE_DEBRIS := 48
 const GROUP_PROP_DEBRIS := &"prop_debris"
+const PILLAR_SEAM_SCALE := 1.03  # tấm sáng ở mặt cắt gốc trụ rộng hơn thân 3% để thấy viền sáng
+const PILLAR_CRACK_SCALE := 1.04  # tấm nứt bát giác rộng hơn thân 4% để lộ vạch sáng quanh thân
+const PILLAR_CRACK_HEIGHT := 0.09
 
 @export var max_health: float = 70.0
 @export var prop_size: Vector3 = Vector3(2.1, 6.8, 2.1)
@@ -40,6 +43,7 @@ var hurtbox: Hurtbox
 var _col_shape: CollisionShape3D
 var _visual_root: Node3D
 var _body_mat: StandardMaterial3D
+var _glow_mat: StandardMaterial3D
 var _base_body_color: Color
 var _shattered: bool = false
 var _last_source_pos: Vector3 = Vector3.INF
@@ -108,6 +112,8 @@ func cleave(cut_origin: Vector3, cut_normal: Vector3, impulse: Vector3 = Vector3
 	var top_chunk := PhysicsDebris.new()
 	var top_sz := Vector3(prop_size.x * 0.88, top_h, prop_size.z * 0.88)
 	top_chunk.configure_shape(top_sz, _body_mat, 55.0, true)
+	if visual_kind == VisualKind.RUNE_PILLAR:
+		top_chunk.set_visual_mesh(_pillar_slice(cut_y, prop_size.y, true))
 	top_chunk.set_slam_payload(34.0, 35.0)
 	parent.add_child(top_chunk)
 	top_chunk.global_position = global_position + Vector3(0.0, cut_y + top_h * 0.5 + 0.06, 0.0)
@@ -216,6 +222,9 @@ func _build_physics_and_visuals() -> void:
 	_body_mat.albedo_color = shard_color
 	_body_mat.roughness = 0.32 if visual_kind == VisualKind.FROST_CRYSTAL else 0.78
 	_body_mat.metallic = 0.12 if visual_kind == VisualKind.FROST_CRYSTAL else 0.05
+	if visual_kind == VisualKind.RUNE_PILLAR:
+		# Mesh trụ mang màu đỉnh (chân tối dần): các mesh khác không có màu đỉnh nên mặc định trắng, không đổi màu.
+		_body_mat.vertex_color_use_as_albedo = true
 
 	var glow_mat := StandardMaterial3D.new()
 	glow_mat.albedo_color = accent_color
@@ -223,6 +232,7 @@ func _build_physics_and_visuals() -> void:
 	glow_mat.emission = accent_color
 	glow_mat.emission_energy_multiplier = 2.4
 	glow_mat.roughness = 0.25
+	_glow_mat = glow_mat
 
 	match visual_kind:
 		VisualKind.FROST_CRYSTAL:
@@ -230,36 +240,21 @@ func _build_physics_and_visuals() -> void:
 		VisualKind.RUIN_WALL:
 			_build_ruin_wall_mesh(glow_mat)
 		_:
-			_build_pillar_mesh(glow_mat)
+			_build_pillar_mesh()
 
 
-func _build_pillar_mesh(glow_mat: StandardMaterial3D) -> void:
-	var shaft := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(prop_size.x * 0.88, prop_size.y, prop_size.z * 0.88)
-	shaft.mesh = bm
-	shaft.material_override = _body_mat
-	shaft.position = Vector3(0.0, prop_size.y * 0.5, 0.0)
-	_visual_root.add_child(shaft)
+func _build_pillar_mesh() -> void:
+	var pillar := MeshInstance3D.new()
+	pillar.name = "RunePillar"
+	pillar.mesh = _pillar_slice(0.0, -1.0, false)
+	_visual_root.add_child(pillar)
 
-	for y_pos: float in [0.28, prop_size.y - 0.28]:
-		var cap := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(prop_size.x * 1.12, 0.56, prop_size.z * 1.12)
-		cap.mesh = cm
-		cap.material_override = _body_mat
-		cap.position = Vector3(0.0, y_pos, 0.0)
-		_visual_root.add_child(cap)
 
-	for band_y: float in [prop_size.y * 0.36, prop_size.y * 0.72]:
-		var band := MeshInstance3D.new()
-		var rm := BoxMesh.new()
-		rm.size = Vector3(prop_size.x * 0.94, 0.14, prop_size.z * 0.94)
-		band.mesh = rm
-		band.material_override = glow_mat
-		band.position = Vector3(0.0, band_y, 0.0)
-		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_visual_root.add_child(band)
+## Lát [y0, y1] của mô hình trụ (y1 < 0 = tới đỉnh) kèm vật liệu; dùng chung cho thân trụ, gốc và khối đổ khi chẻ.
+func _pillar_slice(y0: float, y1: float, centered: bool) -> ArrayMesh:
+	var mesh := RunePillarMesh.build(prop_size, seed_value, y0, y1, centered)
+	RunePillarMesh.assign_materials(mesh, _body_mat, _glow_mat)
+	return mesh
 
 
 func _build_crystal_mesh(glow_mat: StandardMaterial3D) -> void:
@@ -397,16 +392,21 @@ func _spawn_stump(parent: Node, cut_y: float, seam_col: Color) -> StaticBody3D:
 	stump.add_child(col)
 
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(prop_size.x * 0.88, cut_y, prop_size.z * 0.88)
-	mi.mesh = bm
-	mi.material_override = _body_mat
-	mi.position = Vector3(0.0, cut_y * 0.5, 0.0)
+	var seam_w := 0.90
+	if visual_kind == VisualKind.RUNE_PILLAR:
+		mi.mesh = _pillar_slice(0.0, cut_y, false)
+		seam_w = RunePillarMesh.width_at(cut_y / prop_size.y) * PILLAR_SEAM_SCALE
+	else:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(prop_size.x * 0.88, cut_y, prop_size.z * 0.88)
+		mi.mesh = bm
+		mi.material_override = _body_mat
+		mi.position = Vector3(0.0, cut_y * 0.5, 0.0)
 	stump.add_child(mi)
 
 	var cap := MeshInstance3D.new()
 	var cm := BoxMesh.new()
-	cm.size = Vector3(prop_size.x * 0.90, 0.08, prop_size.z * 0.90)
+	cm.size = Vector3(prop_size.x * seam_w, 0.08, prop_size.z * seam_w)
 	cap.mesh = cm
 	var cap_mat := StandardMaterial3D.new()
 	cap_mat.albedo_color = seam_col
@@ -487,9 +487,27 @@ func _build_rubble_body(sz: Vector3, body_mass: float, lin_damp: float, ang_damp
 func _add_crack_mark(at: Vector3, glow_col: Color) -> void:
 	_crack_count += 1
 	var mark := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(prop_size.x * 0.96, 0.09, prop_size.z * 0.96)
-	mark.mesh = bm
+	var local_y := clampf(at.y - global_position.y, 0.5, prop_size.y - 0.5)
+	# Giữ nguyên thứ tự rút _rng (nghiêng x, xoay y, nghiêng z) để các loại khác không đổi chuỗi ngẫu nhiên.
+	var tilt_x := _rng.randf_range(-0.22, 0.22)
+	var mark_yaw := _rng.randf() * TAU
+	var tilt_z := _rng.randf_range(-0.22, 0.22)
+	if visual_kind == VisualKind.RUNE_PILLAR:
+		# Tấm bát giác (đỉnh lệch 22.5 do khớp thân) bám theo độ rộng thân tại độ cao này.
+		var plate := CylinderMesh.new()
+		var radius := RunePillarMesh.width_at(local_y / prop_size.y) * prop_size.x * 0.5 \
+			/ RunePillarMesh.FACE_COS * PILLAR_CRACK_SCALE
+		plate.top_radius = radius
+		plate.bottom_radius = radius
+		plate.height = PILLAR_CRACK_HEIGHT
+		plate.radial_segments = RunePillarMesh.SIDES
+		plate.rings = 1
+		mark.mesh = plate
+		mark_yaw = RunePillarMesh.HALF_SIDE_ANGLE
+	else:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(prop_size.x * 0.96, 0.09, prop_size.z * 0.96)
+		mark.mesh = bm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = glow_col
 	m.emission_enabled = true
@@ -497,9 +515,8 @@ func _add_crack_mark(at: Vector3, glow_col: Color) -> void:
 	m.emission_energy_multiplier = 2.0
 	mark.material_override = m
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var local_y := clampf(at.y - global_position.y, 0.5, prop_size.y - 0.5)
 	mark.position = Vector3(0.0, local_y, 0.0)
-	mark.rotation = Vector3(_rng.randf_range(-0.22, 0.22), _rng.randf() * TAU, _rng.randf_range(-0.22, 0.22))
+	mark.rotation = Vector3(tilt_x, mark_yaw, tilt_z)
 	_visual_root.add_child(mark)
 
 
