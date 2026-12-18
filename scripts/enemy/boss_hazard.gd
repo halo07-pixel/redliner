@@ -14,6 +14,12 @@ signal crystal_shattered_by_player(crystal: BossHazard, boss_ref: Boss)
 
 const HURTBOX_MASK := 2
 const PLAYER_GROUND_CLEARANCE := 1.35
+const ZONE_SHADER := preload("res://shaders/telegraph.gdshader")
+const FIELD_BASE_ALPHA := 0.3
+const FIELD_RIM_ALPHA := 0.8
+const FIELD_RIM_WIDTH := 0.9
+## Vùng sương là nguy hiểm đang hoạt động nên viền giữ sáng ở mức wind-up cao, nhịp thở chậm.
+const FIELD_PROGRESS := 0.35
 
 var kind: Kind = Kind.SHOCKWAVE_RING
 var owner_boss: Boss
@@ -320,12 +326,15 @@ func _build_field_visual() -> void:
 	disc.height = 0.04
 	disc.radial_segments = 40
 	_mesh.mesh = disc
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mat.albedo_color = Color(color.r, color.g, color.b, 0.32)
-	_mesh.material_override = _mat
+	var zone := ShaderMaterial.new()
+	zone.shader = ZONE_SHADER
+	zone.set_shader_parameter(&"tint", Color(color.r, color.g, color.b))
+	zone.set_shader_parameter(&"base_alpha", FIELD_BASE_ALPHA)
+	zone.set_shader_parameter(&"rim_alpha", FIELD_RIM_ALPHA)
+	zone.set_shader_parameter(&"rim_width", FIELD_RIM_WIDTH)
+	zone.set_shader_parameter(&"mesh_radius", max_radius)
+	zone.set_shader_parameter(&"progress", FIELD_PROGRESS)
+	_mesh.material_override = zone
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 
