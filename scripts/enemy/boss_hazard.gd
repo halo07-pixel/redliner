@@ -198,6 +198,7 @@ func _fire_orb_bolt() -> void:
 	var dir := (player.global_position + Vector3.UP * 1.1 - global_position).normalized()
 	var proj := BossProjectile.new()
 	parent_node.add_child(proj)
+	proj.style = BossProjectile.Style.SHARD
 	proj.launch(global_position, dir, 16.5, damage, 4.5, 0.28, color, owner_boss, player, 0.4)
 
 

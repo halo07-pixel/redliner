@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_shaders_compile()
 	await _test_telegraph()
 	await _test_projectile_palette()
+	await _test_projectile_styles()
 	await _test_chill_field_zone()
 	await _cleanup()
 	print("boss_vfx_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
@@ -141,6 +142,38 @@ func _test_projectile_palette() -> void:
 	var gold := proj.color
 	_check(not gold.is_equal_approx(color), "deflect_toward doi mau dan")
 	_check(_col(proj._aura_mat, &"mid_color").is_equal_approx(gold), "shader theo mau dan sau khi bi phan")
+
+
+func _spawn_styled(style: BossProjectile.Style) -> BossProjectile:
+	var proj := BossProjectile.new()
+	_holder.add_child(proj)
+	proj.style = style
+	proj.launch(Vector3(0, 1, 0), Vector3.FORWARD, 12.0, 10.0, 3.0, 0.4, Color(0.4, 0.85, 1.0))
+	return proj
+
+
+func _test_projectile_styles() -> void:
+	await _fresh_holder()
+	_check(BossProjectile.style_for_trait(BossProfile.TraitKind.NONE) == BossProjectile.Style.ORB, "trait NONE -> ORB")
+	_check(BossProjectile.style_for_trait(BossProfile.TraitKind.FROST_DOMAIN) == BossProjectile.Style.SHARD, "FROST_DOMAIN -> SHARD")
+	_check(BossProjectile.style_for_trait(BossProfile.TraitKind.IRON_COLOSSUS) == BossProjectile.Style.EMBER, "IRON_COLOSSUS -> EMBER")
+	_check(BossProjectile.style_for_trait(BossProfile.TraitKind.SKY_SERAPH) == BossProjectile.Style.STREAK, "SKY_SERAPH -> STREAK")
+	var orb := _spawn_styled(BossProjectile.Style.ORB)
+	var shard := _spawn_styled(BossProjectile.Style.SHARD)
+	var ember := _spawn_styled(BossProjectile.Style.EMBER)
+	var streak := _spawn_styled(BossProjectile.Style.STREAK)
+	_check(BossProjectile.new().style == BossProjectile.Style.ORB, "mac dinh la ORB (giu nguyen giao dien cu)")
+	_check(is_equal_approx(_num(orb._tail_mat, &"facets"), 0.0), "ORB khong chia bac vien")
+	_check(is_equal_approx(_num(shard._tail_mat, &"facets"), 4.0), "SHARD chia 4 bac vien (tinh the)")
+	_check(is_equal_approx(_num(ember._tail_mat, &"flicker"), 0.35), "EMBER nhap nhay manh")
+	_check(is_equal_approx(_num(streak._tail_mat, &"flicker"), 0.04), "STREAK gan nhu khong nhap nhay")
+	_check(streak._tail_mesh.scale.y > orb._tail_mesh.scale.y * 1.5, "STREAK co duoi dai hon ORB")
+	_check(shard._tail_mesh.scale.x < orb._tail_mesh.scale.x, "SHARD co duoi manh hon ORB")
+	_check(ember._tail_mesh.scale.x > orb._tail_mesh.scale.x, "EMBER co duoi day hon ORB")
+	# Đầu nhọn của đuôi luôn chồng nhẹ vào thân đạn bất kể độ dài (không hở, không chui qua mũi đạn).
+	for proj in [orb, shard, ember, streak]:
+		var tip_z: float = proj._tail_mesh.position.z - BossProjectile.TAIL_HALF_HEIGHT * proj._tail_mesh.scale.y
+		_check(is_equal_approx(tip_z, -BossProjectile.TAIL_TIP_OVERLAP * proj.radius), "dau nhon duoi dat dung vi tri (style %d)" % proj.style)
 
 
 func _test_chill_field_zone() -> void:
