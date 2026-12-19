@@ -14,6 +14,13 @@ const STRIKE_HEIGHT := 22.0
 const STRIKE_SUB_HEIGHT := 18.0
 const STRIKE_AIM_DISTANCE := 12.0
 
+# SLASH: độ sáng lưỡi chính / quầng ngoài (shader slash_blade), thời gian tàn sau khi hết tầm bay.
+const SLASH_BLADE_INTENSITY := 2.6
+const SLASH_AURA_INTENSITY := 1.5
+const SLASH_AURA_HEAT := 0.55
+const SLASH_FADE_TIME := 0.22
+const SLASH_SEED_RANGE := 7.0
+
 # NOVA: nhịp bùng nổ -> cháy đều -> tàn (giây) và độ sáng từng lớp shader nova_blast.
 const NOVA_BURST_TIME := 0.45
 const NOVA_SHOCK_TIME := 0.7
@@ -322,17 +329,20 @@ func _spawn_slash_fx(origin: Vector3, velocity: Vector3, width: float, roll_rad:
 	var look := Basis.looking_at(dir, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT)
 	root_node.global_basis = look * Basis(Vector3.FORWARD, roll_rad)
 
+	var seed_value := fposmod(origin.x * 0.43 + origin.z * 0.29, SLASH_SEED_RANGE)
 	var blade := MeshInstance3D.new()
 	blade.mesh = ElementalFxMaterials.make_crescent_mesh(width, 1.2, 0.42, 0.14)
 	blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var blade_mat := ElementalFxMaterials.additive_mat(skill.color_accent, 3.2, 0.95)
+	var blade_mat := ElementalFxMaterials.make_slash_material(skill.color_main, skill.color_accent, seed_value, 1.0)
+	blade_mat.set_shader_parameter("intensity", SLASH_BLADE_INTENSITY)
 	blade.material_override = blade_mat
 	root_node.add_child(blade)
 
 	var aura := MeshInstance3D.new()
 	aura.mesh = ElementalFxMaterials.make_crescent_mesh(width * 1.12, 1.55, 0.56, 0.24)
 	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var aura_mat := ElementalFxMaterials.additive_mat(skill.color_main, 2.2, 0.72)
+	var aura_mat := ElementalFxMaterials.make_slash_material(skill.color_main, skill.color_accent, seed_value + 1.7, SLASH_AURA_HEAT)
+	aura_mat.set_shader_parameter("intensity", SLASH_AURA_INTENSITY)
 	aura.material_override = aura_mat
 	root_node.add_child(aura)
 
@@ -349,7 +359,7 @@ func _spawn_slash_fx(origin: Vector3, velocity: Vector3, width: float, roll_rad:
 		"sparks": sparks,
 		"age": 0.0,
 		"travel_time": travel_time,
-		"duration": travel_time + 0.22,
+		"duration": travel_time + SLASH_FADE_TIME,
 	})
 
 
@@ -569,9 +579,12 @@ func _tick_slash_fx(fx: Dictionary, age: float, delta: float) -> void:
 	var travel_time: float = fx["travel_time"]
 	if age <= travel_time:
 		root_node.global_position += (fx["velocity"] as Vector3) * delta
-	var fade := 1.0 - clampf((age - travel_time) / 0.22, 0.0, 1.0)
-	(fx["blade_mat"] as StandardMaterial3D).albedo_color.a = 0.95 * fade
-	(fx["aura_mat"] as StandardMaterial3D).albedo_color.a = 0.65 * fade
+	var fade := 1.0 - clampf((age - travel_time) / SLASH_FADE_TIME, 0.0, 1.0)
+	var progress := clampf(age / float(fx["duration"]), 0.0, 1.0)
+	for key in ["blade_mat", "aura_mat"]:
+		var mat := fx[key] as ShaderMaterial
+		mat.set_shader_parameter("progress", progress)
+		mat.set_shader_parameter("fade", fade)
 	(fx["sparks"] as GPUParticles3D).emitting = age < travel_time
 
 

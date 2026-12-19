@@ -4,6 +4,8 @@ extends Node
 ## với biến môi trường `SHOT=<thu_muc_anh>`.
 
 const NOVA_BURN_SHOT_FRAMES := 50
+const SLASH_CLOSE_ZOOM := 3.4
+const SLASH_CLOSE_FRAMES := 5
 
 @export var director: ArenaDirector
 @export var sandbox_panel: SandboxPanel
@@ -114,6 +116,14 @@ func _shot_crescent_slash() -> void:
 	await _wait_physics(9)
 	await _wait_frames(2)
 	_save("m2b_crescent_slash")
+	arsenal.clear_active()
+	await _wait_frames(2)
+	_aim_player_and_camera(player, player.global_position + Vector3(0.0, 1.2, -3.0), SLASH_CLOSE_ZOOM)
+	await _wait_frames(4)
+	arsenal.execute(book.skill_for(&"crescent_slash"), 3, yaw, 0.0)
+	await _wait_physics(SLASH_CLOSE_FRAMES)
+	await _wait_frames(2)
+	_save("m2b_crescent_slash_close")
 	arsenal.clear_active()
 
 

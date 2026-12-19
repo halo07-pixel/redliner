@@ -43,6 +43,25 @@ func _initialize() -> void:
 	_check(cres.get_surface_count() == 1, "make_crescent_mesh: 1 surface")
 	_check(cres.surface_get_array_len(0) == 14 * 12, "make_crescent_mesh: 14 doan x 12 dinh")
 	_check(is_equal_approx(cres.get_aabb().size.x, 4.0), "make_crescent_mesh: rong = width")
+	var uvs := cres.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+	_check(uvs.size() == 14 * 12, "make_crescent_mesh: moi dinh co UV (%d)" % uvs.size())
+	var v_min := 9.0
+	var v_max := -9.0
+	var u_min := 9.0
+	var u_max := -9.0
+	for uv in uvs:
+		v_min = minf(v_min, uv.y)
+		v_max = maxf(v_max, uv.y)
+		u_min = minf(u_min, uv.x)
+		u_max = maxf(u_max, uv.x)
+	_check(is_equal_approx(v_min, 0.0) and is_equal_approx(v_max, 1.0), "make_crescent_mesh: UV.y 0 (mep truoc) .. 1 (mep sau)")
+	_check(is_equal_approx(u_min, 0.0) and is_equal_approx(u_max, 1.0), "make_crescent_mesh: UV.x 0..1 doc luoi")
+
+	var slash := ElementalFxMaterials.make_slash_material(MAIN, ACCENT, 1.5, 0.55)
+	_check(slash.shader != null and slash.shader.get_shader_uniform_list().size() > 0, "make_slash_material: shader bien dich (co uniform)")
+	_check(_col(slash, "tint").is_equal_approx(MAIN) and _col(slash, "accent").is_equal_approx(ACCENT), "make_slash_material: tint/accent")
+	_check(is_equal_approx(_num(slash, "heat_scale"), 0.55), "make_slash_material: heat_scale 0.55")
+	_check(is_equal_approx(_num(slash, "seed"), 1.5), "make_slash_material: seed 1.5")
 
 	var parts := ElementalFxMaterials.make_particles(40, 0.9, 0.2, MAIN, 3.0, 4.0)
 	var pm := parts.process_material as ParticleProcessMaterial

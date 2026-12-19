@@ -4,6 +4,7 @@ extends RefCounted
 
 const CIRCLE_SHADER := preload("res://shaders/spell_circle.gdshader")
 const NOVA_SHADER := preload("res://shaders/nova_blast.gdshader")
+const SLASH_SHADER := preload("res://shaders/slash_blade.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
 const NOVA_KIND_SHOCK := 0
@@ -98,23 +99,31 @@ static func make_crescent_mesh(width: float, depth: float, thickness: float, hei
 		verts_front_top.append(Vector3(x, h, z_front))
 		verts_front_bot.append(Vector3(x, -h, z_front))
 		verts_back.append(Vector3(x, 0.0, z_back))
+	# UV: x chạy dọc lưỡi (0..1), y = 0 ở mép trước sắc, 1 ở mép sau; shader slash_blade đọc theo đó.
 	for i in segments:
+		var u0 := float(i) / float(segments)
+		var u1 := float(i + 1) / float(segments)
 		# Mặt trên
-		st.add_vertex(verts_front_top[i])
-		st.add_vertex(verts_front_top[i + 1])
-		st.add_vertex(verts_back[i + 1])
-		st.add_vertex(verts_front_top[i])
-		st.add_vertex(verts_back[i + 1])
-		st.add_vertex(verts_back[i])
+		_uv_vertex(st, verts_front_top[i], u0, 0.0)
+		_uv_vertex(st, verts_front_top[i + 1], u1, 0.0)
+		_uv_vertex(st, verts_back[i + 1], u1, 1.0)
+		_uv_vertex(st, verts_front_top[i], u0, 0.0)
+		_uv_vertex(st, verts_back[i + 1], u1, 1.0)
+		_uv_vertex(st, verts_back[i], u0, 1.0)
 		# Mặt dưới
-		st.add_vertex(verts_front_bot[i])
-		st.add_vertex(verts_back[i + 1])
-		st.add_vertex(verts_front_bot[i + 1])
-		st.add_vertex(verts_front_bot[i])
-		st.add_vertex(verts_back[i])
-		st.add_vertex(verts_back[i + 1])
+		_uv_vertex(st, verts_front_bot[i], u0, 0.0)
+		_uv_vertex(st, verts_back[i + 1], u1, 1.0)
+		_uv_vertex(st, verts_front_bot[i + 1], u1, 0.0)
+		_uv_vertex(st, verts_front_bot[i], u0, 0.0)
+		_uv_vertex(st, verts_back[i], u0, 1.0)
+		_uv_vertex(st, verts_back[i + 1], u1, 1.0)
 	st.generate_normals()
 	return st.commit()
+
+
+static func _uv_vertex(st: SurfaceTool, v: Vector3, u: float, w: float) -> void:
+	st.set_uv(Vector2(u, w))
+	st.add_vertex(v)
 
 
 static func make_particles(amount: int, lifetime: float, size: float, color: Color, radius: float, speed_up: float) -> GPUParticles3D:
@@ -203,3 +212,17 @@ static func make_flat_quad(radius: float, mat: Material) -> MeshInstance3D:
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh.material_override = mat
 	return mesh
+
+
+## Vật liệu lưỡi kiếm khí (SLASH). `heat_scale` 1.0 = lưỡi chính (tới lõi sáng), thấp hơn = quầng ngoài (chỉ tối -> giữa).
+static func make_slash_material(main_c: Color, accent_c: Color, seed_value: float, heat_scale: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SLASH_SHADER
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("heat_scale", heat_scale)
+	mat.set_shader_parameter("progress", 0.0)
+	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
+	return mat
