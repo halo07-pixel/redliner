@@ -780,6 +780,7 @@ func _fire_projectiles(a: BossAttack, dmg: float) -> void:
 		var yaw := 0.0 if count == 1 else lerpf(-half_spread, half_spread, float(i) / float(count - 1))
 		var proj := BossProjectile.new()
 		world_parent.add_child(proj)
+		proj.style = BossProjectile.style_for_trait(profile.trait_kind if profile else BossProfile.TraitKind.NONE)
 		proj.launch(spawn_pos, base_dir.rotated(Vector3.UP, yaw), a.projectile_speed,
 			dmg, a.knockback, a.projectile_radius, a.projectile_color, self, tgt, a.projectile_turn_rate)
 

@@ -6,6 +6,27 @@ extends Area3D
 const HURTBOX_MASK := 2
 const ENEMY_HURTBOX_MASK := 4
 const ENVIRONMENT_MASK := 1 | 16
+const SHADER := preload("res://shaders/boss_projectile.gdshader")
+## Dải màu suy ra từ một màu hệ: tối = màu hệ làm tối, lõi = màu hệ làm sáng.
+const PALETTE_DARK := 0.55
+const PALETTE_CORE := 0.4
+const CORE_INTENSITY := 1.25
+const AURA_INTENSITY := 1.5
+const TAIL_INTENSITY := 3.0
+enum Part { CORE, AURA, TAIL }
+## Kiểu đạn theo Boss: ORB = mặc định, SHARD = Băng Vệ (tinh thể), EMBER = Thiên Khôi (than hồng),
+## STREAK = Thiên Sứ (vệt sáng dài mảnh). Đặt `style` TRƯỚC `launch()`.
+enum Style { ORB, SHARD, EMBER, STREAK }
+## Mỗi kiểu: số bậc viền, nhịp / độ sâu đốm sáng đuôi, độ nhấp nháy, độ dài và độ rộng đuôi (nhân với radius).
+const STYLE_PARAMS := {
+	Style.ORB: {"facets": 0, "spark_freq": 30.0, "spark_depth": 0.2, "flicker": 0.18, "tail_stretch": 1.0, "tail_width": 1.0},
+	Style.SHARD: {"facets": 4, "spark_freq": 12.0, "spark_depth": 0.5, "flicker": 0.05, "tail_stretch": 1.3, "tail_width": 0.7},
+	Style.EMBER: {"facets": 0, "spark_freq": 9.0, "spark_depth": 0.6, "flicker": 0.35, "tail_stretch": 0.9, "tail_width": 1.3},
+	Style.STREAK: {"facets": 0, "spark_freq": 40.0, "spark_depth": 0.1, "flicker": 0.04, "tail_stretch": 2.0, "tail_width": 0.45},
+}
+## Nón đuôi cao 3.2 (nửa chiều cao 1.6); đầu nhọn chồng vào thân đạn một đoạn nhỏ để không hở.
+const TAIL_HALF_HEIGHT := 1.6
+const TAIL_TIP_OVERLAP := 0.1
 
 @export var speed: float = 16.0
 @export var damage: float = 20.0
@@ -14,6 +35,7 @@ const ENVIRONMENT_MASK := 1 | 16
 @export var lifetime: float = 4.0
 @export var turn_rate: float = 0.0
 @export var color: Color = Color(0.4, 0.85, 1.0)
+var style: Style = Style.ORB
 
 var velocity: Vector3 = Vector3.ZERO
 var source: Node3D
@@ -26,8 +48,9 @@ var _shape: SphereShape3D
 var _core_mesh: MeshInstance3D
 var _aura_mesh: MeshInstance3D
 var _tail_mesh: MeshInstance3D
-var _core_mat: StandardMaterial3D
-var _aura_mat: StandardMaterial3D
+var _core_mat: ShaderMaterial
+var _aura_mat: ShaderMaterial
+var _tail_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -241,8 +264,7 @@ func _ensure_nodes() -> void:
 		col.shape = _shape
 		add_child(col)
 	if _core_mesh == null:
-		_core_mat = StandardMaterial3D.new()
-		_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_core_mat = _make_part_material(Part.CORE, CORE_INTENSITY)
 		_core_mesh = MeshInstance3D.new()
 		var core := SphereMesh.new()
 		core.radius = 1.0
@@ -254,10 +276,7 @@ func _ensure_nodes() -> void:
 		_core_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_core_mesh)
 
-		_aura_mat = StandardMaterial3D.new()
-		_aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_aura_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_aura_mat = _make_part_material(Part.AURA, AURA_INTENSITY)
 		_aura_mesh = MeshInstance3D.new()
 		_aura_mesh.mesh = core
 		_aura_mesh.material_override = _aura_mat
@@ -271,24 +290,60 @@ func _ensure_nodes() -> void:
 		tail.height = 3.2
 		tail.radial_segments = 10
 		_tail_mesh.mesh = tail
-		_tail_mesh.material_override = _aura_mat
+		_tail_mat = _make_part_material(Part.TAIL, TAIL_INTENSITY)
+		_tail_mesh.material_override = _tail_mat
 		_tail_mesh.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		_tail_mesh.position = Vector3(0.0, 0.0, 1.5)
 		_tail_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_tail_mesh)
 
 
+func _make_part_material(part: int, intensity: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER
+	mat.set_shader_parameter(&"part", part)
+	mat.set_shader_parameter(&"intensity", intensity)
+	# Pha nhấp nháy cố định theo viên đạn, tái lập được (không dùng randf).
+	mat.set_shader_parameter(&"seed", float(get_instance_id() & 255) / 255.0)
+	return mat
+
+
+static func style_for_trait(trait_kind: int) -> Style:
+	match trait_kind:
+		BossProfile.TraitKind.FROST_DOMAIN:
+			return Style.SHARD
+		BossProfile.TraitKind.IRON_COLOSSUS:
+			return Style.EMBER
+		BossProfile.TraitKind.SKY_SERAPH:
+			return Style.STREAK
+	return Style.ORB
+
+
+func _apply_style(mat: ShaderMaterial) -> void:
+	var params: Dictionary = STYLE_PARAMS[style]
+	for key in ["facets", "spark_freq", "spark_depth", "flicker"]:
+		mat.set_shader_parameter(StringName(key), params[key])
+
+
+func _apply_palette(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter(&"dark_color", color.darkened(PALETTE_DARK))
+	mat.set_shader_parameter(&"mid_color", color)
+	mat.set_shader_parameter(&"core_color", color.lightened(PALETTE_CORE))
+
+
 func _sync_visuals() -> void:
 	if _shape:
 		_shape.radius = radius
-	if _core_mat:
-		_core_mat.albedo_color = color.lightened(0.35) * 2.5
-	if _aura_mat:
-		_aura_mat.albedo_color = Color(color.r, color.g, color.b, 0.72)
+	for mat in [_core_mat, _aura_mat, _tail_mat]:
+		if mat:
+			_apply_palette(mat)
+			_apply_style(mat)
 	if _core_mesh:
 		_core_mesh.scale = Vector3(radius * 0.65, radius * 0.65, radius * 1.15)
 	if _aura_mesh:
 		_aura_mesh.scale = Vector3(radius * 1.1, radius * 1.1, radius * 1.7)
 	if _tail_mesh:
-		_tail_mesh.scale = Vector3.ONE * radius
-		_tail_mesh.position = Vector3(0.0, 0.0, radius * 1.5)
+		var tail: Dictionary = STYLE_PARAMS[style]
+		# Mesh nón xoay -90° quanh X nên trục cao của mesh là trục Y cục bộ (scale.y).
+		_tail_mesh.scale = Vector3(tail["tail_width"], tail["tail_stretch"], tail["tail_width"]) * radius
+		_tail_mesh.position = Vector3(0.0, 0.0, radius * (TAIL_HALF_HEIGHT * tail["tail_stretch"] - TAIL_TIP_OVERLAP))
