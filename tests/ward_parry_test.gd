@@ -1,9 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Perfect Parry (F): chặn sát thương không tốn HP kết giới trong 0.28 s đầu,
 ## phản đòn BossProjectile bay ngược về Boss (x1.6 tốc độ, x2 sát thương) và cộng Poise khi parry cận chiến.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/ward_parry_test.gd
 
-var _failures: int = 0
 var _parry_count: int = 0
 
 
@@ -83,9 +82,3 @@ func _test_projectile_reflect_and_melee_parry() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

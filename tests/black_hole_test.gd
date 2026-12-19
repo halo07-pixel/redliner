@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test phép Hư Không Hố Đen (BLACK_HOLE = 8): nằm trong SpellBook,
 ## hút Boss nhẹ, nuốt BossProjectile bay ngang vùng ảnh hưởng và phát nổ khi hết giờ.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/black_hole_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -60,9 +58,3 @@ func _test_black_hole_interactions() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

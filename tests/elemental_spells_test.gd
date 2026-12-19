@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Milestone 2B: catalog 8 phép, logic 5 phép nguyên tố (NOVA, STRIKE, SLASH, PRISON, SIPHON),
 ## SpellRig bỏ qua 5 phép mới, SoundSynth SFX và ArenaDirector.reset_encounter dọn sạch hiệu ứng.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/elemental_spells_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -197,9 +195,3 @@ func _wait_physics(frames: int) -> void:
 		Engine.time_scale = 1.0
 		await physics_frame
 	Engine.time_scale = 1.0
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

@@ -1,11 +1,10 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test phép bay: đồng hồ, mana, nhiệt/giá lướt (FlightController) và nối dây thật trong player.tscn.
 ## Chạy: godot --headless --fixed-fps 60 -s tests/flight_test.gd
 
 const Reason := FlightController.Reason
 const WIND_SLOT := 2
 
-var _failures: int = 0
 var _flight: FlightController
 var _mana: Mana
 var _health: Health
@@ -472,9 +471,3 @@ func _frames(count: int) -> void:
 func _release_all() -> void:
 	for action in ["move_forward", "jump", "crouch", "roll"]:
 		Input.action_release(action)
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test tổng hợp âm thanh SoundSynth & cấu hình Audio Bus (Master / SFX / Music).
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/sound_synth_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -64,9 +62,3 @@ func _test_ambient_loops() -> void:
 		if wav:
 			_check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "ambient %s bat LOOP_FORWARD" % mode)
 			_check(wav.loop_end == wav.data.size() / 2, "ambient %s loop_end khop so mau" % mode)
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

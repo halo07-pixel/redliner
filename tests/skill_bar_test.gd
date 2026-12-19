@@ -1,8 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test SkillBar (5 ô phím 1-5). Chạy: godot --headless -s tests/skill_bar_test.gd
 ## Thoát với mã 0 nếu đạt hết, 1 nếu có lỗi.
 
-var _failures: int = 0
 var _changed: int = 0
 
 
@@ -58,9 +57,3 @@ func _skill(id: StringName) -> SpellSkill:
 	var s := SpellSkill.new()
 	s.id = id
 	return s
-
-
-func _check(condition: bool, message: String) -> void:
-	if not condition:
-		_failures += 1
-		printerr("FAIL: ", message)

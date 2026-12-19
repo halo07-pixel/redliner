@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test ô phòng thủ F: WardCaster, Hurtbox gọi Barrier, Player bỏ đẩy lùi, HUD ô F, nối dây player.tscn.
 ## Chạy: godot --headless -s tests/ward_caster_test.gd
 
@@ -6,7 +6,6 @@ const START := 1_000_000
 const FRONT := Vector3(0.0, 0.0, -5.0)
 const SIDE := Vector3(5.0, 0.0, 0.0)
 
-var _failures: int = 0
 var _now: int = START
 var _log: Array = []
 var _holder: Node
@@ -297,9 +296,3 @@ func _count(kind: String) -> int:
 
 func _has(wanted: Array) -> bool:
 	return _log.has(wanted)
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

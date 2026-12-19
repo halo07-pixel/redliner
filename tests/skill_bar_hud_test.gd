@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test logic hiển thị của SkillBarHud (trạng thái từng ô), không kiểm hình vẽ.
 ## Chạy: godot --headless -s tests/skill_bar_hud_test.gd
 ## Thoát với mã 0 nếu đạt hết, 1 nếu có lỗi.
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -71,9 +69,3 @@ func _initialize() -> void:
 
 	print("skill_bar_hud_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 	quit(0 if _failures == 0 else 1)
-
-
-func _check(condition: bool, message: String) -> void:
-	if not condition:
-		_failures += 1
-		printerr("FAIL: ", message)

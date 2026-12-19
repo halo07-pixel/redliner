@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Đợt B (hình ảnh phép): SpellRig 5 tầng + mở cấp 1-3 + hiện rõ khi bay,
 ## BarrageRig bỏ vòng sau lưng + không reset vòng cũ khi lên cấp, ElementalCastRig 3 pha,
 ## và ElementalArsenal chiếu xuống đất khi bay.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/spell_visuals_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -186,9 +184,3 @@ func _visible_counts(rig: SpellRig) -> Dictionary:
 func _frames(count: int) -> void:
 	for _i in count:
 		await physics_frame
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

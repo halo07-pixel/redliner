@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test 3 ArenaTheme, ArenaBuilder.apply_theme (khong ro ri node) va LightingRig.apply_theme.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/arena_theme_test.gd
 
@@ -10,7 +10,6 @@ const THEME_PATHS := [
 
 var _world: Node
 var _frame: int = 0
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -80,9 +79,3 @@ func _check_no_node_leak() -> void:
 		if not c.is_queued_for_deletion():
 			count += 1
 	_check(count == 1, "chi con 1 _built_root, khong ro ri node (%d)" % count)
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

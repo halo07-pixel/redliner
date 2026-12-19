@@ -1,11 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test hàm thuần cảm giác tốc độ khi bay (FlightFeel), vignette theo tốc độ (LightingRig) và
 ## tiếng gió (FlightAudio). Không cần cảnh.
 ## Chạy: godot --headless -s tests/flight_feel_test.gd
 
 const DT := 1.0 / 60.0
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -133,9 +131,3 @@ func _test_audio() -> void:
 			loud = true
 			break
 	_check(loud, "tieng gio khong bi cam")
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

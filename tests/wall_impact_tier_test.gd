@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Kiểm thử bảng bậc đâm tường (WallImpactTier), khựng cục bộ của Player, mảnh đá văng và trần mảnh vỡ.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/wall_impact_tier_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -149,9 +147,5 @@ func _wait_physics(frames: int) -> void:
 		await physics_frame
 
 
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)
-	else:
-		print("PASS: ", msg)
+func _prints_pass() -> bool:
+	return true

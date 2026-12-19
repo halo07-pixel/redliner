@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test luồng điều khiển phép mới: 1-5 chọn/bỏ chọn ô, chuột trái giữ gồng 3 cấp & nhả bắn,
 ## công tắc tắt/bật RUNE, ready_hold cho Vạn Pháp Trận / Lôi Đình, bị đánh chịu hồi chiêu đầy đủ,
 ## và Phong Thăng rời thanh phép (ô 1-5 chỉ còn 2 Pháp Trận + 3 Nguyên tố).
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/spell_hold_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -196,9 +194,3 @@ func _test_player_scene_layout_and_double_space() -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await physics_frame
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

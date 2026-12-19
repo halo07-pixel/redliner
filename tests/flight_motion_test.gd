@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test hàm thuần tính vận tốc bay. Chạy: godot --headless -s tests/flight_motion_test.gd
 
 const REST := FlightMotion.REST_PITCH
 const DT := 1.0 / 60.0
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -86,9 +84,3 @@ func _run(input: Vector2, vertical: float, pitch: float, boost: bool) -> Vector3
 	for i in 120:
 		v = FlightMotion.step(v, input, vertical, 0.0, pitch, boost, 5.0, DT)
 	return v
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

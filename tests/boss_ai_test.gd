@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test AI chiến thuật (BossAI), kỹ năng hỗ trợ (BossHazard), Multi-Hurtbox,
 ## húc cột gây choáng, phản nổ Tinh thể băng và chế độ bay Phase 2 của Thiên Khôi.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/boss_ai_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -126,9 +124,3 @@ func _test_frost_crystal_backlash_and_sky_aerial() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

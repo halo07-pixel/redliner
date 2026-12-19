@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test BarragePlan (vòng lớn, bố trí đàn vòng, lịch xả, truy đuổi, ngắm). Chạy: godot --headless -s tests/barrage_plan_test.gd
 
 const REFERENCE_RADIUS := 0.7  # hurtbox boss: capsule bán kính 0,7 cao 3,0 (boss.tscn)
@@ -7,8 +7,6 @@ const REFERENCE_TOP := Vector3(0.0, 2.3, -14.0)
 const SAMPLES := 3000
 const HIT_RATE_TARGET: Array[float] = [0.55, 0.70, 0.85]
 const HIT_RATE_TOLERANCE := 0.2
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -202,9 +200,3 @@ func _test_hit_rate() -> void:
 		_check(absf(rates[i] - HIT_RATE_TARGET[i]) <= HIT_RATE_TOLERANCE, "ty le trung cap %d ~%.0f%% (do duoc %.0f%%)" % [i + 1, HIT_RATE_TARGET[i] * 100.0, rates[i] * 100.0])
 	_check(rates[0] < 0.95, "cap 1 phai truot ro ret (%.0f%%)" % (rates[0] * 100.0))
 	print("Ty le trung do duoc (muc tieu dung yen, 6-8 m): cap1 %.0f%%, cap2 %.0f%%, cap3 %.0f%%" % [rates[0] * 100.0, rates[1] * 100.0, rates[2] * 100.0])
-
-
-func _check(ok: bool, name: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", name)

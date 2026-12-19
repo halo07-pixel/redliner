@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test TrainingDummy: nhóm lock_target, Hurtbox layer 4, đo DPS + tổng sát thương,
 ## tự hồi máu và reset sau 3.5 giây không giao chiến, và bật/tắt qua ArenaDirector.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/training_dummy_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -81,9 +79,3 @@ func _test_director_dummy_toggle() -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)

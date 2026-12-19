@@ -1,11 +1,10 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test bắn phép khi bay: hướng hitbox theo pitch, tâm ngắm, hết giờ giữa lượt, hoãn gia hạn.
 ## Chạy: godot --headless --fixed-fps 60 -s tests/flight_cast_test.gd
 
 ## Ô 0 là Pháp Trận Xung Kích (tia). Ô 1 là Vạn Pháp Trận (BARRAGE, không bắn tia) nên không dùng ở đây.
 const BEAM_SLOT := 0
 
-var _failures: int = 0
 var _player: CharacterBody3D
 var _caster: SpellCaster
 var _flight: FlightController
@@ -249,9 +248,3 @@ func _target(at: Vector3) -> Node3D:
 func _frames(count: int) -> void:
 	for i in count:
 		await physics_frame
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", label)

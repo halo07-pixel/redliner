@@ -1,8 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Mana. Chạy: godot --headless -s tests/mana_test.gd
 ## Thoát với mã 0 nếu đạt hết, 1 nếu có lỗi.
 
-var _failures: int = 0
 var _changed_count: int = 0
 var _last_current: float = -1.0
 var _last_max: float = -1.0
@@ -96,9 +95,3 @@ func _on_changed(current: float, maximum: float) -> void:
 	_changed_count += 1
 	_last_current = current
 	_last_max = maximum
-
-
-func _check(ok: bool, name: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", name)

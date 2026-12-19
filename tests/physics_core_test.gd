@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Test Gói 1A: bật Jolt Physics + physics_interpolation, gỡ phím R (ragdoll),
 ## tách layer va chạm Player/Boss và kiểm chứng Hitbox/Hurtbox/CameraRig trên Jolt.
 ## Chạy: godot --headless --path . --fixed-fps 60 -s tests/physics_core_test.gd
-
-var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -77,9 +75,3 @@ func _test_world_jolt_and_layers() -> void:
 func _wait_physics(frames: int) -> void:
 	for _i in frames:
 		await physics_frame
-
-
-func _check(ok: bool, msg: String) -> void:
-	if not ok:
-		_failures += 1
-		printerr("FAIL: ", msg)
