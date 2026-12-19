@@ -14,6 +14,18 @@ const STRIKE_HEIGHT := 22.0
 const STRIKE_SUB_HEIGHT := 18.0
 const STRIKE_AIM_DISTANCE := 12.0
 
+# NOVA: nhịp bùng nổ -> cháy đều -> tàn (giây) và độ sáng từng lớp shader nova_blast.
+const NOVA_BURST_TIME := 0.45
+const NOVA_SHOCK_TIME := 0.7
+const NOVA_FLAME_RISE := 0.25
+const NOVA_FADE_TIME := 0.5
+const NOVA_DOME_INTENSITY := 2.0
+const NOVA_SHOCK_INTENSITY := 2.2
+const NOVA_FLAME_INTENSITY := 1.5
+const NOVA_SEED_RANGE := 7.0
+const NOVA_RUNE_INTENSITY := 1.0
+const NOVA_RUNE_SPIN := 0.01
+
 @export var arsenal: ElementalArsenal
 @export var caster: SpellCaster
 @export var player: Node3D
@@ -185,29 +197,36 @@ func _on_cleared() -> void:
 func _spawn_nova_fx(origin: Vector3, radius: float, duration: float, skill: SpellSkill) -> void:
 	var r := maxf(radius, 3.0)
 	var dur := duration if duration > 0.0 else 3.0
+	var seed_value := fposmod(origin.x * 0.37 + origin.z * 0.61, NOVA_SEED_RANGE)
 	var root_node := Node3D.new()
 	add_child(root_node)
 	root_node.global_position = origin
 
-	var sphere := MeshInstance3D.new()
+	var dome := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 1.0
 	sm.height = 2.0
-	sphere.mesh = sm
-	var sphere_mat := ElementalFxMaterials.additive_mat(skill.color_main, 1.6, 0.36)
-	sphere.material_override = sphere_mat
-	sphere.position = Vector3(0.0, 0.8, 0.0)
-	root_node.add_child(sphere)
+	dome.mesh = sm
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dome_mat := ElementalFxMaterials.make_nova_material(ElementalFxMaterials.NOVA_KIND_DOME, skill.color_main, skill.color_accent, seed_value)
+	dome.material_override = dome_mat
+	dome.position = Vector3(0.0, 0.8, 0.0)
+	root_node.add_child(dome)
 
-	var shock := ElementalFxMaterials.make_circle_quad(ART_SAT, r)
-	var shock_mat := shock.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(shock_mat, skill.color_accent, skill.color_main, 2.4)
+	var shock_mat := ElementalFxMaterials.make_nova_material(ElementalFxMaterials.NOVA_KIND_SHOCK, skill.color_main, skill.color_accent, seed_value)
+	var shock := ElementalFxMaterials.make_flat_quad(r, shock_mat)
 	shock.position = Vector3(0.0, 0.1, 0.0)
 	root_node.add_child(shock)
 
-	var burn := ElementalFxMaterials.make_circle_quad(ART_GROUND, r)
-	var burn_mat := burn.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(burn_mat, skill.color_main, skill.color_accent, 1.35)
+	# Nền cổ ngữ mờ dưới lửa để mặt đất cháy vẫn có hình, không thành mảng màu phẳng.
+	var rune := ElementalFxMaterials.make_circle_quad(ART_GROUND, r)
+	var rune_mat := rune.material_override as ShaderMaterial
+	ElementalFxMaterials.tint_circle(rune_mat, skill.color_main, skill.color_accent, NOVA_RUNE_INTENSITY)
+	rune.position = Vector3(0.0, 0.05, 0.0)
+	root_node.add_child(rune)
+
+	var burn_mat := ElementalFxMaterials.make_nova_material(ElementalFxMaterials.NOVA_KIND_FLAME, skill.color_main, skill.color_accent, seed_value)
+	var burn := ElementalFxMaterials.make_flat_quad(r, burn_mat)
 	burn.position = Vector3(0.0, 0.06, 0.0)
 	root_node.add_child(burn)
 
@@ -222,17 +241,19 @@ func _spawn_nova_fx(origin: Vector3, radius: float, duration: float, skill: Spel
 	_effects.append({
 		"type": &"nova",
 		"root": root_node,
-		"sphere": sphere,
-		"sphere_mat": sphere_mat,
+		"dome": dome,
+		"dome_mat": dome_mat,
 		"shock": shock,
 		"shock_mat": shock_mat,
+		"rune": rune,
+		"rune_mat": rune_mat,
 		"burn": burn,
 		"burn_mat": burn_mat,
 		"embers": embers,
 		"light": light,
 		"radius": r,
 		"age": 0.0,
-		"duration": dur + 0.5,
+		"duration": dur + NOVA_FADE_TIME,
 		"burn_duration": dur,
 	})
 
@@ -500,28 +521,36 @@ func _update_effects(delta: float) -> void:
 
 func _tick_nova_fx(fx: Dictionary, age: float) -> void:
 	var r: float = fx["radius"]
-	var burst_t := clampf(age / 0.45, 0.0, 1.0)
-	var sphere := fx["sphere"] as MeshInstance3D
-	var sphere_mat := fx["sphere_mat"] as StandardMaterial3D
-	sphere.visible = burst_t < 1.0
-	if sphere.visible:
-		var s := lerpf(0.6, r * 0.62, SpellCurves.ease_out_cubic(burst_t))
-		sphere.scale = Vector3.ONE * s
-		sphere_mat.albedo_color.a = (1.0 - burst_t) * 0.36
+	# Bùng nổ: cầu lửa phình ra rồi tắt nhanh.
+	var burst_t := clampf(age / NOVA_BURST_TIME, 0.0, 1.0)
+	var dome := fx["dome"] as MeshInstance3D
+	dome.visible = burst_t < 1.0
+	if dome.visible:
+		dome.scale = Vector3.ONE * lerpf(0.6, r * 0.62, SpellCurves.ease_out_cubic(burst_t))
+		var dome_mat := fx["dome_mat"] as ShaderMaterial
+		dome_mat.set_shader_parameter("intensity", NOVA_DOME_INTENSITY)
+		dome_mat.set_shader_parameter("fade", pow(1.0 - burst_t, 1.6))
+	# Xung kích: vành giãn ra tới mép vùng, mờ dần về cuối.
 	var shock := fx["shock"] as MeshInstance3D
-	var shock_mat := fx["shock_mat"] as ShaderMaterial
-	var shock_t := clampf(age / 0.55, 0.0, 1.0)
+	var shock_t := clampf(age / NOVA_SHOCK_TIME, 0.0, 1.0)
 	shock.visible = shock_t < 1.0
 	if shock.visible:
-		shock.scale = Vector3.ONE * lerpf(0.3, 1.25, SpellCurves.ease_out_cubic(shock_t))
-		shock_mat.set_shader_parameter("intensity", 2.4 * (1.0 - shock_t))
+		var shock_mat := fx["shock_mat"] as ShaderMaterial
+		shock_mat.set_shader_parameter("progress", SpellCurves.ease_out_cubic(shock_t))
+		shock_mat.set_shader_parameter("intensity", NOVA_SHOCK_INTENSITY)
+		shock_mat.set_shader_parameter("fade", 1.0 - shock_t * shock_t)
+	# Cháy đều rồi tàn: lửa mọc dần ở đầu, tắt dần sau burn_duration.
 	var burn_dur: float = fx["burn_duration"]
-	var fade := 1.0 - clampf((age - burn_dur) / 0.5, 0.0, 1.0)
+	var fade_in := clampf(age / NOVA_FLAME_RISE, 0.0, 1.0)
+	var fade_out := 1.0 - clampf((age - burn_dur) / NOVA_FADE_TIME, 0.0, 1.0)
 	var pulse := 0.9 + 0.25 * absf(sin(age * PI * 2.0))
-	(fx["burn"] as MeshInstance3D).rotate_y(0.01)
-	(fx["burn_mat"] as ShaderMaterial).set_shader_parameter("intensity", 1.35 * pulse * fade)
+	var burn_mat := fx["burn_mat"] as ShaderMaterial
+	burn_mat.set_shader_parameter("intensity", NOVA_FLAME_INTENSITY * pulse)
+	burn_mat.set_shader_parameter("fade", fade_in * fade_out)
+	(fx["rune"] as MeshInstance3D).rotate_y(NOVA_RUNE_SPIN)
+	(fx["rune_mat"] as ShaderMaterial).set_shader_parameter("intensity", NOVA_RUNE_INTENSITY * pulse * fade_in * fade_out)
 	(fx["embers"] as GPUParticles3D).emitting = age < burn_dur
-	(fx["light"] as OmniLight3D).light_energy = 7.0 * pow(1.0 - burst_t, 2.0) + 1.4 * fade
+	(fx["light"] as OmniLight3D).light_energy = 7.0 * pow(1.0 - burst_t, 2.0) + 1.4 * fade_out
 
 
 func _tick_strike_fx(fx: Dictionary, age: float, dur: float) -> void:

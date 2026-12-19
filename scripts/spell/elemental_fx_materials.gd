@@ -3,6 +3,12 @@ extends RefCounted
 ## Dựng material, mesh và hạt dùng chung cho ElementalSpellFx. Không giữ state, chỉ trả về node/resource mới.
 
 const CIRCLE_SHADER := preload("res://shaders/spell_circle.gdshader")
+const NOVA_SHADER := preload("res://shaders/nova_blast.gdshader")
+
+# Giá trị `kind` của shaders/nova_blast.gdshader.
+const NOVA_KIND_SHOCK := 0
+const NOVA_KIND_FLAME := 1
+const NOVA_KIND_DOME := 2
 
 
 static func make_circle_quad(art: Texture2D, radius: float) -> MeshInstance3D:
@@ -171,3 +177,29 @@ static func make_light(color: Color, energy: float, light_range: float) -> OmniL
 	l.omni_range = light_range
 	l.shadow_enabled = false
 	return l
+
+
+## Vật liệu NOVA theo lớp (`kind` = NOVA_KIND_*); màu suy ra từ cặp màu hệ của SpellSkill.
+static func make_nova_material(kind: int, main_c: Color, accent_c: Color, seed_value: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = NOVA_SHADER
+	mat.set_shader_parameter("kind", kind)
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("progress", 0.0)
+	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
+	return mat
+
+
+## Quad nằm ngang (FACE_Y) kích thước 2 * radius gắn sẵn material, không đổ bóng.
+static func make_flat_quad(radius: float, mat: Material) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(radius * 2.0, radius * 2.0)
+	quad.orientation = PlaneMesh.FACE_Y
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = quad
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.material_override = mat
+	return mesh

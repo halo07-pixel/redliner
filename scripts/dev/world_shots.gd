@@ -3,6 +3,8 @@ extends Node
 ## Tự động chụp screenshot các trạng thái khi chạy `scenes/world.tscn -- auto_shots`
 ## với biến môi trường `SHOT=<thu_muc_anh>`.
 
+const NOVA_BURN_SHOT_FRAMES := 50
+
 @export var director: ArenaDirector
 @export var sandbox_panel: SandboxPanel
 @export var damage_numbers: DamageNumbers
@@ -59,6 +61,8 @@ func _shot_fire_nova() -> void:
 	await _wait_physics(14)
 	await _wait_frames(2)
 	_save("m2b_fire_nova")
+	await _wait_physics(NOVA_BURN_SHOT_FRAMES)
+	_save("m2b_fire_nova_burn")
 	arsenal.clear_active()
 
 
