@@ -43,17 +43,18 @@ Ký hiệu: `+` có, `-` không, `~` có nhưng không phân biệt theo cấp/�
 
 ## 3. Phát hiện
 
-### 3.1 Cảm giác phép không đổi theo loại và cấp (xác suất cao, đọc được từ code)
-Hit-stop, rung và tia lửa khi phép trúng Boss đều lấy theo `ImpactTier.for_damage(amount)`, không hỏi nguồn là phép nào. `HEAVY_FROM = 30` nên mọi phép từ SLASH cấp 2 (50) đến STRIKE cấp 3 (165) cùng một bộ `hit_stop (0.08, 0.12 s)`, `shake (0.05 m, 0.3 s)`. NOVA cấp 1 (45 sát thương) và STRIKE cấp 3 (165 sát thương) chạm Boss với cảm giác giống hệt. Phần khác biệt duy nhất ở cấp 3 là Impact Frame, và `shake_requested` lúc xuất chiêu (`0.03 + 0.025*level`, cùng công thức cho cả 6 phép).
+### 3.1 Từng cú trúng cùng một cảm giác theo tầng, khác biệt giữa phép chỉ do số lần trúng
+Hit-stop, rung và tia lửa khi phép trúng Boss đều lấy theo `ImpactTier.for_damage(amount)`, không hỏi nguồn là phép nào. `HEAVY_FROM = 30` nên mọi cú từ SLASH cấp 2 (50) đến STRIKE cấp 3 (165) cùng một bộ `hit_stop (0.08, 0.12 s)`, `shake (0.05 m, 0.3 s)`. Số đo (mục 3b) cho thấy tổng thể NOVA cấp 1 và STRIKE cấp 3 vẫn khác nhau (trauma đỉnh `0.61` so với `0.94`, Boss khựng `15%` so với `23%` số khung), nhưng nguyên nhân là STRIKE cấp 3 có nhiều cú trúng hơn (tia phụ), không phải vì từng cú nặng hơn. Từng cú đơn lẻ vẫn như nhau.
 
-### 3.2 Phép gây sát thương theo nhịp lặp lại kênh đòn đánh (cần Hoàng xác nhận bằng tay)
+### 3.2 Phép sát thương theo nhịp lặp lại kênh đòn đánh (đã đo, mức độ nhẹ hơn dự đoán)
 Mọi sát thương lên Boss `>= 5` đi qua `_on_boss_hurt` và `on_boss_damaged`, kể cả sát thương theo nhịp:
-- `BLACK_HOLE`: nhịp `0.45 s`, `7 / 11 / 16` sát thương. Nghĩa là tia lửa, rung và hit-stop mức MEDIUM lặp lại khoảng 2 lần mỗi giây trong `3.5–5.5 s`.
-- `SIPHON`: nhịp `0.5 s`, `4 / 6 / 8` sát thương. Cấp 1 (4) dưới ngưỡng `5` nên im; cấp 2 và 3 (6, 8) kích LIGHT lặp lại 2 lần mỗi giây.
-Giả thuyết: Boss bị khựng liên tục như đang bị gậy đánh, thay vì cảm giác "bị hút". Đồng thời cả hai phép đều không có âm theo nhịp.
+- `BLACK_HOLE`: nhịp `0.45 s`, `7 / 11 / 16`. Đo 6 s: 8 / 11 / 13 sự kiện, Boss khựng `5.8% / 6.9% / 15.3%` số khung, trauma trung bình `0.04–0.10`.
+- `SIPHON`: nhịp `0.5 s`, `4 / 6 / 8`. Cấp 1 (4) im hoàn toàn (`0` sự kiện), cấp 2 và 3 có `10–11` sự kiện, Boss khựng khoảng `6%`, trauma trung bình `0.04`.
+- `NOVA` (phát hiện mới khi đo): lửa đất `6` sát thương mỗi `0.5 s` cũng vượt ngưỡng, nên mỗi nhịp cháy kích thêm hit-stop LIGHT và rung. Trong 1 s đã thấy `2` sự kiện (cú nổ + một nhịp cháy).
+Kết luận: Boss không bị "đóng băng" liên tục (khựng 6–15% thời gian), nhưng cảm giác "bị hút" hay "bị cháy" vẫn bị trộn với cảm giác "bị gậy đánh". Có thật nhưng không nghiêm trọng như em dự đoán lúc đầu. Số đo chỉ nói cường độ, không nói người chơi có thấy khó chịu hay không.
 
-### 3.3 Vạn Pháp Trận cộng dồn kênh theo từng tia (cần Hoàng xác nhận bằng tay)
-Mỗi `bolt_hit` gọi `Hurtbox.hit` (7–8 sát thương, `>= 5`) nên mỗi tia kích rung + hit-stop LIGHT + tia lửa. Với đàn vòng nhiều tia trúng gần nhau, rung cộng dồn `trauma` (có trần 1.0) và `LocalHitStop` bị kích lại liên tục. Chưa biết bằng số kết quả ra sao, vì không có giới hạn "một lần mỗi khung" ở phía kênh.
+### 3.3 Vạn Pháp Trận cộng dồn kênh theo từng tia (đã đo bằng mô phỏng, đây là điểm mạnh nhất)
+Mỗi `bolt_hit` gọi `Hurtbox.hit` (7–8 sát thương, `>= 5`) nên mỗi tia kích rung + hit-stop LIGHT + tia lửa. Mô phỏng 8 tia 8 sát thương cách nhau `0.05 s` (không dựng `BarrageRig` thật, chỉ gọi `take_damage`): `8` sự kiện, Boss khựng `26.7%` số khung trong 1 s, trauma đỉnh `0.81`, trung bình `0.25`. Đây là mức cao nhất trong mọi kịch bản đo. Số thật phụ thuộc cách đàn vòng bay tới nên cần chơi thử để xác nhận.
 
 ### 3.4 Không có tiếng lúc phép trúng (chỉ có lúc xuất)
 `SoundSynth.make_elemental_sound(kind)` phát ở `elemental_triggered` (lúc bấm). Khi vùng/tia thật sự chạm Boss (NOVA, STRIKE, SLASH, PRISON, nhịp BLACK_HOLE/SIPHON) không có âm va chạm. Chỉ gậy và BEAM (`spell_hitbox.hit_landed`) có `_play_impact`. Giả thuyết: phép "im lặng" lúc chạm, âm thanh tách khỏi hình ảnh trúng đòn. (Cloud không nghe được, nên không đánh giá chất lượng âm.)
@@ -63,6 +64,24 @@ Mỗi `bolt_hit` gọi `Hurtbox.hit` (7–8 sát thương, `>= 5`) nên mỗi ti
 - `PRISON`, `SIPHON`, `BLACK_HOLE` (khi xuất) không để lại vết nào trên sàn. NOVA, STRIKE, SLASH có.
 - Chỉ `impact_frame` dùng depth/screen texture; các shader FX khác không có depth fade (mép cắt cứng vào sàn) — cần ảnh Forward+ để xác nhận mức độ nhìn thấy.
 - `make_particles` dùng chung: chưa có co nhỏ theo tuổi, chưa có dải màu theo tuổi, chưa có đuôi.
+
+## 3b. Số đo probe
+
+`tools/perf/feel_feedback_probe.gd`, chạy `godot --headless --fixed-fps 60 --path . -s tools/perf/feel_feedback_probe.gd`. Môi trường: Linux headless (không có renderer thật), Boss tắt AI, đứng cách người chơi `4.5 m`. Khựng = `Boss._hit_stop.left > 0` ở khung vật lý; trauma đọc từ `CameraRig.get_trauma()`.
+
+| Kịch bản | Cửa sổ | Cú trúng `>= 5` | Boss khựng | Trauma đỉnh | Trauma TB | Tổng sát thương |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+| black_hole cấp 1 | 6 s | 8 | 5.8% | 0.61 | 0.04 | 104 |
+| black_hole cấp 2 | 6 s | 11 | 6.9% | 0.91 | 0.05 | 200 |
+| black_hole cấp 3 | 6 s | 13 | 15.3% | 0.83 | 0.10 | 332 |
+| siphon cấp 1 | 6 s | 0 | 0.0% | 0.00 | 0.00 | 32 |
+| siphon cấp 2 | 6 s | 10 | 5.6% | 0.28 | 0.04 | 60 |
+| siphon cấp 3 | 6 s | 11 | 6.1% | 0.28 | 0.04 | 88 |
+| nova cấp 1 | 1 s | 2 | 15.0% | 0.61 | 0.11 | 51 |
+| strike cấp 3 | 1 s | 5 | 23.3% | 0.94 | 0.21 | 305 |
+| barrage mô phỏng (8 tia) | 1 s | 8 | 26.7% | 0.81 | 0.25 | 64 |
+
+Hạn chế: một lần chạy mỗi kịch bản, không lặp. Trauma đỉnh của black_hole gồm cả cú nổ cuối. Không đo hit-stop của người chơi, âm thanh hay hình ảnh. `siphon cấp 1` có sát thương `32` mà không kênh nào phản hồi (`0` sự kiện).
 
 ## 4. Đề xuất sửa (chờ duyệt, theo mức ưu tiên)
 
@@ -74,7 +93,7 @@ Mỗi `bolt_hit` gọi `Hurtbox.hit` (7–8 sát thương, `>= 5`) nên mỗi ti
 
 ## 5. Việc cần Hoàng xác nhận bằng tay (không thể suy ra từ code)
 
-- BLACK_HOLE và SIPHON cấp 2–3: Boss có "giật" liên tục không, có thấy khó chịu không?
+- BLACK_HOLE, SIPHON cấp 2–3 và lửa đất NOVA: Boss giật theo nhịp có làm mất cảm giác "bị hút/bị cháy" không? (số đo cho thấy chỉ khựng 6–15% thời gian)
 - Vạn Pháp Trận trúng cả đàn: màn hình rung hoặc khựng quá mức không?
 - Phép nguyên tố lúc chạm Boss: thiếu tiếng thật không, hay tiếng lúc xuất đã đủ?
 - NOVA cấp 1 so với STRIKE cấp 3: có cảm thấy "đòn nặng như nhau" không?
