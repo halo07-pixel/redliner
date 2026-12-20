@@ -331,10 +331,13 @@ func _fire_burst(at: Vector3, dust_ratio: float, spark_ratio: float, dust_scale:
 func on_boss_damaged(amount: float, _source: Node) -> void:
 	if amount < HIT_SPARK_MIN_DAMAGE or _impact_sparks == null:
 		return
-	if not hit_gate.allow(FeedbackGate.now_seconds(), amount):
-		return
 	var boss := get_tree().get_first_node_in_group(&"enemy") as Node3D
 	if boss == null:
+		return
+	var boss_health := (boss as Boss).health if boss is Boss else null
+	if boss_health and boss_health.last_damage_is_tick:
+		return  # nhịp sát thương lặp không bắn tia lửa/rung như một cú đánh (và không ăn cửa sổ gom)
+	if not hit_gate.allow(FeedbackGate.now_seconds(), amount):
 		return
 	_impact_sparks.amount_ratio = float(IMPACT_SPARK_COUNT) / float(IMPACT_SPARK_MAX)
 	_impact_sparks.global_position = boss.global_position + Vector3.UP * HIT_SPARK_HEIGHT

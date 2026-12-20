@@ -30,3 +30,13 @@ func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) ->
 	if health:
 		health.take_damage(damage, source)
 	hit_received.emit(damage, impulse, source)
+
+
+## Như `hit`, nhưng đánh dấu đòn là NHỊP sát thương lặp (xem `Health.last_damage_is_tick`):
+## sát thương và đẩy lùi y hệt `hit`, chỉ khác là FX không coi nó như một cú đánh.
+func hit_tick(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
+	if health:
+		health.last_damage_is_tick = true
+	hit(damage, impulse, source)
+	if health:
+		health.last_damage_is_tick = false

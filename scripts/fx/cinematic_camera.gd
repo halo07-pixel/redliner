@@ -133,6 +133,8 @@ func _on_damage_taken(amount: float, source: Node) -> void:
 func _on_boss_hurt(amount: float, _source: Node) -> void:
 	if amount < DEAL_STOP_MIN_DAMAGE:
 		return
+	if is_instance_valid(_bound_boss) and _bound_boss.health and _bound_boss.health.last_damage_is_tick:
+		return  # nhịp sát thương lặp (vùng cháy/hút/hố đen) không khựng như một cú đánh
 	if not deal_gate.allow(FeedbackGate.now_seconds(), amount):
 		return
 	var stop: Vector2 = ImpactTier.for_damage(amount)["hit_stop"]
