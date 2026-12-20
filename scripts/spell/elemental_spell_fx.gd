@@ -21,6 +21,23 @@ const SLASH_AURA_HEAT := 0.55
 const SLASH_FADE_TIME := 0.22
 const SLASH_SEED_RANGE := 7.0
 
+# BLACK_HOLE: lõi đen + vành sáng + đĩa bồi tụ (shader black_hole), xung mỗi nhịp sát thương (zone_ticked).
+const BH_CORE_RADIUS := 0.95
+# Lõi, vành và đĩa lơ lửng trên mặt đất; đĩa nghiêng để nhìn từ camera đuổi vẫn thấy xoáy, vòng cổ ngữ ở sàn.
+const BH_HOVER_HEIGHT := 1.1
+const BH_DISC_TILT := 0.3
+const BH_RUNE_HEIGHT := 0.05
+const BH_RIM_SCALE := 1.22
+const BH_DISC_RADIUS_RATIO := 0.65
+const BH_DISC_INTENSITY := 2.0
+const BH_RIM_INTENSITY := 1.6
+const BH_RUNE_INTENSITY := 0.6
+const BH_RUNE_SPIN := 0.35
+const BH_REVEAL_TIME := 0.25
+const BH_FADE_TIME := 0.35
+const BH_PULSE_DECAY := 3.5
+const BH_SEED_RANGE := 7.0
+
 # NOVA: nhịp bùng nổ -> cháy đều -> tàn (giây) và độ sáng từng lớp shader nova_blast.
 const NOVA_BURST_TIME := 0.45
 const NOVA_SHOCK_TIME := 0.7
@@ -52,6 +69,7 @@ func _ready() -> void:
 		arsenal.elemental_triggered.connect(_on_elemental_triggered)
 		arsenal.secondary_strike.connect(_on_secondary_strike)
 		arsenal.slash_wave_spawned.connect(_on_slash_wave_spawned)
+		arsenal.zone_ticked.connect(_on_zone_ticked)
 		arsenal.cleared.connect(_on_cleared)
 	if caster:
 		caster.phase_changed.connect(_on_phase_changed)
@@ -177,6 +195,22 @@ func _on_elemental_triggered(kind: int, level: int, origin: Vector3, target_pos:
 			_spawn_siphon_fx(origin, skill.length_for(level), skill.duration_for(level), skill)
 		SpellSkill.EffectKind.BLACK_HOLE:
 			_spawn_black_hole_fx(target_pos, skill.length_for(level), skill.duration_for(level), skill)
+
+
+func _on_zone_ticked(kind: int, origin: Vector3, _radius: float, _skill: SpellSkill) -> void:
+	if kind != SpellSkill.EffectKind.BLACK_HOLE:
+		return
+	var best: Dictionary = {}
+	var best_d := INF
+	for fx: Dictionary in _effects:
+		if fx.get("type") != &"black_hole":
+			continue
+		var d := ((fx["root"] as Node3D).global_position - origin).length_squared()
+		if d < best_d:
+			best_d = d
+			best = fx
+	if not best.is_empty():
+		best["pulse"] = 1.0
 
 
 func _on_secondary_strike(_origin: Vector3, target_pos: Vector3, radius: float, skill: SpellSkill) -> void:
@@ -460,43 +494,72 @@ func _spawn_siphon_fx(origin: Vector3, radius: float, duration: float, skill: Sp
 func _spawn_black_hole_fx(target_pos: Vector3, radius: float, duration: float, skill: SpellSkill) -> void:
 	var r := radius if radius > 0.0 else 7.0
 	var dur := duration if duration > 0.0 else 4.5
+	var seed_value := fposmod(target_pos.x * 0.31 + target_pos.z * 0.47, BH_SEED_RANGE)
+	var disc_radius := r * BH_DISC_RADIUS_RATIO
 	var root_node := Node3D.new()
 	add_child(root_node)
 	root_node.global_position = target_pos
 
 	var core := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.95
-	sm.height = 1.9
+	sm.radius = BH_CORE_RADIUS
+	sm.height = BH_CORE_RADIUS * 2.0
 	core.mesh = sm
 	var core_mat := StandardMaterial3D.new()
 	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core_mat.albedo_color = Color(0.03, 0.01, 0.06)
 	core.material_override = core_mat
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.position = Vector3(0.0, BH_HOVER_HEIGHT, 0.0)
 	root_node.add_child(core)
 
-	var disc := ElementalFxMaterials.make_circle_quad(ART_OUTER, r * 0.65)
-	var disc_mat := disc.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(disc_mat, skill.color_main, skill.color_accent, 2.2)
+	var rim_mat := ElementalFxMaterials.make_black_hole_material(ElementalFxMaterials.BLACK_HOLE_KIND_RIM, skill.color_main, skill.color_accent, seed_value, 0.0)
+	var rim := MeshInstance3D.new()
+	var rim_mesh := SphereMesh.new()
+	rim_mesh.radius = BH_CORE_RADIUS
+	rim_mesh.height = BH_CORE_RADIUS * 2.0
+	rim.mesh = rim_mesh
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rim.material_override = rim_mat
+	rim.position = Vector3(0.0, BH_HOVER_HEIGHT, 0.0)
+	root_node.add_child(rim)
+
+	# Đĩa bồi tụ qua tâm lõi; mép trong dán sát mặt lõi.
+	var disc_mat := ElementalFxMaterials.make_black_hole_material(ElementalFxMaterials.BLACK_HOLE_KIND_DISC, skill.color_main, skill.color_accent, seed_value, BH_CORE_RADIUS / disc_radius)
+	var disc := ElementalFxMaterials.make_flat_quad(disc_radius, disc_mat)
+	disc.position = Vector3(0.0, BH_HOVER_HEIGHT, 0.0)
+	disc.rotation.x = BH_DISC_TILT
 	root_node.add_child(disc)
+
+	# Vòng cổ ngữ mờ dưới đĩa để mặt đất quanh hố vẫn có hình.
+	var rune := ElementalFxMaterials.make_circle_quad(ART_OUTER, r * BH_DISC_RADIUS_RATIO * 1.15)
+	var rune_mat := rune.material_override as ShaderMaterial
+	ElementalFxMaterials.tint_circle(rune_mat, skill.color_main, skill.color_accent, BH_RUNE_INTENSITY)
+	rune.position = Vector3(0.0, BH_RUNE_HEIGHT, 0.0)
+	root_node.add_child(rune)
 
 	var vortex := ElementalFxMaterials.make_particles(70, 0.9, 0.14, skill.color_accent, r * 0.75, -4.5)
 	root_node.add_child(vortex)
 
 	var light := ElementalFxMaterials.make_light(skill.color_main, 4.5, r * 2.2)
+	light.position = Vector3(0.0, BH_HOVER_HEIGHT, 0.0)
 	root_node.add_child(light)
 
 	_effects.append({
 		"type": &"black_hole",
 		"root": root_node,
 		"core": core,
+		"rim": rim,
+		"rim_mat": rim_mat,
 		"disc": disc,
 		"disc_mat": disc_mat,
+		"rune": rune,
+		"rune_mat": rune_mat,
 		"vortex": vortex,
 		"light": light,
+		"pulse": 0.0,
 		"age": 0.0,
-		"duration": dur + 0.35,
+		"duration": dur + BH_FADE_TIME,
 		"active_duration": dur,
 	})
 
@@ -615,16 +678,29 @@ func _tick_siphon_fx(fx: Dictionary, age: float, delta: float) -> void:
 
 func _tick_black_hole_fx(fx: Dictionary, age: float, delta: float) -> void:
 	var active_dur: float = fx["active_duration"]
-	var reveal := SpellCurves.ease_out_back(clampf(age / 0.25, 0.0, 1.0), 1.0)
-	var fade := 1.0 - clampf((age - active_dur) / 0.35, 0.0, 1.0)
-	var pulse := 0.9 + 0.16 * sin(age * 8.0)
-	(fx["core"] as MeshInstance3D).scale = Vector3.ONE * (reveal * fade * pulse)
+	var reveal := SpellCurves.ease_out_back(clampf(age / BH_REVEAL_TIME, 0.0, 1.0), 1.0)
+	var fade := 1.0 - clampf((age - active_dur) / BH_FADE_TIME, 0.0, 1.0)
+	var pulse_wave := 0.9 + 0.16 * sin(age * 8.0)
+	var pulse := maxf(float(fx["pulse"]) - delta * BH_PULSE_DECAY, 0.0)
+	fx["pulse"] = pulse
+	var core_scale := reveal * fade * pulse_wave
+	(fx["core"] as MeshInstance3D).scale = Vector3.ONE * core_scale
+	var rim := fx["rim"] as MeshInstance3D
+	rim.scale = Vector3.ONE * (core_scale * BH_RIM_SCALE)
+	var rim_mat := fx["rim_mat"] as ShaderMaterial
+	rim_mat.set_shader_parameter("intensity", BH_RIM_INTENSITY * reveal * fade)
+	rim_mat.set_shader_parameter("pulse", pulse)
 	var disc := fx["disc"] as MeshInstance3D
-	disc.rotate_y(delta * 2.8)
 	disc.scale = Vector3.ONE * (reveal * fade)
-	(fx["disc_mat"] as ShaderMaterial).set_shader_parameter("intensity", 2.2 * reveal * fade)
+	var disc_mat := fx["disc_mat"] as ShaderMaterial
+	disc_mat.set_shader_parameter("intensity", BH_DISC_INTENSITY * reveal * fade)
+	disc_mat.set_shader_parameter("pulse", pulse)
+	var rune := fx["rune"] as MeshInstance3D
+	rune.rotate_y(delta * BH_RUNE_SPIN)
+	rune.scale = Vector3.ONE * (reveal * fade)
+	(fx["rune_mat"] as ShaderMaterial).set_shader_parameter("intensity", BH_RUNE_INTENSITY * reveal * fade)
 	(fx["vortex"] as GPUParticles3D).emitting = age < active_dur
-	(fx["light"] as OmniLight3D).light_energy = 4.5 * reveal * fade
+	(fx["light"] as OmniLight3D).light_energy = (4.5 + 2.5 * pulse) * reveal * fade
 
 
 # ------------------------------------------------------------ dựng mesh & material

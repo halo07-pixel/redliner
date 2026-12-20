@@ -5,11 +5,16 @@ extends RefCounted
 const CIRCLE_SHADER := preload("res://shaders/spell_circle.gdshader")
 const NOVA_SHADER := preload("res://shaders/nova_blast.gdshader")
 const SLASH_SHADER := preload("res://shaders/slash_blade.gdshader")
+const BLACK_HOLE_SHADER := preload("res://shaders/black_hole.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
 const NOVA_KIND_SHOCK := 0
 const NOVA_KIND_FLAME := 1
 const NOVA_KIND_DOME := 2
+
+# Giá trị `kind` của shaders/black_hole.gdshader.
+const BLACK_HOLE_KIND_RIM := 0
+const BLACK_HOLE_KIND_DISC := 1
 
 
 static func make_circle_quad(art: Texture2D, radius: float) -> MeshInstance3D:
@@ -223,6 +228,21 @@ static func make_slash_material(main_c: Color, accent_c: Color, seed_value: floa
 	mat.set_shader_parameter("seed", seed_value)
 	mat.set_shader_parameter("heat_scale", heat_scale)
 	mat.set_shader_parameter("progress", 0.0)
+	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
+	return mat
+
+
+## Vật liệu Hố Đen theo lớp (`kind` = BLACK_HOLE_KIND_*). `inner_radius`: bán kính lõi / bán kính quad đĩa (chỉ lớp DISC dùng).
+static func make_black_hole_material(kind: int, main_c: Color, accent_c: Color, seed_value: float, inner_radius: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = BLACK_HOLE_SHADER
+	mat.set_shader_parameter("kind", kind)
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("inner_radius", inner_radius)
+	mat.set_shader_parameter("pulse", 0.0)
 	mat.set_shader_parameter("intensity", 1.0)
 	mat.set_shader_parameter("fade", 1.0)
 	return mat

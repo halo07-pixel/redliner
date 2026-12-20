@@ -5,6 +5,11 @@ extends Node
 
 const NOVA_BURN_SHOT_FRAMES := 50
 const SLASH_CLOSE_ZOOM := 3.4
+const BLACK_HOLE_SHOT_ZOOM := 4.2
+const BLACK_HOLE_SHOT_DISTANCE := 7.0
+const BLACK_HOLE_SHOT_YAW_OFFSET := 0.75
+const BLACK_HOLE_SHOT_AIM_DISTANCE := 8.0
+const BLACK_HOLE_SHOT_FRAMES := 40
 const SLASH_CLOSE_FRAMES := 5
 
 @export var director: ArenaDirector
@@ -40,6 +45,7 @@ func _run() -> void:
 	await _shot_crescent_slash()
 	await _shot_frost_prison()
 	await _shot_spirit_siphon()
+	await _shot_void_singularity()
 	await _shot_spellbook_ui()
 
 	get_tree().quit(0)
@@ -178,6 +184,33 @@ func _shot_spirit_siphon() -> void:
 	await _wait_physics(34)
 	await _wait_frames(2)
 	_save("m2b_spirit_siphon")
+	arsenal.clear_active()
+
+
+func _shot_void_singularity() -> void:
+	if director == null:
+		return
+	_clear_damage_numbers()
+	director.select_boss(0, true)
+	if themes.size() > 1:
+		director.apply_theme(themes[1])
+	await _wait_frames(8)
+	var player := director.player
+	var boss := director.boss
+	var arsenal := player.get_node_or_null("ElementalArsenal") as ElementalArsenal
+	var book := player.get_node_or_null("SpellBook") as SpellBook
+	if not is_instance_valid(player) or not is_instance_valid(boss) or arsenal == null or book == null:
+		return
+	player.global_position = boss.global_position + Vector3(1.8, 0.0, BLACK_HOLE_SHOT_DISTANCE)
+	# Ngắm lệch khỏi Boss để hố đen nằm trong khoảng trống, không bị thân Boss che.
+	var yaw := _yaw_to(player, boss) + BLACK_HOLE_SHOT_YAW_OFFSET
+	var ahead := player.global_position + Vector3(-sin(yaw), 0.0, -cos(yaw)) * BLACK_HOLE_SHOT_AIM_DISTANCE
+	_aim_player_and_camera(player, ahead + Vector3.UP * 0.6, BLACK_HOLE_SHOT_ZOOM)
+	await _wait_frames(4)
+	arsenal.execute(book.skill_for(&"void_singularity"), 3, yaw, 0.0)
+	await _wait_physics(BLACK_HOLE_SHOT_FRAMES)
+	await _wait_frames(2)
+	_save("m2b_void_singularity")
 	arsenal.clear_active()
 
 

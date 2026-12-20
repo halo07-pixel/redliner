@@ -72,6 +72,12 @@ func _initialize() -> void:
 	_check(parts.draw_pass_1 != null and (parts.draw_pass_1 as QuadMesh).material != null, "make_particles: co draw pass + material")
 	parts.free()
 
+	var bh := ElementalFxMaterials.make_black_hole_material(ElementalFxMaterials.BLACK_HOLE_KIND_DISC, MAIN, ACCENT, 2.5, 0.21)
+	_check(bh.shader != null and bh.shader.get_shader_uniform_list().size() > 0, "make_black_hole_material: shader bien dich (co uniform)")
+	_check(is_equal_approx(_num(bh, "kind"), ElementalFxMaterials.BLACK_HOLE_KIND_DISC), "make_black_hole_material: kind")
+	_check(_col(bh, "tint").is_equal_approx(MAIN) and _col(bh, "accent").is_equal_approx(ACCENT), "make_black_hole_material: tint/accent")
+	_check(is_equal_approx(_num(bh, "inner_radius"), 0.21) and is_equal_approx(_num(bh, "seed"), 2.5), "make_black_hole_material: inner_radius/seed")
+
 	var light := ElementalFxMaterials.make_light(ACCENT, 6.0, 9.0)
 	_check(is_equal_approx(light.light_energy, 6.0) and is_equal_approx(light.omni_range, 9.0), "make_light: energy/range")
 	_check(not light.shadow_enabled, "make_light: khong do bong")
