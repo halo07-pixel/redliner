@@ -40,6 +40,8 @@ const LAND_MIN_SPEED := 4.0
 
 const HIT_SPARK_HEIGHT := 1.3  # độ cao tia lửa trên chân boss (m)
 const HIT_SPARK_MIN_DAMAGE := 5.0
+## Nhiều cú trúng Boss trong cửa sổ này chỉ bắn tia lửa và rung một lần, trừ cú mạnh hơn.
+const HIT_FEEDBACK_COALESCE_WINDOW := 0.12  # giây; đặt 0.0 để tắt gom
 # Rung khi đánh trúng boss lấy từ ImpactTier (nhẹ / vừa / nặng).
 
 const SHAKE_ENABLED := true
@@ -68,6 +70,8 @@ var _skeleton: Skeleton3D
 var _dust: GPUParticles3D
 var _impact_dust: GPUParticles3D
 var _impact_sparks: GPUParticles3D
+## Gom tia lửa + rung khi trúng Boss dồn dập; công khai để test đếm `accepted` / `dropped`.
+var hit_gate := FeedbackGate.new(HIT_FEEDBACK_COALESCE_WINDOW)
 var _ghost_material: StandardMaterial3D
 var _sprinting: bool = false
 var _flight_level: int = 0
@@ -326,6 +330,8 @@ func _fire_burst(at: Vector3, dust_ratio: float, spark_ratio: float, dust_scale:
 ## đánh trúng boss thì bắn tia lửa tại thân boss và rung camera nhẹ, mạnh dần theo sát thương.
 func on_boss_damaged(amount: float, _source: Node) -> void:
 	if amount < HIT_SPARK_MIN_DAMAGE or _impact_sparks == null:
+		return
+	if not hit_gate.allow(FeedbackGate.now_seconds(), amount):
 		return
 	var boss := get_tree().get_first_node_in_group(&"enemy") as Node3D
 	if boss == null:
