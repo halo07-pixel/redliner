@@ -8,6 +8,7 @@ const SLASH_SHADER := preload("res://shaders/slash_blade.gdshader")
 const BLACK_HOLE_SHADER := preload("res://shaders/black_hole.gdshader")
 const STRIKE_SHADER := preload("res://shaders/strike_bolt.gdshader")
 const ICE_SHADER := preload("res://shaders/ice_pillar.gdshader")
+const SIPHON_SHADER := preload("res://shaders/siphon_field.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
 const NOVA_KIND_SHOCK := 0
@@ -53,6 +54,19 @@ static func additive_mat(color: Color, emission_energy: float, alpha: float) -> 
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = emission_energy
+	return mat
+
+
+## Trường hút (SIPHON): vệt xoắn chảy vào tâm + sóng nhịp hút (`pulse`).
+static func make_siphon_material(main_c: Color, accent_c: Color, seed_value: float, intensity: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SIPHON_SHADER
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("intensity", intensity)
+	mat.set_shader_parameter("pulse", 0.0)
+	mat.set_shader_parameter("fade", 1.0)
 	return mat
 
 
