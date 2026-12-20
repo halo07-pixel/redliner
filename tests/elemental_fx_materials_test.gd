@@ -15,10 +15,11 @@ func _initialize() -> void:
 	_check(add.emission.is_equal_approx(MAIN), "additive_mat: emission = mau he")
 	_check(is_equal_approx(add.albedo_color.a, 0.4), "additive_mat: alpha = 0.4")
 
-	var ice := ElementalFxMaterials.ice_mat(MAIN, ACCENT)
-	_check(is_equal_approx(ice.albedo_color.a, 0.84), "ice_mat: alpha 0.84")
-	_check(is_equal_approx(ice.emission_energy_multiplier, 0.75), "ice_mat: emission_energy 0.75")
-	_check(ice.emission.is_equal_approx(MAIN.lerp(ACCENT, 0.3)), "ice_mat: emission = lerp(main, accent, 0.3)")
+	var ice := ElementalFxMaterials.make_ice_material(MAIN, ACCENT, 1.5, 2.8)
+	_check(ice.shader != null and ice.shader.get_shader_uniform_list().size() > 0, "make_ice_material: shader bien dich (co uniform)")
+	_check(_col(ice, "tint").is_equal_approx(MAIN) and _col(ice, "accent").is_equal_approx(ACCENT), "make_ice_material: tint/accent")
+	_check(is_equal_approx(_num(ice, "seed"), 1.5) and is_equal_approx(_num(ice, "pillar_height"), 2.8), "make_ice_material: seed/pillar_height")
+	_check(is_equal_approx(_num(ice, "fade"), 1.0) and is_equal_approx(_num(ice, "intensity"), 1.0), "make_ice_material: fade/intensity mac dinh 1")
 
 	var quad := ElementalFxMaterials.make_circle_quad(load("res://assets/spell/ring_outer.png"), 3.0)
 	var qm := quad.material_override as ShaderMaterial

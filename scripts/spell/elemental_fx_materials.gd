@@ -7,6 +7,7 @@ const NOVA_SHADER := preload("res://shaders/nova_blast.gdshader")
 const SLASH_SHADER := preload("res://shaders/slash_blade.gdshader")
 const BLACK_HOLE_SHADER := preload("res://shaders/black_hole.gdshader")
 const STRIKE_SHADER := preload("res://shaders/strike_bolt.gdshader")
+const ICE_SHADER := preload("res://shaders/ice_pillar.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
 const NOVA_KIND_SHOCK := 0
@@ -55,15 +56,16 @@ static func additive_mat(color: Color, emission_energy: float, alpha: float) -> 
 	return mat
 
 
-static func ice_mat(main_c: Color, accent_c: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.24, 0.78, 1.0, 0.84)
-	mat.roughness = 0.14
-	mat.metallic = 0.1
-	mat.emission_enabled = true
-	mat.emission = main_c.lerp(accent_c, 0.3)
-	mat.emission_energy_multiplier = 0.75
+## Cột băng (PRISON): shader ice_pillar (thủy tinh + viền Fresnel + vết nứt sáng).
+static func make_ice_material(main_c: Color, accent_c: Color, seed_value: float, pillar_height: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = ICE_SHADER
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("pillar_height", pillar_height)
+	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
 	return mat
 
 

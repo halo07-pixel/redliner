@@ -10,6 +10,15 @@ const ART_GROUND := preload("res://assets/spell/ring_ground.png")
 const ART_SAT := preload("res://assets/spell/ring_sat_0.png")
 
 const PREVIEW_HEIGHT := 0.08
+const PRISON_RISE_TIME := 0.18
+const PRISON_FADE_TIME := 0.35
+## FX sống bằng thời gian làm chậm Boss (skill.duration_for); không ngắn hơn mức này.
+const PRISON_MIN_DURATION := 1.15
+const PRISON_PILLAR_HEIGHT := 2.8
+const PRISON_PILLAR_TOP_RADIUS := 0.04
+const PRISON_PILLAR_BOTTOM_RADIUS := 0.34
+const PRISON_RING_INTENSITY := 1.9
+const PRISON_SEED_RANGE := 7.0
 const STRIKE_HEIGHT := 22.0
 const STRIKE_SUB_HEIGHT := 18.0
 const STRIKE_AIM_DISTANCE := 12.0
@@ -444,11 +453,12 @@ func _spawn_prison_fx(target_pos: Vector3, level: int, radius: float, skill: Spe
 
 	var pillar_count: int = [4, 6, 8][clampi(level - 1, 0, 2)]
 	var pillars: Array[MeshInstance3D] = []
-	var pillar_mat := ElementalFxMaterials.ice_mat(skill.color_main, skill.color_accent)
+	var pillar_mat := ElementalFxMaterials.make_ice_material(
+		skill.color_main, skill.color_accent, fmod(absf(target_pos.x * 3.1 + target_pos.z * 5.7), PRISON_SEED_RANGE), PRISON_PILLAR_HEIGHT)
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.04
-	mesh.bottom_radius = 0.34
-	mesh.height = 2.8
+	mesh.top_radius = PRISON_PILLAR_TOP_RADIUS
+	mesh.bottom_radius = PRISON_PILLAR_BOTTOM_RADIUS
+	mesh.height = PRISON_PILLAR_HEIGHT
 	mesh.radial_segments = 6
 	for i in pillar_count:
 		var angle := float(i) * TAU / float(pillar_count) + 0.25
@@ -466,7 +476,7 @@ func _spawn_prison_fx(target_pos: Vector3, level: int, radius: float, skill: Spe
 
 	var ring := ElementalFxMaterials.make_circle_quad(ART_MID, r)
 	var ring_mat := ring.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(ring_mat, skill.color_main, skill.color_accent, 1.9)
+	ElementalFxMaterials.tint_circle(ring_mat, skill.color_main, skill.color_accent, PRISON_RING_INTENSITY)
 	ring.position = Vector3(0.0, 0.07, 0.0)
 	root_node.add_child(ring)
 
@@ -484,7 +494,7 @@ func _spawn_prison_fx(target_pos: Vector3, level: int, radius: float, skill: Spe
 		"ring": ring,
 		"ring_mat": ring_mat,
 		"age": 0.0,
-		"duration": 1.15,
+		"duration": maxf(skill.duration_for(level), PRISON_MIN_DURATION),
 	})
 
 
@@ -692,13 +702,12 @@ func _tick_slash_fx(fx: Dictionary, age: float, delta: float) -> void:
 
 
 func _tick_prison_fx(fx: Dictionary, age: float, dur: float) -> void:
-	var rise := SpellCurves.ease_out_back(clampf(age / 0.18, 0.0, 1.0), 1.1)
-	var fade := 1.0 - clampf((age - (dur - 0.35)) / 0.35, 0.0, 1.0)
-	var pillar_mat := fx["pillar_mat"] as StandardMaterial3D
-	pillar_mat.albedo_color.a = 0.78 * fade
+	var rise := SpellCurves.ease_out_back(clampf(age / PRISON_RISE_TIME, 0.0, 1.0), 1.1)
+	var fade := 1.0 - clampf((age - (dur - PRISON_FADE_TIME)) / PRISON_FADE_TIME, 0.0, 1.0)
+	(fx["pillar_mat"] as ShaderMaterial).set_shader_parameter("fade", fade)
 	for p: MeshInstance3D in fx["pillars"]:
 		p.scale = Vector3(1.0, maxf(rise * (0.7 + 0.3 * fade), 0.01), 1.0)
-	(fx["ring_mat"] as ShaderMaterial).set_shader_parameter("intensity", 1.9 * fade)
+	(fx["ring_mat"] as ShaderMaterial).set_shader_parameter("intensity", PRISON_RING_INTENSITY * fade)
 
 
 func _tick_siphon_fx(fx: Dictionary, age: float, delta: float) -> void:
