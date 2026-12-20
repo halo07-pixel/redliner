@@ -21,6 +21,12 @@ func _initialize() -> void:
 	_check(is_equal_approx(_num(ice, "seed"), 1.5) and is_equal_approx(_num(ice, "pillar_height"), 2.8), "make_ice_material: seed/pillar_height")
 	_check(is_equal_approx(_num(ice, "fade"), 1.0) and is_equal_approx(_num(ice, "intensity"), 1.0), "make_ice_material: fade/intensity mac dinh 1")
 
+	var sp := ElementalFxMaterials.make_siphon_material(MAIN, ACCENT, 2.5, 1.8)
+	_check(sp.shader != null and sp.shader.get_shader_uniform_list().size() > 0, "make_siphon_material: shader bien dich (co uniform)")
+	_check(_col(sp, "tint").is_equal_approx(MAIN) and _col(sp, "accent").is_equal_approx(ACCENT), "make_siphon_material: tint/accent")
+	_check(is_equal_approx(_num(sp, "seed"), 2.5) and is_equal_approx(_num(sp, "intensity"), 1.8), "make_siphon_material: seed/intensity")
+	_check(is_equal_approx(_num(sp, "pulse"), 0.0) and is_equal_approx(_num(sp, "fade"), 1.0), "make_siphon_material: pulse 0, fade 1")
+
 	var quad := ElementalFxMaterials.make_circle_quad(load("res://assets/spell/ring_outer.png"), 3.0)
 	var qm := quad.material_override as ShaderMaterial
 	_check(qm != null and qm.shader != null, "make_circle_quad: co ShaderMaterial")

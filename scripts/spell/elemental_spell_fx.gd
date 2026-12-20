@@ -3,13 +3,21 @@ extends Node3D
 ## Phần hình ảnh cho 5 phép nguyên tố (NOVA, STRIKE, SLASH, PRISON, SIPHON).
 ## Chỉ nghe signal từ ElementalArsenal và SpellCaster, không can thiệp logic gameplay.
 
-const ART_CORE := preload("res://assets/spell/ring_core.png")
 const ART_MID := preload("res://assets/spell/ring_mid.png")
 const ART_OUTER := preload("res://assets/spell/ring_outer.png")
 const ART_GROUND := preload("res://assets/spell/ring_ground.png")
 const ART_SAT := preload("res://assets/spell/ring_sat_0.png")
 
 const PREVIEW_HEIGHT := 0.08
+# SIPHON: vành rune ngoài + trường hút (shader siphon_field), xung mỗi nhịp hút (zone_ticked).
+const SIPHON_FIELD_RATIO := 0.9
+const SIPHON_FIELD_INTENSITY := 1.8
+const SIPHON_RUNE_INTENSITY := 1.0
+const SIPHON_RUNE_SPIN := 0.55
+const SIPHON_REVEAL_TIME := 0.25
+const SIPHON_FADE_TIME := 0.35
+const SIPHON_PULSE_DECAY := 2.5
+const SIPHON_SEED_RANGE := 7.0
 const PRISON_RISE_TIME := 0.18
 const PRISON_FADE_TIME := 0.35
 ## FX sống bằng thời gian làm chậm Boss (skill.duration_for); không ngắn hơn mức này.
@@ -225,13 +233,20 @@ func _on_elemental_triggered(kind: int, level: int, origin: Vector3, target_pos:
 			_spawn_black_hole_fx(target_pos, skill.length_for(level), skill.duration_for(level), skill)
 
 
+## Nhịp sát thương/hút của vùng: xung `pulse` ở hiệu ứng cùng loại gần `origin` nhất.
 func _on_zone_ticked(kind: int, origin: Vector3, _radius: float, _skill: SpellSkill) -> void:
-	if kind != SpellSkill.EffectKind.BLACK_HOLE:
-		return
+	var fx_type: StringName
+	match kind:
+		SpellSkill.EffectKind.BLACK_HOLE:
+			fx_type = &"black_hole"
+		SpellSkill.EffectKind.SIPHON:
+			fx_type = &"siphon"
+		_:
+			return
 	var best: Dictionary = {}
 	var best_d := INF
 	for fx: Dictionary in _effects:
-		if fx.get("type") != &"black_hole":
+		if fx.get("type") != fx_type:
 			continue
 		var d := ((fx["root"] as Node3D).global_position - origin).length_squared()
 		if d < best_d:
@@ -505,17 +520,17 @@ func _spawn_siphon_fx(origin: Vector3, radius: float, duration: float, skill: Sp
 	add_child(root_node)
 	root_node.global_position = origin
 
+	var seed_value := fposmod(origin.x * 0.43 + origin.z * 0.59, SIPHON_SEED_RANGE)
 	var outer := ElementalFxMaterials.make_circle_quad(ART_OUTER, r)
 	var outer_mat := outer.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(outer_mat, skill.color_main, skill.color_accent, 1.6)
+	ElementalFxMaterials.tint_circle(outer_mat, skill.color_main, skill.color_accent, SIPHON_RUNE_INTENSITY)
 	outer.position = Vector3(0.0, 0.06, 0.0)
 	root_node.add_child(outer)
 
-	var inner := ElementalFxMaterials.make_circle_quad(ART_CORE, r * 0.62)
-	var inner_mat := inner.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(inner_mat, skill.color_accent, skill.color_main, 1.8)
-	inner.position = Vector3(0.0, 0.08, 0.0)
-	root_node.add_child(inner)
+	var field_mat := ElementalFxMaterials.make_siphon_material(skill.color_main, skill.color_accent, seed_value, SIPHON_FIELD_INTENSITY)
+	var field := ElementalFxMaterials.make_flat_quad(r * SIPHON_FIELD_RATIO, field_mat)
+	field.position = Vector3(0.0, 0.08, 0.0)
+	root_node.add_child(field)
 
 	var motes := ElementalFxMaterials.make_particles(56, 1.1, 0.11, skill.color_accent, r * 0.85, 2.6)
 	motes.position = Vector3(0.0, 0.2, 0.0)
@@ -530,12 +545,13 @@ func _spawn_siphon_fx(origin: Vector3, radius: float, duration: float, skill: Sp
 		"root": root_node,
 		"outer": outer,
 		"outer_mat": outer_mat,
-		"inner": inner,
-		"inner_mat": inner_mat,
+		"field": field,
+		"field_mat": field_mat,
+		"pulse": 0.0,
 		"motes": motes,
 		"light": light,
 		"age": 0.0,
-		"duration": dur + 0.35,
+		"duration": dur + SIPHON_FADE_TIME,
 		"active_duration": dur,
 	})
 
@@ -712,15 +728,15 @@ func _tick_prison_fx(fx: Dictionary, age: float, dur: float) -> void:
 
 func _tick_siphon_fx(fx: Dictionary, age: float, delta: float) -> void:
 	var active_dur: float = fx["active_duration"]
-	var reveal := clampf(age / 0.25, 0.0, 1.0)
-	var fade := 1.0 - clampf((age - active_dur) / 0.35, 0.0, 1.0)
-	var pulse := 0.9 + 0.18 * sin(age * TAU)
-	var outer := fx["outer"] as MeshInstance3D
-	var inner := fx["inner"] as MeshInstance3D
-	outer.rotate_y(delta * 0.55)
-	inner.rotate_y(-delta * 0.95)
-	(fx["outer_mat"] as ShaderMaterial).set_shader_parameter("intensity", 1.6 * reveal * fade * pulse)
-	(fx["inner_mat"] as ShaderMaterial).set_shader_parameter("intensity", 1.8 * reveal * fade * pulse)
+	var reveal := clampf(age / SIPHON_REVEAL_TIME, 0.0, 1.0)
+	var fade := 1.0 - clampf((age - active_dur) / SIPHON_FADE_TIME, 0.0, 1.0)
+	var pulse := maxf(float(fx["pulse"]) - delta * SIPHON_PULSE_DECAY, 0.0)
+	fx["pulse"] = pulse
+	(fx["outer"] as MeshInstance3D).rotate_y(delta * SIPHON_RUNE_SPIN)
+	(fx["outer_mat"] as ShaderMaterial).set_shader_parameter("intensity", SIPHON_RUNE_INTENSITY * reveal * fade)
+	var field_mat := fx["field_mat"] as ShaderMaterial
+	field_mat.set_shader_parameter("intensity", SIPHON_FIELD_INTENSITY * reveal * fade)
+	field_mat.set_shader_parameter("pulse", pulse)
 	(fx["motes"] as GPUParticles3D).emitting = age < active_dur
 	(fx["light"] as OmniLight3D).light_energy = 2.2 * reveal * fade
 
