@@ -284,7 +284,7 @@ func _tick_burn_zones(delta: float) -> void:
 			var radius: float = z["radius"]
 			var dmg: float = z["damage"]
 			for hb in _query_cylinder(origin + Vector3.UP * 1.5, radius, 4.0):
-				hb.hit(dmg, Vector3.ZERO, player)
+				hb.hit_tick(dmg, Vector3.ZERO, player)
 			zone_ticked.emit(SpellSkill.EffectKind.NOVA, origin, radius, z["skill"])
 		if float(z["left"]) <= 0.0:
 			_burn_zones.remove_at(i)
@@ -410,7 +410,7 @@ func _tick_siphon_zones(delta: float) -> void:
 					stamina.restore(float(z["stamina"]))
 			var dmg: float = z["damage"]
 			for hb in _query_cylinder(origin + Vector3.UP * 1.5, radius, 4.5):
-				hb.hit(dmg, Vector3.ZERO, player)
+				hb.hit_tick(dmg, Vector3.ZERO, player)
 			zone_ticked.emit(SpellSkill.EffectKind.SIPHON, origin, radius, z["skill"])
 		if float(z["left"]) <= 0.0:
 			_siphon_zones.remove_at(i)
@@ -475,7 +475,7 @@ func _tick_black_holes(delta: float) -> void:
 			bh["tick_acc"] = float(bh["tick_acc"]) - BLACK_HOLE_TICK_INTERVAL
 			var tick_dmg: float = bh["tick_dmg"]
 			for hb in _query_sphere(origin, radius * 0.85):
-				hb.hit(tick_dmg, Vector3.ZERO, player)
+				hb.hit_tick(tick_dmg, Vector3.ZERO, player)
 			zone_ticked.emit(SpellSkill.EffectKind.BLACK_HOLE, origin, radius, bh["skill"])
 
 		if float(bh["left"]) <= 0.0:

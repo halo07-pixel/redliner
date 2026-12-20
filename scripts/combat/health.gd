@@ -15,6 +15,9 @@ var is_dead: bool = false
 var invulnerable: bool = false
 ## Nhân với mọi sát thương nhận vào (boss dễ bị đánh hơn lúc hồi chiêu).
 var damage_multiplier: float = 1.0
+## Đúng trong lúc signal `damaged` của đòn đang phát nếu đòn là NHỊP sát thương lặp (vùng cháy, hút, hố đen),
+## do `Hurtbox.hit_tick` đặt. Bên nghe FX dùng để không kích hit-stop/rung như một cú đánh. Tự về `false` sau đòn.
+var last_damage_is_tick: bool = false
 
 
 func _ready() -> void:

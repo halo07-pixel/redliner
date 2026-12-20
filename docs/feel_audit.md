@@ -97,3 +97,9 @@ Hạn chế: một lần chạy mỗi kịch bản, không lặp. Trauma đỉnh
 - Vạn Pháp Trận trúng cả đàn: màn hình rung hoặc khựng quá mức không?
 - Phép nguyên tố lúc chạm Boss: thiếu tiếng thật không, hay tiếng lúc xuất đã đủ?
 - NOVA cấp 1 so với STRIKE cấp 3: có cảm thấy "đòn nặng như nhau" không?
+
+## 6. Cập nhật sau khi sửa (2026-12-20)
+
+- Mục 3.3 (đàn tia dồn dập): đã xử lý bằng `FeedbackGate` (`feature/feel-coalesce`, đã gộp `main`): mô phỏng 8 tia khựng `26.7% -> 10.0%`, trauma đỉnh `0.81 -> 0.28`.
+- Mục 3.2 (nhịp sát thương lặp): đã xử lý bằng `Hurtbox.hit_tick` + `Health.last_damage_is_tick` (`feature/hit-source`). Đo lại bằng probe: BLACK_HOLE khựng `1.9%` (chỉ cú nổ cuối) và trauma TB `0.02` (trước `5.8–15.3%`, `0.04–0.10`), SIPHON `0` sự kiện phản hồi (trước `5.6–6.1%`), NOVA cấp 1 khựng `11.7%` (trước `15.0%`, còn lại là cú nổ đầu).
+- Mục 3.4 (âm lúc trúng phép), phân biệt rung theo phép/cấp và mục 3.5 (decal, depth fade): CHƯA làm. Âm cần tai Hoàng để chỉnh; depth fade/decal cần ảnh và FPS Forward+ (cloud không có Vulkan).
