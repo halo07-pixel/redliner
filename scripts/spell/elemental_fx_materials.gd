@@ -11,6 +11,17 @@ const ICE_SHADER := preload("res://shaders/ice_pillar.gdshader")
 const SIPHON_SHADER := preload("res://shaders/siphon_field.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
+## Hạt dùng chung (`make_particles`): dải màu theo tuổi 0..1 và co nhỏ.
+const PARTICLE_FADE_IN := 0.15  # tuổi lúc hạt hiện rõ hẳn
+const PARTICLE_COOL_START := 0.45  # từ đây hạt nguội dần
+const PARTICLE_HOT_BOOST := 1.25  # HDR lõi sáng lúc mới sinh (chỉ nhẹ, ngưỡng bloom `glow_hdr_threshold = 1.2`)
+const PARTICLE_MID_ALPHA := 0.85
+const PARTICLE_COOL_END := Color(0.55, 0.5, 0.55, 0.0)
+const PARTICLE_END_SCALE := 0.2  # tỉ lệ kích thước lúc hạt tàn
+## Đuôi ruy-băng (`make_trail_particles`).
+const TRAIL_WIDTH_RATIO := 0.9
+const TRAIL_SECTIONS := 4
+const TRAIL_SECTION_LENGTH := 0.05
 const NOVA_KIND_SHOCK := 0
 const NOVA_KIND_FLAME := 1
 const NOVA_KIND_DOME := 2
@@ -149,6 +160,8 @@ static func _uv_vertex(st: SurfaceTool, v: Vector3, u: float, w: float) -> void:
 	st.add_vertex(v)
 
 
+## Hạt chung: hiện nhanh, co nhỏ dần về `PARTICLE_END_SCALE` và nguội từ lõi sáng sang tối theo tuổi
+## (giữ nguyên số hạt, hình học và vật liệu quad; chỉ thêm `scale_curve` và dải màu theo tuổi).
 static func make_particles(amount: int, lifetime: float, size: float, color: Color, radius: float, speed_up: float) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = amount
@@ -171,11 +184,23 @@ static func make_particles(amount: int, lifetime: float, size: float, color: Col
 	proc.scale_max = 1.4
 	proc.color = color
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
-	grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	grad.offsets = PackedFloat32Array([0.0, PARTICLE_FADE_IN, PARTICLE_COOL_START, 1.0])
+	grad.colors = PackedColorArray([
+		Color(PARTICLE_HOT_BOOST, PARTICLE_HOT_BOOST, PARTICLE_HOT_BOOST, 0.0),
+		Color(PARTICLE_HOT_BOOST, PARTICLE_HOT_BOOST, PARTICLE_HOT_BOOST, 1.0),
+		Color(1, 1, 1, PARTICLE_MID_ALPHA),
+		PARTICLE_COOL_END,
+	])
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = grad
+	ramp.use_hdr = true
 	proc.color_ramp = ramp
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, PARTICLE_END_SCALE))
+	var shrink_tex := CurveTexture.new()
+	shrink_tex.curve = shrink
+	proc.scale_curve = shrink_tex
 	p.process_material = proc
 
 	var quad := QuadMesh.new()
@@ -199,6 +224,31 @@ static func make_particles(amount: int, lifetime: float, size: float, color: Col
 	mat.albedo_texture = tex
 	quad.material = mat
 	p.draw_pass_1 = quad
+	return p
+
+
+## Hạt có đuôi ruy-băng (tia lửa SLASH/STRIKE): như `make_particles` nhưng vẽ bằng `RibbonTrailMesh`.
+## `trail_lifetime` là độ dài đuôi tính bằng giây (nhỏ hơn `lifetime`).
+static func make_trail_particles(amount: int, lifetime: float, size: float, color: Color, radius: float, speed_up: float, trail_lifetime: float) -> GPUParticles3D:
+	var p := make_particles(amount, lifetime, size, color, radius, speed_up)
+	p.trail_enabled = true
+	p.trail_lifetime = minf(trail_lifetime, lifetime)
+	var old_quad := p.draw_pass_1 as QuadMesh
+	var mat := old_quad.material as StandardMaterial3D
+	mat.use_particle_trails = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_texture = null
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 1.0))
+	taper.add_point(Vector2(1.0, 0.0))
+	var ribbon := RibbonTrailMesh.new()
+	ribbon.size = size * TRAIL_WIDTH_RATIO
+	ribbon.sections = TRAIL_SECTIONS
+	ribbon.section_length = TRAIL_SECTION_LENGTH
+	ribbon.curve = taper
+	ribbon.material = mat
+	p.draw_pass_1 = ribbon
 	return p
 
 
