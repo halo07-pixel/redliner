@@ -27,6 +27,8 @@ const PRISON_PILLAR_TOP_RADIUS := 0.04
 const PRISON_PILLAR_BOTTOM_RADIUS := 0.34
 const PRISON_RING_INTENSITY := 1.9
 const PRISON_SEED_RANGE := 7.0
+const STRIKE_SPARK_TRAIL := 0.16  # giây, đuôi tia lửa STRIKE
+const SLASH_SPARK_TRAIL := 0.12  # giây, đuôi tia lửa SLASH
 const STRIKE_HEIGHT := 22.0
 const STRIKE_SUB_HEIGHT := 18.0
 const STRIKE_AIM_DISTANCE := 12.0
@@ -393,7 +395,7 @@ func _spawn_strike_fx(target_pos: Vector3, radius: float, height: float, skill: 
 	ring.position = Vector3(0.0, 0.08, 0.0)
 	root_node.add_child(ring)
 
-	var sparks := ElementalFxMaterials.make_particles(42, 0.42, 0.12, skill.color_accent, radius * 0.65, 6.5)
+	var sparks := ElementalFxMaterials.make_trail_particles(42, 0.42, 0.12, skill.color_accent, radius * 0.65, 6.5, STRIKE_SPARK_TRAIL)
 	sparks.one_shot = true
 	sparks.explosiveness = 1.0
 	sparks.position = Vector3(0.0, 0.3, 0.0)
@@ -443,7 +445,7 @@ func _spawn_slash_fx(origin: Vector3, velocity: Vector3, width: float, roll_rad:
 	aura.material_override = aura_mat
 	root_node.add_child(aura)
 
-	var sparks := ElementalFxMaterials.make_particles(24, 0.32, 0.1, skill.color_main, width * 0.4, 2.5)
+	var sparks := ElementalFxMaterials.make_trail_particles(24, 0.32, 0.1, skill.color_main, width * 0.4, 2.5, SLASH_SPARK_TRAIL)
 	root_node.add_child(sparks)
 
 	var travel_time := max_range / maxf(velocity.length(), 1.0)
