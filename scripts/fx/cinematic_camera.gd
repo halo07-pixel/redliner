@@ -17,6 +17,8 @@ const HIT_STOP_TIME := 0.08  # giây thực
 
 const DEAL_STOP_ENABLED := true  # khi người chơi đánh trúng boss
 const DEAL_STOP_MIN_DAMAGE := 5.0  # mức hit-stop theo ImpactTier (nhẹ / vừa / nặng)
+## Nhiều cú trúng Boss trong cửa sổ này (vd. đàn Vạn Pháp Trận) chỉ khựng một lần, trừ cú mạnh hơn.
+const DEAL_STOP_COALESCE_WINDOW := 0.12  # giây; đặt 0.0 để tắt gom
 
 const SPELL_RECOIL_ENABLED := true  # camera giật ra (FOV rộng) khi bắn phép
 const SPELL_RECOIL_FOV := 7.0  # nhân với cấp phép (1..3)/3 + 0.4
@@ -54,6 +56,8 @@ const SHOULDER_TIME := 0.4
 @export var spell_caster: SpellCaster
 
 var _bound_boss: Boss
+## Gom hit-stop khi đánh trúng Boss dồn dập; công khai để test đếm `accepted` / `dropped`.
+var deal_gate := FeedbackGate.new(DEAL_STOP_COALESCE_WINDOW)
 
 
 func _ready() -> void:
@@ -128,6 +132,8 @@ func _on_damage_taken(amount: float, source: Node) -> void:
 
 func _on_boss_hurt(amount: float, _source: Node) -> void:
 	if amount < DEAL_STOP_MIN_DAMAGE:
+		return
+	if not deal_gate.allow(FeedbackGate.now_seconds(), amount):
 		return
 	var stop: Vector2 = ImpactTier.for_damage(amount)["hit_stop"]
 	_trigger_local_hit_stop(_bound_boss, stop.y, stop.x)
