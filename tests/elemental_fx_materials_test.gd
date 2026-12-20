@@ -33,7 +33,11 @@ func _initialize() -> void:
 	_check(is_equal_approx(_num(qm, "reveal"), 1.0), "tint_circle: reveal 1")
 	quad.free()
 
+	var tap := ElementalFxMaterials.make_segment(Vector3.ZERO, Vector3(0, -4, 0), 0.1, add, 0.3)
+	_check(is_equal_approx((tap.mesh as CylinderMesh).top_radius, 0.1) and is_equal_approx((tap.mesh as CylinderMesh).bottom_radius, 0.3), "make_segment: radius_b = ban kinh dau duoi")
+	tap.free()
 	var seg := ElementalFxMaterials.make_segment(Vector3.ZERO, Vector3(0, -4, 0), 0.2, add)
+	_check(is_equal_approx((seg.mesh as CylinderMesh).bottom_radius, 0.2), "make_segment: mac dinh radius_b = radius")
 	_check(is_equal_approx((seg.mesh as CylinderMesh).height, 4.0), "make_segment: chieu dai = khoang cach 2 diem")
 	_check(seg.position.is_equal_approx(Vector3(0, -2, 0)), "make_segment: dat o trung diem")
 	_check(seg.material_override == add, "make_segment: giu material")
@@ -77,6 +81,11 @@ func _initialize() -> void:
 	_check(is_equal_approx(_num(bh, "kind"), ElementalFxMaterials.BLACK_HOLE_KIND_DISC), "make_black_hole_material: kind")
 	_check(_col(bh, "tint").is_equal_approx(MAIN) and _col(bh, "accent").is_equal_approx(ACCENT), "make_black_hole_material: tint/accent")
 	_check(is_equal_approx(_num(bh, "inner_radius"), 0.21) and is_equal_approx(_num(bh, "seed"), 2.5), "make_black_hole_material: inner_radius/seed")
+
+	var st := ElementalFxMaterials.make_strike_material(MAIN, ACCENT, 3.5, 0.55, 2.0)
+	_check(st.shader != null and st.shader.get_shader_uniform_list().size() > 0, "make_strike_material: shader bien dich (co uniform)")
+	_check(_col(st, "tint").is_equal_approx(MAIN) and _col(st, "accent").is_equal_approx(ACCENT), "make_strike_material: tint/accent")
+	_check(is_equal_approx(_num(st, "heat_scale"), 0.55) and is_equal_approx(_num(st, "intensity"), 2.0) and is_equal_approx(_num(st, "seed"), 3.5), "make_strike_material: heat_scale/intensity/seed")
 
 	var light := ElementalFxMaterials.make_light(ACCENT, 6.0, 9.0)
 	_check(is_equal_approx(light.light_energy, 6.0) and is_equal_approx(light.omni_range, 9.0), "make_light: energy/range")

@@ -14,6 +14,25 @@ const STRIKE_HEIGHT := 22.0
 const STRIKE_SUB_HEIGHT := 18.0
 const STRIKE_AIM_DISTANCE := 12.0
 
+# STRIKE: tia thon dần về phía trên, nhánh phụ, độ sáng lõi/quầng (shader strike_bolt).
+const STRIKE_SEGMENTS := 7
+const STRIKE_DURATION := 0.45
+const STRIKE_DECAY_POWER := 1.4
+const STRIKE_CORE_RADIUS_TOP := 0.07
+const STRIKE_CORE_RADIUS_BOTTOM := 0.12
+const STRIKE_GLOW_RADIUS_TOP := 0.18
+const STRIKE_GLOW_RADIUS_BOTTOM := 0.28
+const STRIKE_CORE_INTENSITY := 3.0
+const STRIKE_GLOW_INTENSITY := 1.3
+const STRIKE_GLOW_HEAT := 0.55
+const STRIKE_BRANCHES := 3
+const STRIKE_BRANCH_SEGMENTS := 2
+const STRIKE_BRANCH_LENGTH_RATIO := 0.1
+const STRIKE_BRANCH_RADIUS := 0.11
+const STRIKE_RING_INTENSITY := 2.8
+const STRIKE_LIGHT_ENERGY := 9.0
+const STRIKE_SEED_RANGE := 7.0
+
 # SLASH: độ sáng lưỡi chính / quầng ngoài (shader slash_blade), thời gian tàn sau khi hết tầm bay.
 const SLASH_BLADE_INTENSITY := 2.6
 const SLASH_AURA_INTENSITY := 1.5
@@ -306,28 +325,47 @@ func _spawn_strike_fx(target_pos: Vector3, radius: float, height: float, skill: 
 
 	var bolt_group := Node3D.new()
 	root_node.add_child(bolt_group)
-	var core_mat := ElementalFxMaterials.additive_mat(skill.color_accent, 4.5 * power, 0.95)
-	var glow_mat := ElementalFxMaterials.additive_mat(skill.color_main, 2.4 * power, 0.65)
-	var segments := 7
-	var seg_h := height / float(segments)
+	var seed_value := fposmod(target_pos.x * 0.53 + target_pos.z * 0.37, STRIKE_SEED_RANGE)
+	var core_mat := ElementalFxMaterials.make_strike_material(skill.color_main, skill.color_accent, seed_value, 1.0, STRIKE_CORE_INTENSITY * power)
+	var glow_mat := ElementalFxMaterials.make_strike_material(skill.color_main, skill.color_accent, seed_value + 1.3, STRIKE_GLOW_HEAT, STRIKE_GLOW_INTENSITY * power)
+	var seg_h := height / float(STRIKE_SEGMENTS)
 	var prev := Vector3(0.0, height, 0.0)
+	var points: Array[Vector3] = [prev]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(absf(target_pos.x * 131.0 + target_pos.z * 97.0 + height * 17.0)) + 11
-	for s in segments:
-		var t := float(s + 1) / float(segments)
+	for s in STRIKE_SEGMENTS:
+		var t0 := float(s) / float(STRIKE_SEGMENTS)
+		var t := float(s + 1) / float(STRIKE_SEGMENTS)
 		var jitter := (1.0 - t) * 0.95 * power
 		var next := Vector3(
-			rng.randf_range(-jitter, jitter) if s < segments - 1 else 0.0,
+			rng.randf_range(-jitter, jitter) if s < STRIKE_SEGMENTS - 1 else 0.0,
 			height - seg_h * float(s + 1),
-			rng.randf_range(-jitter, jitter) if s < segments - 1 else 0.0
+			rng.randf_range(-jitter, jitter) if s < STRIKE_SEGMENTS - 1 else 0.0
 		)
-		bolt_group.add_child(ElementalFxMaterials.make_segment(prev, next, 0.12 * power, core_mat))
-		bolt_group.add_child(ElementalFxMaterials.make_segment(prev, next, 0.34 * power, glow_mat))
+		# Thon dần về phía trời, dày nhất ở điểm đánh xuống.
+		bolt_group.add_child(ElementalFxMaterials.make_segment(prev, next,
+				lerpf(STRIKE_CORE_RADIUS_TOP, STRIKE_CORE_RADIUS_BOTTOM, t0) * power, core_mat,
+				lerpf(STRIKE_CORE_RADIUS_TOP, STRIKE_CORE_RADIUS_BOTTOM, t) * power))
+		bolt_group.add_child(ElementalFxMaterials.make_segment(prev, next,
+				lerpf(STRIKE_GLOW_RADIUS_TOP, STRIKE_GLOW_RADIUS_BOTTOM, t0) * power, glow_mat,
+				lerpf(STRIKE_GLOW_RADIUS_TOP, STRIKE_GLOW_RADIUS_BOTTOM, t) * power))
 		prev = next
+		points.append(next)
+
+	# Nhánh phụ mảnh tách ra từ giữa thân tia, dùng vật liệu lõi để vẫn sáng rõ khi tia chính đã dày.
+	for b in STRIKE_BRANCHES:
+		var from := points[rng.randi_range(1, STRIKE_SEGMENTS - 3)]
+		var branch_dir := Vector3(rng.randf_range(-1.0, 1.0), -rng.randf_range(0.4, 0.9), rng.randf_range(-1.0, 1.0)).normalized()
+		var branch_prev := from
+		for k in STRIKE_BRANCH_SEGMENTS:
+			var step := branch_dir * (height * STRIKE_BRANCH_LENGTH_RATIO)
+			var branch_next := branch_prev + step + Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4)) * power
+			bolt_group.add_child(ElementalFxMaterials.make_segment(branch_prev, branch_next, STRIKE_BRANCH_RADIUS * power, core_mat, STRIKE_BRANCH_RADIUS * 0.4 * power))
+			branch_prev = branch_next
 
 	var ring := ElementalFxMaterials.make_circle_quad(ART_SAT, radius * 1.25)
 	var ring_mat := ring.material_override as ShaderMaterial
-	ElementalFxMaterials.tint_circle(ring_mat, skill.color_accent, skill.color_main, 2.8 * power)
+	ElementalFxMaterials.tint_circle(ring_mat, skill.color_accent, skill.color_main, STRIKE_RING_INTENSITY * power)
 	ring.position = Vector3(0.0, 0.08, 0.0)
 	root_node.add_child(ring)
 
@@ -337,7 +375,7 @@ func _spawn_strike_fx(target_pos: Vector3, radius: float, height: float, skill: 
 	sparks.position = Vector3(0.0, 0.3, 0.0)
 	root_node.add_child(sparks)
 
-	var light := ElementalFxMaterials.make_light(skill.color_accent, 9.0 * power, radius * 4.5)
+	var light := ElementalFxMaterials.make_light(skill.color_accent, STRIKE_LIGHT_ENERGY * power, radius * 4.5)
 	light.position = Vector3(0.0, 2.0, 0.0)
 	root_node.add_child(light)
 
@@ -350,8 +388,9 @@ func _spawn_strike_fx(target_pos: Vector3, radius: float, height: float, skill: 
 		"ring": ring,
 		"ring_mat": ring_mat,
 		"light": light,
+		"power": power,
 		"age": 0.0,
-		"duration": 0.45,
+		"duration": STRIKE_DURATION,
 	})
 
 
@@ -628,13 +667,14 @@ func _tick_nova_fx(fx: Dictionary, age: float) -> void:
 
 func _tick_strike_fx(fx: Dictionary, age: float, dur: float) -> void:
 	var t := clampf(age / dur, 0.0, 1.0)
-	var flicker := 0.75 + 0.25 * sin(age * 60.0)
-	var alpha := pow(1.0 - t, 1.4) * flicker
-	(fx["core_mat"] as StandardMaterial3D).albedo_color.a = 0.95 * alpha
-	(fx["glow_mat"] as StandardMaterial3D).albedo_color.a = 0.65 * alpha
+	var power: float = fx["power"]
+	# Nhấp nháy do shader (nhiễu chạy dọc tia); ở đây chỉ tắt dần theo tuổi đời.
+	var fade := pow(1.0 - t, STRIKE_DECAY_POWER)
+	(fx["core_mat"] as ShaderMaterial).set_shader_parameter("fade", fade)
+	(fx["glow_mat"] as ShaderMaterial).set_shader_parameter("fade", fade)
 	(fx["ring"] as MeshInstance3D).scale = Vector3.ONE * lerpf(0.45, 1.35, SpellCurves.ease_out_cubic(t))
-	(fx["ring_mat"] as ShaderMaterial).set_shader_parameter("intensity", 2.8 * (1.0 - t))
-	(fx["light"] as OmniLight3D).light_energy = 9.0 * pow(1.0 - t, 2.2)
+	(fx["ring_mat"] as ShaderMaterial).set_shader_parameter("intensity", STRIKE_RING_INTENSITY * power * (1.0 - t))
+	(fx["light"] as OmniLight3D).light_energy = STRIKE_LIGHT_ENERGY * power * pow(1.0 - t, 2.2)
 
 
 func _tick_slash_fx(fx: Dictionary, age: float, delta: float) -> void:

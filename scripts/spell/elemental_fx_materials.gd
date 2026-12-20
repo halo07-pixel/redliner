@@ -6,6 +6,7 @@ const CIRCLE_SHADER := preload("res://shaders/spell_circle.gdshader")
 const NOVA_SHADER := preload("res://shaders/nova_blast.gdshader")
 const SLASH_SHADER := preload("res://shaders/slash_blade.gdshader")
 const BLACK_HOLE_SHADER := preload("res://shaders/black_hole.gdshader")
+const STRIKE_SHADER := preload("res://shaders/strike_bolt.gdshader")
 
 # Giá trị `kind` của shaders/nova_blast.gdshader.
 const NOVA_KIND_SHOCK := 0
@@ -66,12 +67,13 @@ static func ice_mat(main_c: Color, accent_c: Color) -> StandardMaterial3D:
 	return mat
 
 
-static func make_segment(a: Vector3, b: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+## `radius` ở đầu `a` (phía trên), `radius_b` ở đầu `b` (phía dưới); mặc định (< 0) bằng `radius`.
+static func make_segment(a: Vector3, b: Vector3, radius: float, mat: Material, radius_b: float = -1.0) -> MeshInstance3D:
 	var diff := b - a
 	var length := maxf(diff.length(), 0.05)
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius
-	cyl.bottom_radius = radius
+	cyl.bottom_radius = radius_b if radius_b >= 0.0 else radius
 	cyl.height = length
 	cyl.radial_segments = 8
 	var mesh := MeshInstance3D.new()
@@ -244,5 +246,18 @@ static func make_black_hole_material(kind: int, main_c: Color, accent_c: Color, 
 	mat.set_shader_parameter("inner_radius", inner_radius)
 	mat.set_shader_parameter("pulse", 0.0)
 	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
+	return mat
+
+
+## Vật liệu tia sét (STRIKE). `heat_scale` 1.0 = lõi tia (tới lõi sáng), thấp hơn = quầng ngoài (chỉ tối -> giữa).
+static func make_strike_material(main_c: Color, accent_c: Color, seed_value: float, heat_scale: float, intensity: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = STRIKE_SHADER
+	mat.set_shader_parameter("tint", main_c)
+	mat.set_shader_parameter("accent", accent_c)
+	mat.set_shader_parameter("seed", seed_value)
+	mat.set_shader_parameter("heat_scale", heat_scale)
+	mat.set_shader_parameter("intensity", intensity)
 	mat.set_shader_parameter("fade", 1.0)
 	return mat
