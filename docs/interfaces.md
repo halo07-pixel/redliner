@@ -344,3 +344,9 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `MotionFx`: chùm bụi/tia lửa dựng ở mức tối đa (`IMPACT_DUST_MAX = 40`, `IMPACT_SPARK_MAX = 16`), chỉnh `amount_ratio` mỗi lần phát. `CombatAudio` nghe `flight_wall_impacted` (tái dùng stream có sẵn, bus `SFX`).
 - `Boss.lose_radius`: `75.0 -> 130.0` (lớn hơn đường kính sân Map 1 `120 m`).
 
+
+## Vòm sập được trên Map 1 (`feature/map1-arch`, CỘNG THÊM)
+
+- `CollapsibleArch` (`scripts/world/collapsible_arch.gd`, `Node3D`): `signal collapsed(lintel: PhysicsDebris)`, `setup(supports: Array[DestructibleProp], material: Material)` (gọi trước khi vào cây), `has_collapsed() -> bool`. Cú chạm đất hoặc trúng Boss của xà được chuyển tiếp qua `debris_slammed` của trụ đỡ thứ nhất.
+- `PhysicsDebris.GROUP_NO_GRASP` (`&"no_grasp"`): khối trong nhóm này `KineticGrasp` không nhấc.
+- `ArenaBuilder._add_destructible_prop` nay trả về `DestructibleProp`.

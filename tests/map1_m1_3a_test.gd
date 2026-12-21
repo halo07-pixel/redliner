@@ -52,8 +52,8 @@ func _run_checks() -> void:
 	var pillars: Array[DestructibleProp] = []
 	var walls: Array[DestructibleProp] = []
 	_collect_map_props(pillars, walls)
-	_check(pillars.size() == 6 and walls.size() == 4,
-		"Map 1 co 6 RUNE_PILLAR (%d) va 4 RUIN_WALL (%d)" % [pillars.size(), walls.size()])
+	_check(pillars.size() == 8 and walls.size() == 4,
+		"Map 1 co 8 RUNE_PILLAR (%d) va 4 RUIN_WALL (%d)" % [pillars.size(), walls.size()])
 
 	# 1. Bay Phong Thăng Q đâm vỡ RUIN_WALL
 	if not walls.is_empty():

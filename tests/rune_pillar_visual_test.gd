@@ -97,7 +97,7 @@ func _check_in_world() -> void:
 	director.set_boss_ai_enabled(false)
 
 	var pillars := _collect_pillars()
-	_check(pillars.size() == 6, "Map 1 co 6 RUNE_PILLAR (%d)" % pillars.size())
+	_check(pillars.size() == 8, "Map 1 co 8 RUNE_PILLAR (%d)" % pillars.size())
 	if pillars.size() < 2:
 		world.queue_free()
 		await process_frame
@@ -145,7 +145,7 @@ func _check_in_world() -> void:
 	for _i in 3:
 		await physics_frame
 	pillars = _collect_pillars()
-	_check(pillars.size() == 6, "Sau reset van co 6 RUNE_PILLAR (%d)" % pillars.size())
+	_check(pillars.size() == 8, "Sau reset van co 8 RUNE_PILLAR (%d)" % pillars.size())
 	for p in pillars:
 		p.shatter(p.global_position + Vector3(0.0, 1.0, 1.5), 11.0)
 	for _i in 2:

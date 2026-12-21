@@ -346,7 +346,7 @@ func _build_ember_citadel(radius: float) -> void:
 
 # ------------------------------------------------------------ khối kiến trúc dùng chung
 func _add_destructible_prop(at: Vector3, size: Vector3, kind: DestructibleProp.VisualKind,
-		hp: float, stone_col: Color, glow_col: Color, p_seed: int, yaw: float = 0.0) -> void:
+		hp: float, stone_col: Color, glow_col: Color, p_seed: int, yaw: float = 0.0) -> DestructibleProp:
 	var prop := DestructibleProp.new()
 	prop.position = at
 	prop.rotation.y = yaw
@@ -358,6 +358,7 @@ func _add_destructible_prop(at: Vector3, size: Vector3, kind: DestructibleProp.V
 	prop.seed_value = p_seed
 	_built_root.add_child(prop)
 	prop_spawned.emit(prop)
+	return prop
 
 
 func _add_static_box(at: Vector3, size: Vector3, yaw: float, mat: Material) -> void:
