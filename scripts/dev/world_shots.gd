@@ -398,7 +398,7 @@ func _run_rune_pillar() -> void:
 	director.select_boss(0, true)
 	await _wait_frames(8)
 
-	var ring := ArenaBuilder.TWILIGHT_PILLAR_RING_RADIUS
+	var ring := TwilightRuinsLayout.TWILIGHT_PILLAR_RING_RADIUS
 	var east := _rune_pillar_near(Vector3(ring, 0.0, 0.0))
 	var west := _rune_pillar_near(Vector3(-ring, 0.0, 0.0))
 	if east == null or west == null:
