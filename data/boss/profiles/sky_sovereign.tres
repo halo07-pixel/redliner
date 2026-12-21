@@ -16,9 +16,9 @@
 script = ExtResource("1_profile")
 id = &"sky_sovereign"
 display_name = "Thiên Khôi"
-max_health = 520.0
+max_health = 1300.0
 model_scale = 1.78
-chase_speed = 3.6
+chase_speed = 4.3
 enraged_speed_multiplier = 1.42
 enrage_fraction = 0.5
 trait_kind = 3

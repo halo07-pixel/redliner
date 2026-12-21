@@ -35,8 +35,8 @@ static func choose_skill(attacks: Array, ctx: Context, last: BossAttack,
 	var pool: Array[BossAttack] = []
 	var weights: Array[float] = []
 	var total := 0.0
-	var player_high := ctx.height_diff > 2.2 or ctx.player_flying
-	var eff_dist := sqrt(ctx.flat_dist * ctx.flat_dist + ctx.height_diff * ctx.height_diff) if player_high else ctx.flat_dist
+	var player_high := _is_player_high(ctx)
+	var eff_dist := _effective_dist(ctx)
 
 	for entry in attacks:
 		var a := entry as BossAttack
@@ -69,6 +69,33 @@ static func choose_skill(attacks: Array, ctx: Context, last: BossAttack,
 		if pick <= 0.0:
 			return pool[i]
 	return pool[pool.size() - 1]
+
+
+## Chiêu nối tiếp chỉ chạy khi Boss này có chiêu đó (dữ liệu chiêu dùng chung giữa các Boss),
+## đủ giai đoạn và đúng tầm.
+static func can_chain(next: BossAttack, attacks: Array, ctx: Context) -> bool:
+	if next == null or not attacks.has(next) or next.min_phase > ctx.phase:
+		return false
+	return _skill_allowed(next, ctx, _effective_dist(ctx), _is_player_high(ctx))
+
+
+## Chiêu cắt ngang khi Player đang niệm: chỉ đòn gây sát thương, bỏ đòn nhảy vì tới quá chậm.
+static func choose_interrupt(attacks: Array, ctx: Context, last: BossAttack,
+		repeat_count: int, roll: float) -> BossAttack:
+	var quick := attacks.filter(func(entry: Variant) -> bool:
+		var a := entry as BossAttack
+		return a != null and a.skill_kind == BossAttack.SkillKind.ATTACK and a.damage > 0.0 and not a.is_jump())
+	return choose_skill(quick, ctx, last, repeat_count, roll)
+
+
+static func _is_player_high(ctx: Context) -> bool:
+	return ctx.height_diff > 2.2 or ctx.player_flying
+
+
+static func _effective_dist(ctx: Context) -> float:
+	if _is_player_high(ctx):
+		return sqrt(ctx.flat_dist * ctx.flat_dist + ctx.height_diff * ctx.height_diff)
+	return ctx.flat_dist
 
 
 static func _skill_allowed(a: BossAttack, ctx: Context, dist: float, player_high: bool) -> bool:

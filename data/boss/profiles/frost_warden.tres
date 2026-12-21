@@ -16,9 +16,9 @@
 script = ExtResource("1_profile")
 id = &"frost_warden"
 display_name = "Băng Vệ"
-max_health = 460.0
+max_health = 1150.0
 model_scale = 1.72
-chase_speed = 3.2
+chase_speed = 3.8
 enraged_speed_multiplier = 1.35
 enrage_fraction = 0.5
 trait_kind = 2
