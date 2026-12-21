@@ -15,9 +15,9 @@
 script = ExtResource("1_profile")
 id = &"iron_warden"
 display_name = "Thiết Khôi"
-max_health = 420.0
+max_health = 1050.0
 model_scale = 2.6
-chase_speed = 3.1
+chase_speed = 3.7
 enraged_speed_multiplier = 1.38
 enrage_fraction = 0.5
 trait_kind = 1

@@ -45,8 +45,8 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD, GUARD, STAGGERED, AERIAL }
 @export var personal_space: float = 1.6
 
 @export_group("Nhịp đánh")
-@export var think_time_min: float = 0.55
-@export var think_time_max: float = 1.15
+@export var think_time_min: float = 0.35
+@export var think_time_max: float = 0.75
 @export var punish_multiplier: float = 1.5
 
 @export_group("Giai đoạn 2")

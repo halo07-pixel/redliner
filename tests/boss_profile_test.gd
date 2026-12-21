@@ -20,9 +20,10 @@ func _test_profiles_and_glbs() -> void:
 	_check(iron != null and frost != null and sky != null, "nap du 3 BossProfile .tres")
 	if iron == null or frost == null or sky == null:
 		return
-	_check(iron.id == &"iron_warden" and iron.max_health == 420.0 and iron.attacks.size() == 8, "iron_warden dung chi so va 8 chieu")
-	_check(frost.id == &"frost_warden" and frost.max_health == 460.0 and frost.attacks.size() == 8, "frost_warden dung chi so va 8 chieu")
-	_check(sky.id == &"sky_sovereign" and sky.max_health == 520.0 and sky.attacks.size() == 8, "sky_sovereign dung chi so va 8 chieu")
+	_check(iron.id == &"iron_warden" and iron.max_health == 1050.0 and iron.attacks.size() == 8, "iron_warden dung chi so va 8 chieu")
+	_check(is_equal_approx(iron.chase_speed, 3.7) and is_equal_approx(frost.chase_speed, 3.8) and is_equal_approx(sky.chase_speed, 4.3), "toc do duoi moi boss")
+	_check(frost.id == &"frost_warden" and frost.max_health == 1150.0 and frost.attacks.size() == 8, "frost_warden dung chi so va 8 chieu")
+	_check(sky.id == &"sky_sovereign" and sky.max_health == 1300.0 and sky.attacks.size() == 8, "sky_sovereign dung chi so va 8 chieu")
 	_check(iron.preferred_theme != null and frost.preferred_theme != null and sky.preferred_theme != null, "ca 3 profile co preferred_theme")
 
 	var iron_scene := load("res://assets/characters/boss.glb") as PackedScene
@@ -90,13 +91,14 @@ func _test_boss_apply_profile() -> void:
 
 	boss.apply_profile(iron)
 	await process_frame
-	_check(boss.display_name == "Thiết Khôi" and is_equal_approx(boss.health.max_health, 420.0), "apply_profile Thiet Khoi")
+	_check(boss.display_name == "Thiết Khôi" and is_equal_approx(boss.health.max_health, 1050.0), "apply_profile Thiet Khoi")
+	_check(is_equal_approx(boss.think_time_min, 0.35) and is_equal_approx(boss.think_time_max, 0.75), "nhip nghi giua don")
 	_check(boss._core_hurtbox != null, "Thiet Khoi co CoreHurtbox diem yeu tren cao")
 
 	boss.apply_profile(frost)
 	await process_frame
 	_check(boss.display_name == "Băng Vệ", "apply_profile cap nhat display_name Bang Ve")
-	_check(is_equal_approx(boss.health.max_health, 460.0), "apply_profile cap nhat max_health = 460")
+	_check(is_equal_approx(boss.health.max_health, 1150.0), "apply_profile cap nhat max_health = 1150")
 	_check(boss.attacks.size() == 8, "apply_profile cap nhat mang 8 chieu")
 	_check(boss.glow_color.is_equal_approx(frost.glow_color), "apply_profile cap nhat glow_color")
 	_check(boss._anim != null and boss._anim.has_animation(&"cast_frost"), "apply_profile doi model sang boss_frost.glb")
@@ -105,7 +107,7 @@ func _test_boss_apply_profile() -> void:
 
 	boss.apply_profile(sky)
 	await process_frame
-	_check(boss.display_name == "Thiên Khôi" and is_equal_approx(boss.health.max_health, 520.0), "apply_profile sang Thien Khoi")
+	_check(boss.display_name == "Thiên Khôi" and is_equal_approx(boss.health.max_health, 1300.0), "apply_profile sang Thien Khoi")
 	_check(boss._anim != null and boss._anim.has_animation(&"sky_hover") and boss._anim.has_animation(&"sky_slash"),
 		"apply_profile doi model sang boss_sky.glb")
 	_check(boss._pads.size() == 2, "boss_sky giu du 2 giap vai boss_pad")
