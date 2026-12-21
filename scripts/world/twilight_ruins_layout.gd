@@ -10,6 +10,11 @@ const TWILIGHT_PILLAR_RING_RADIUS := 19.0
 ## Tường đá vỡ đặt trên vành đai thềm (y = +0.48 m), tách xa tâm để sân giữa thoáng hơn.
 const TWILIGHT_WALL_RING_RADIUS := 33.0
 
+## Vòm sập được trên vành thềm, hướng -Z (trước mặt người chơi lúc vào sân).
+const ARCH_RING_RADIUS := 42.0
+const ARCH_ANGLE := PI * 1.5
+const ARCH_SEED := 160
+
 ## Brazier lấp dải thềm trống giữa tường vỡ (r = 33 m) và lan can; lệch 22,5° để tránh lối bậc thềm và cổng vòm.
 const BRAZIER_COUNT := 8
 const BRAZIER_RING_RADIUS := 44.0
@@ -96,6 +101,26 @@ static func build_ruins(arena: ArenaBuilder, radius: float) -> void:
 	_build_outer_parapet(arena, radius - 0.45, ArenaBuilder.TWILIGHT_TERRACE_HEIGHT, 24)
 
 	_build_braziers(arena)
+	_build_collapsible_arch(arena)
+
+
+static func _build_collapsible_arch(arena: ArenaBuilder) -> void:
+	var at := arena.center + Vector3(cos(ARCH_ANGLE) * ARCH_RING_RADIUS,
+		ArenaBuilder.TWILIGHT_TERRACE_HEIGHT, sin(ARCH_ANGLE) * ARCH_RING_RADIUS)
+	var yaw := -ARCH_ANGLE + PI * 0.5
+	var along := Basis(Vector3.UP, yaw).x
+	var supports: Array[DestructibleProp] = []
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		supports.append(arena._add_destructible_prop(at + along * side * CollapsibleArch.SUPPORT_HALF_SPAN,
+			CollapsibleArch.SUPPORT_SIZE, DestructibleProp.VisualKind.RUNE_PILLAR, CollapsibleArch.SUPPORT_HP,
+			arena._active_theme.stone_color, arena._active_theme.rune_glow_color, ARCH_SEED + i, yaw))
+	var arch := CollapsibleArch.new()
+	arch.name = "CollapsibleArch"
+	arch.position = at
+	arch.rotation.y = yaw
+	arch.setup(supports, arena._stone_material)
+	arena._built_root.add_child(arch)
 
 
 # Không được gọi arena._rng ở đây: sẽ làm lệch hình của mọi thứ dựng sau (tháp trung cảnh, núi xa).

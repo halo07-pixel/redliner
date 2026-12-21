@@ -84,7 +84,7 @@ func try_grasp_or_launch() -> bool:
 		if not (node is PhysicsDebris) or not is_instance_valid(node):
 			continue
 		var d := node as PhysicsDebris
-		if d.is_kinetic_held() or not d.is_inside_tree():
+		if d.is_kinetic_held() or not d.is_inside_tree() or d.is_in_group(PhysicsDebris.GROUP_NO_GRASP):
 			continue
 		if d.global_position.distance_to(origin) <= PICKUP_RADIUS:
 			candidates.append(d)

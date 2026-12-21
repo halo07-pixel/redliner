@@ -10,6 +10,7 @@ signal slammed(world_pos: Vector3, strength: float, is_heavy: bool)
 signal hit_enemy(hurtbox: Hurtbox, pos: Vector3, damage: float)
 
 const DEBRIS_LAYER := 64
+const GROUP_NO_GRASP := &"no_grasp"  ## Khối quá lớn, Từ Lực (`KineticGrasp`) không nhấc được
 const DEBRIS_MASK := 1 | 2 | 8 | 16 | 32 | 64
 const ENEMY_HURTBOX_MASK := 4
 const PROJECTILE_MIN_SPEED := 8.5
