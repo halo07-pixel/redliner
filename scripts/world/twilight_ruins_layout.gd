@@ -10,6 +10,32 @@ const TWILIGHT_PILLAR_RING_RADIUS := 19.0
 ## Tường đá vỡ đặt trên vành đai thềm (y = +0.48 m), tách xa tâm để sân giữa thoáng hơn.
 const TWILIGHT_WALL_RING_RADIUS := 33.0
 
+## Brazier lấp dải thềm trống giữa tường vỡ (r = 33 m) và lan can; lệch 22,5° để tránh lối bậc thềm và cổng vòm.
+const BRAZIER_COUNT := 8
+const BRAZIER_RING_RADIUS := 44.0
+const BRAZIER_ANGLE_OFFSET := PI / 8.0
+const BRAZIER_STEM_RADIUS := Vector2(0.22, 0.38)  ## (đỉnh, chân)
+const BRAZIER_STEM_HEIGHT := 1.15
+const BRAZIER_BOWL_RADIUS := Vector2(0.7, 0.34)  ## (miệng, đáy)
+const BRAZIER_BOWL_HEIGHT := 0.45
+const BRAZIER_COAL_RADIUS := 0.55
+const BRAZIER_COAL_HEIGHT := 0.08
+const BRAZIER_FLAME_AMOUNT := 20
+const BRAZIER_FLAME_LIFETIME := 0.8
+const BRAZIER_FLAME_SIZE := 0.7
+const BRAZIER_FLAME_SPEED := 1.5
+const BRAZIER_FLAME_ALPHA := 0.55  ## Hạt cộng sáng chồng nhau, đục hơn thì lõi cháy trắng
+const BRAZIER_EMBER_AMOUNT := 10
+const BRAZIER_EMBER_LIFETIME := 1.7
+const BRAZIER_EMBER_SIZE := 0.08
+const BRAZIER_EMBER_SPEED := 2.2
+const BRAZIER_EMBER_SPREAD := 25.0
+const BRAZIER_LIGHT_LIFT := 0.45
+const BRAZIER_LIGHT_RANGE := 12.0
+const BRAZIER_LIGHT_ENERGY := Vector2(1.7, 2.4)  ## (đáy, đỉnh) của nhịp chập chờn
+const BRAZIER_FLICKER_TIME := 0.22
+const BRAZIER_FLICKER_STEP := 0.013  ## Mỗi brazier lệch nhịp một chút, không dùng arena._rng
+
 
 static func build_ruins(arena: ArenaBuilder, radius: float) -> void:
 	# Vành đai thềm đá ngoài (y = +0.48 m) bao quanh lòng chảo đấu trường (r = 23.5 m).
@@ -68,6 +94,86 @@ static func build_ruins(arena: ArenaBuilder, radius: float) -> void:
 
 	# Lan can đá tàn tích bao quanh rìa ngoài thềm (collision layer 1, tránh đi ra lưới vô tận).
 	_build_outer_parapet(arena, radius - 0.45, ArenaBuilder.TWILIGHT_TERRACE_HEIGHT, 24)
+
+	_build_braziers(arena)
+
+
+# Không được gọi arena._rng ở đây: sẽ làm lệch hình của mọi thứ dựng sau (tháp trung cảnh, núi xa).
+static func _build_braziers(arena: ArenaBuilder) -> void:
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = ArenaBuilder.TORCH_POST_COLOR
+	metal.metallic = 0.6
+	metal.roughness = 0.5
+	var coal_mat := arena._make_glow_material(arena._active_theme.torch_color, 1.6)
+
+	var stem := _make_cylinder(BRAZIER_STEM_RADIUS, BRAZIER_STEM_HEIGHT, arena._stone_material)
+	var bowl := _make_cylinder(BRAZIER_BOWL_RADIUS, BRAZIER_BOWL_HEIGHT, metal)
+	var coal := _make_cylinder(Vector2(BRAZIER_COAL_RADIUS, BRAZIER_COAL_RADIUS), BRAZIER_COAL_HEIGHT, coal_mat)
+	var top := BRAZIER_STEM_HEIGHT + BRAZIER_BOWL_HEIGHT
+	var shape := CylinderShape3D.new()
+	shape.radius = BRAZIER_BOWL_RADIUS.x
+	shape.height = top
+
+	for i in BRAZIER_COUNT:
+		var ang := BRAZIER_ANGLE_OFFSET + TAU * float(i) / float(BRAZIER_COUNT)
+		var body := StaticBody3D.new()
+		body.name = "Brazier_%d" % i
+		body.collision_layer = 1
+		body.collision_mask = 0
+		body.position = arena.center + Vector3(cos(ang) * BRAZIER_RING_RADIUS,
+			ArenaBuilder.TWILIGHT_TERRACE_HEIGHT, sin(ang) * BRAZIER_RING_RADIUS)
+
+		_add_mesh(body, stem, BRAZIER_STEM_HEIGHT * 0.5)
+		_add_mesh(body, bowl, BRAZIER_STEM_HEIGHT + BRAZIER_BOWL_HEIGHT * 0.5)
+		_add_mesh(body, coal, top)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position.y = top * 0.5
+		body.add_child(col)
+		arena._built_root.add_child(body, true)
+		_add_brazier_fire(arena, body, top, i)
+
+
+static func _add_brazier_fire(arena: ArenaBuilder, body: Node3D, top: float, index: int) -> void:
+	var color := arena._active_theme.torch_color
+	var flame := arena._make_fire_particles(BRAZIER_FLAME_AMOUNT, BRAZIER_FLAME_LIFETIME,
+		BRAZIER_FLAME_SIZE, Color(color, BRAZIER_FLAME_ALPHA), BRAZIER_FLAME_SPEED, 0.0)
+	flame.position.y = top + 0.1
+	body.add_child(flame)
+	var embers := arena._make_fire_particles(BRAZIER_EMBER_AMOUNT, BRAZIER_EMBER_LIFETIME,
+		BRAZIER_EMBER_SIZE, color.lerp(Color.WHITE, 0.35), BRAZIER_EMBER_SPEED, BRAZIER_EMBER_SPREAD)
+	embers.position.y = top + 0.15
+	body.add_child(embers)
+
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.omni_range = BRAZIER_LIGHT_RANGE
+	light.light_energy = BRAZIER_LIGHT_ENERGY.x
+	light.shadow_enabled = false
+	light.position.y = top + BRAZIER_LIGHT_LIFT
+	body.add_child(light)
+	var half := BRAZIER_FLICKER_TIME + BRAZIER_FLICKER_STEP * float(index)
+	var tween := arena.create_tween().set_loops()
+	tween.tween_property(light, "light_energy", BRAZIER_LIGHT_ENERGY.y, half)
+	tween.tween_property(light, "light_energy", BRAZIER_LIGHT_ENERGY.x, half)
+	arena._torch_tweens.append(tween)
+
+
+static func _make_cylinder(radius: Vector2, height: float, mat: Material) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius.x
+	mesh.bottom_radius = radius.y
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.material = mat
+	return mesh
+
+
+static func _add_mesh(parent: Node3D, mesh: Mesh, y: float) -> void:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position.y = y
+	parent.add_child(instance)
 
 
 static func _build_cardinal_stairs(arena: ArenaBuilder, dir_ang: float, start_r: float, width: float) -> void:
