@@ -88,6 +88,26 @@ static func choose_interrupt(attacks: Array, ctx: Context, last: BossAttack,
 	return choose_skill(quick, ctx, last, repeat_count, roll)
 
 
+## Góc lệch (radian) phải xoay thêm để đạn đón đầu mục tiêu. Mục tiêu đứng yên thì bằng 0,
+## nên đạn giữ nguyên hướng khoá như cũ.
+static func lead_yaw(from: Vector3, target_pos: Vector3, target_vel: Vector3, projectile_speed: float,
+		strength: float, max_yaw: float) -> float:
+	var now := Vector2(target_pos.x - from.x, target_pos.z - from.z)
+	if projectile_speed <= 0.0 or now.length_squared() < 0.01:
+		return 0.0
+	var flight_time := now.length() / projectile_speed
+	var later := now + Vector2(target_vel.x, target_vel.z) * flight_time * strength
+	# Vector2(x, z) quay ngược chiều với Vector3.rotated quanh trục UP, nên đổi dấu.
+	return clampf(-now.angle_to(later), -max_yaw, max_yaw)
+
+
+## Chiêu áp sát (lao hoặc nhảy) dùng khi Player giữ khoảng cách quá lâu.
+static func gap_closers(attacks: Array) -> Array:
+	return attacks.filter(func(entry: Variant) -> bool:
+		var a := entry as BossAttack
+		return a != null and a.skill_kind == BossAttack.SkillKind.ATTACK and (a.dash_speed > 0.0 or a.is_jump()))
+
+
 static func _is_player_high(ctx: Context) -> bool:
 	return ctx.height_diff > 2.2 or ctx.player_flying
 
