@@ -16,7 +16,6 @@ signal prop_spawned(prop: DestructibleProp)
 @export var theme: ArenaTheme
 
 const RIM_ENERGY := 0.62
-const CHASM_MIST_SHADER := preload("res://shaders/chasm_mist.gdshader")
 const STONE_NORMAL_STRENGTH := 0.9
 const STONE_BUMP := 7.0
 const STONE_ROUGH_MIN := 0.60
@@ -28,10 +27,6 @@ const RUNE_MARKERS := 32
 const AMBIENT_PARTICLE_COUNT := 130
 const TWILIGHT_INNER_RADIUS := 23.5
 const TWILIGHT_TERRACE_HEIGHT := 0.48
-## Vòng đại trụ nằm trong lòng chảo (r < 23.5 m), chừa lối bậc thềm 4 hướng và để trống tâm sân.
-const TWILIGHT_PILLAR_RING_RADIUS := 19.0
-## Tường đá vỡ đặt trên vành đai thềm (y = +0.48 m), tách xa tâm để sân giữa thoáng hơn.
-const TWILIGHT_WALL_RING_RADIUS := 33.0
 
 var _rng := RandomNumberGenerator.new()
 var _stone_material: StandardMaterial3D
@@ -79,8 +74,8 @@ func apply_theme(new_theme: ArenaTheme) -> void:
 		ArenaTheme.Layout.EMBER_CITADEL:
 			_build_ember_citadel(radius)
 		_:
-			_build_twilight_ruins(radius)
-			_build_twilight_chasm(radius)
+			TwilightRuinsLayout.build_ruins(self, radius)
+			TwilightRuinsLayout.build_chasm(self, radius)
 	_build_horizon_megastructures(radius)
 	_build_ambient_particles(radius)
 	_build_rim_light()
@@ -258,76 +253,6 @@ func _build_rune_rings(radius: float) -> void:
 
 
 # ------------------------------------------------------------ Layout 1: Tàn tích Chạng vạng
-func _build_twilight_ruins(radius: float) -> void:
-	# Vành đai thềm đá ngoài (y = +0.48 m) bao quanh lòng chảo đấu trường (r = 23.5 m).
-	# Tính bề rộng theo outer_r * tan(PI / sectors) để khép kín hoàn toàn các khe tam giác ở rìa ngoài.
-	var sectors := 16
-	var inner_r := TWILIGHT_INNER_RADIUS + 1.9
-	var outer_r := radius
-	var slab_depth := outer_r - inner_r
-	var mid_r := inner_r + slab_depth * 0.5
-	var arc_w := 2.0 * outer_r * tan(PI / float(sectors)) + 0.55
-	for i in sectors:
-		var ang := TAU * float(i) / float(sectors)
-		var pos := center + Vector3(cos(ang) * mid_r, 0.0, sin(ang) * mid_r)
-		var vis_h := TWILIGHT_TERRACE_HEIGHT - (0.002 if i % 2 == 1 else 0.0)
-		_add_terrace_slab(pos, Vector3(arc_w, TWILIGHT_TERRACE_HEIGHT, slab_depth), vis_h, -ang + PI * 0.5, _stone_material)
-
-	# 4 lối bậc thềm 0.16 m nối lòng chảo lên vành đai (giữ bậc +Z tại z ~ 17.5 khớp mannequin_physics_test).
-	for dir_ang: float in [0.0, PI * 0.5, PI, PI * 1.5]:
-		_build_cardinal_stairs(dir_ang, TWILIGHT_INNER_RADIUS, 7.6)
-
-	# 6 Đại trụ cổ ngữ phá hủy được (vòng r = TWILIGHT_PILLAR_RING_RADIUS, chừa hành lang ±Z thông thoáng).
-	var pillar_angles := [0.0, deg_to_rad(36.0), deg_to_rad(144.0), PI, deg_to_rad(216.0), deg_to_rad(324.0)]
-	for idx in pillar_angles.size():
-		var ang: float = pillar_angles[idx]
-		var pos := center + Vector3(cos(ang) * TWILIGHT_PILLAR_RING_RADIUS, 0.0, sin(ang) * TWILIGHT_PILLAR_RING_RADIUS)
-		_add_destructible_prop(pos, Vector3(2.2, 7.4, 2.2), DestructibleProp.VisualKind.RUNE_PILLAR,
-			85.0, _active_theme.stone_color, _active_theme.rune_glow_color, 100 + idx)
-
-	# 4 Tường đá tàn tích phá hủy được ở 4 góc chéo, trên vành đai thềm (chặn tia Boss & vỡ khi lao/bay đâm).
-	for idx in 4:
-		var ang := deg_to_rad(45.0 + float(idx) * 90.0)
-		var pos := center + Vector3(cos(ang) * TWILIGHT_WALL_RING_RADIUS, TWILIGHT_TERRACE_HEIGHT, sin(ang) * TWILIGHT_WALL_RING_RADIUS)
-		_add_destructible_prop(pos, Vector3(5.2, 2.5, 1.05), DestructibleProp.VisualKind.RUIN_WALL,
-			42.0, _active_theme.stone_color, _active_theme.rune_glow_color, 150 + idx, -ang + PI * 0.5)
-
-	# 4 Cổng vòm cổ đại đổ nát cao 17–21 m ở 4 góc chéo rìa ngoài.
-	for idx in 4:
-		var ang := deg_to_rad(45.0 + float(idx) * 90.0)
-		var pos := center + Vector3(cos(ang) * (radius - 4.0), TWILIGHT_TERRACE_HEIGHT, sin(ang) * (radius - 4.0))
-		_add_grand_arch(pos, -ang + PI * 0.5, 10.5, 17.5 + float(idx % 2) * 3.0)
-
-	# Hàng cột đá rìa ngoài gắn sát lan can (r = radius - 1.35, góc bội 30° thoáng khỏi 4 cổng vòm 45°) + đuốc lửa lớn.
-	var outer_pillars := 12
-	for i in outer_pillars:
-		var ang := TAU * float(i) / float(outer_pillars)
-		var at := center + Vector3(cos(ang) * (radius - 1.35), TWILIGHT_TERRACE_HEIGHT, sin(ang) * (radius - 1.35))
-		var broken := i % 3 == 1
-		var h := _rng.randf_range(5.5, 9.0) if broken else _rng.randf_range(12.0, 16.5)
-		var tilt := Vector2(_rng.randf_range(-0.14, 0.14), _rng.randf_range(-0.14, 0.14)) if broken else Vector2.ZERO
-		var inward := Vector3(-cos(ang), 0.0, -sin(ang))
-		_add_pillar(at, 1.35, h, ang, tilt)
-		if broken:
-			_add_rubble(at + inward * 1.9, ang, 4)
-		if i % 2 == 0:
-			_add_torch(at + inward * 1.53, 3.2)
-
-	# Lan can đá tàn tích bao quanh rìa ngoài thềm (collision layer 1, tránh đi ra lưới vô tận).
-	_build_outer_parapet(radius - 0.45, TWILIGHT_TERRACE_HEIGHT, 24)
-
-
-func _build_cardinal_stairs(dir_ang: float, start_r: float, width: float) -> void:
-	var dir := Vector3(cos(dir_ang), 0.0, sin(dir_ang))
-	var yaw := atan2(-dir.x, -dir.z)
-	for s in 3:
-		var h := 0.16
-		var d := 1.15
-		var w := width - float(s) * 0.6
-		var step_pos := center + dir * (start_r - 0.5 + float(s) * 0.95)
-		_add_static_box(step_pos + Vector3(0.0, float(s) * h, 0.0), Vector3(w, h, d), yaw, _stone_material)
-
-
 # ------------------------------------------------------------ Layout 2: Thánh địa Băng giá
 func _build_frost_sanctum(radius: float) -> void:
 	var ice_mat := _make_stone_material(_active_theme.stone_color.lightened(0.14))
@@ -551,207 +476,6 @@ func _add_terrace_slab(at: Vector3, col_size: Vector3, vis_height: float, yaw: f
 	col.position.y = col_size.y * 0.5
 	sb.add_child(col)
 	_built_root.add_child(sb, true)
-
-
-func _build_twilight_chasm(radius: float) -> void:
-	# Vách đá dốc tụt xuống vực sâu -28 m bao quanh rìa sân (ẩn lưới phẳng vô tận).
-	var skirt := MeshInstance3D.new()
-	skirt.name = "ChasmCliffSkirt"
-	var cm := CylinderMesh.new()
-	cm.top_radius = radius + 0.5
-	cm.bottom_radius = radius + 8.5
-	cm.height = 28.0
-	cm.radial_segments = 48
-	skirt.mesh = cm
-	skirt.material_override = _stone_material
-	skirt.position = center + Vector3(0.0, -14.25, 0.0)
-	_built_root.add_child(skirt)
-
-	var buttress_mesh := BoxMesh.new()
-	buttress_mesh.size = Vector3(5.2, 29.0, 4.4)
-	for i in 16:
-		var ang := TAU * float(i) / 16.0 + 0.19
-		var b := MeshInstance3D.new()
-		b.mesh = buttress_mesh
-		b.material_override = _stone_material
-		b.position = center + Vector3(cos(ang) * (radius + 2.1), -14.2, sin(ang) * (radius + 2.1))
-		b.rotation = Vector3(_rng.randf_range(-0.06, 0.06), -ang + PI * 0.5, _rng.randf_range(-0.05, 0.05))
-		_built_root.add_child(b)
-
-	# Đáy vực sâu (-28 m) nhận màu sương chìm + sàn chặn dự phòng layer 1.
-	var abyss_mat := StandardMaterial3D.new()
-	abyss_mat.albedo_color = _active_theme.fog_color.darkened(0.74)
-	abyss_mat.roughness = 1.0
-	var abyss_body := StaticBody3D.new()
-	abyss_body.name = "ChasmAbyssFloor"
-	abyss_body.collision_layer = 1
-	abyss_body.collision_mask = 0
-	abyss_body.position = center + Vector3(0.0, -28.0, 0.0)
-	var abyss_mi := MeshInstance3D.new()
-	var abyss_cm := CylinderMesh.new()
-	abyss_cm.top_radius = 360.0
-	abyss_cm.bottom_radius = 360.0
-	abyss_cm.height = 0.5
-	abyss_cm.radial_segments = 48
-	abyss_mi.mesh = abyss_cm
-	abyss_mi.material_override = abyss_mat
-	abyss_mi.position.y = -0.25
-	abyss_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	abyss_body.add_child(abyss_mi)
-	var abyss_col := CollisionShape3D.new()
-	var abyss_shape := CylinderShape3D.new()
-	abyss_shape.radius = 360.0
-	abyss_shape.height = 1.0
-	abyss_col.shape = abyss_shape
-	abyss_col.position.y = -0.5
-	abyss_body.add_child(abyss_col)
-	_built_root.add_child(abyss_body)
-
-	# Tường biên vô hình phía trên lan can (y = 2.3..46.0) chặn nhảy cao hoặc bay Phong Thăng rơi xuống vực.
-	var segs := 24
-	var wall_r := radius - 0.15
-	var seg_w := 2.0 * wall_r * tan(PI / float(segs)) + 0.6
-	var wall_shape := BoxShape3D.new()
-	wall_shape.size = Vector3(seg_w, 43.7, 0.7)
-	for i in segs:
-		var ang := TAU * float(i) / float(segs)
-		var wb := StaticBody3D.new()
-		wb.name = "ArenaBoundary_%d" % i
-		wb.collision_layer = 1
-		wb.collision_mask = 0
-		wb.position = center + Vector3(cos(ang) * wall_r, TWILIGHT_TERRACE_HEIGHT + 1.85, sin(ang) * wall_r)
-		wb.rotation.y = -ang + PI * 0.5
-		var col := CollisionShape3D.new()
-		col.shape = wall_shape
-		col.position.y = 21.85
-		wb.add_child(col)
-		_built_root.add_child(wb)
-
-	_build_twilight_midground(radius)
-
-
-func _build_twilight_midground(radius: float) -> void:
-	# Lớp sương mù cuộn dưới đáy vực (-11.5 m) tạo phân tách chiều sâu ngoài rìa sân.
-	var mist := MeshInstance3D.new()
-	mist.name = "ChasmMist"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(640.0, 640.0)
-	mist.mesh = pm
-	var mist_mat := ShaderMaterial.new()
-	mist_mat.shader = CHASM_MIST_SHADER
-	mist_mat.set_shader_parameter(&"mist_color", _active_theme.fog_color.lerp(_active_theme.sky_horizon_color, 0.28))
-	mist_mat.set_shader_parameter(&"center_xz", Vector2(center.x, center.z))
-	mist_mat.set_shader_parameter(&"inner_radius", radius + 2.0)
-	mist_mat.set_shader_parameter(&"outer_radius", 290.0)
-	mist.material_override = mist_mat
-	mist.position = center + Vector3(0.0, -11.5, 0.0)
-	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_built_root.add_child(mist)
-
-	# 4 Cầu Đá Cổ Tàn Tích vươn ra vực (30°, 120°, 210°, 300°) + tháp đổ trung cảnh.
-	var deck_mesh := BoxMesh.new()
-	deck_mesh.size = Vector3(6.8, 1.1, 16.5)
-	var pier_mesh := BoxMesh.new()
-	pier_mesh.size = Vector3(3.4, 29.0, 3.4)
-	var beacon_mesh := BoxMesh.new()
-	beacon_mesh.size = Vector3(0.55, 0.9, 0.55)
-	var beacon_mat := _make_glow_material(_active_theme.torch_color, 2.0)
-
-	for i in 4:
-		var ang := deg_to_rad(30.0 + float(i) * 90.0)
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var yaw := -ang + PI * 0.5
-		var span_pos := center + dir * (radius + 11.5)
-		var deck := MeshInstance3D.new()
-		deck.mesh = deck_mesh
-		deck.material_override = _stone_material
-		deck.position = span_pos + Vector3(0.0, -0.35, 0.0)
-		deck.rotation = Vector3(-0.07, yaw, 0.03 if i % 2 == 0 else -0.03)
-		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_built_root.add_child(deck)
-
-		var pier := MeshInstance3D.new()
-		pier.mesh = pier_mesh
-		pier.material_override = _stone_material
-		pier.position = center + dir * (radius + 17.5) + Vector3(0.0, -14.8, 0.0)
-		pier.rotation.y = yaw
-		pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_built_root.add_child(pier)
-
-		var beacon := MeshInstance3D.new()
-		beacon.mesh = beacon_mesh
-		beacon.material_override = beacon_mat
-		beacon.position = center + dir * (radius + 17.5) + Vector3(0.0, 0.65, 0.0)
-		beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_built_root.add_child(beacon)
-
-	var mid_col := _active_theme.stone_color.darkened(0.32)
-	var mid_mat := StandardMaterial3D.new()
-	mid_mat.albedo_color = mid_col
-	mid_mat.roughness = 0.92
-	var tower_mesh := BoxMesh.new()
-	tower_mesh.size = Vector3(5.2, 54.0, 5.2)
-	for i in 8:
-		var ang := TAU * float(i) / 8.0 + 0.38
-		var dist := radius + _rng.randf_range(34.0, 68.0)
-		var tower := MeshInstance3D.new()
-		tower.mesh = tower_mesh
-		tower.material_override = mid_mat
-		tower.position = center + Vector3(cos(ang) * dist, _rng.randf_range(-6.0, 6.0), sin(ang) * dist)
-		tower.rotation = Vector3(_rng.randf_range(-0.08, 0.08), -ang, _rng.randf_range(-0.08, 0.08))
-		tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_built_root.add_child(tower)
-
-
-func _build_outer_parapet(ring_r: float, base_y: float, segments: int) -> void:
-	var seg_w := 2.0 * ring_r * sin(PI / float(segments)) + 0.45
-	var col_shape := BoxShape3D.new()
-	col_shape.size = Vector3(seg_w, 1.85, 0.72)
-	var low_mesh := BoxMesh.new()
-	low_mesh.size = Vector3(seg_w, 0.92, 0.68)
-	var high_mesh := BoxMesh.new()
-	high_mesh.size = Vector3(seg_w * 0.76, 0.24, 0.78)
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.98, 1.34, 0.98)
-
-	for i in segments:
-		var ang := TAU * float(i) / float(segments)
-		var yaw := -ang + PI * 0.5
-		var pos := center + Vector3(cos(ang) * ring_r, base_y, sin(ang) * ring_r)
-		var sb := StaticBody3D.new()
-		sb.name = "OuterParapet_%d" % i
-		sb.collision_layer = 1
-		sb.collision_mask = 0
-		sb.position = pos
-		sb.rotation.y = yaw
-
-		var wall := MeshInstance3D.new()
-		wall.mesh = low_mesh
-		wall.material_override = _stone_material
-		wall.position.y = 0.46
-		sb.add_child(wall)
-
-		if i % 3 != 1:
-			var cap := MeshInstance3D.new()
-			cap.mesh = high_mesh
-			cap.material_override = _stone_material
-			cap.position.y = 1.04
-			sb.add_child(cap)
-
-		var post_ang := ang + PI / float(segments)
-		var post_world := center + Vector3(cos(post_ang) * ring_r, base_y + 0.67, sin(post_ang) * ring_r)
-		var post := MeshInstance3D.new()
-		post.mesh = post_mesh
-		post.material_override = _stone_material
-		post.position = Basis(Vector3.UP, -yaw) * (post_world - pos)
-		post.rotation.y = -PI / float(segments)
-		sb.add_child(post)
-
-		var col := CollisionShape3D.new()
-		col.shape = col_shape
-		col.position.y = 0.925
-		sb.add_child(col)
-		_built_root.add_child(sb, true)
 
 
 func _add_grand_arch(at: Vector3, yaw: float, span: float, height: float) -> void:
@@ -1038,7 +762,7 @@ func _build_horizon_megastructures(radius: float) -> void:
 	var near_col := _active_theme.stone_color.darkened(0.62)
 	var far_col := _active_theme.fog_color
 	if _active_theme.layout == ArenaTheme.Layout.TWILIGHT_RUINS:
-		_build_twilight_mountains(near_col, far_col)
+		TwilightRuinsLayout.build_mountains(self, near_col, far_col)
 		return
 	for i in mountain_count:
 		var angle := TAU * (float(i) + _rng.randf_range(-0.3, 0.3)) / float(mountain_count)
@@ -1076,72 +800,6 @@ func _build_horizon_megastructures(radius: float) -> void:
 		mono.position = center + Vector3(cos(ang) * dist, h * 0.35 - 6.0, sin(ang) * dist)
 		mono.rotation = Vector3(_rng.randf_range(-0.08, 0.08), -ang, _rng.randf_range(-0.08, 0.08))
 		_built_root.add_child(mono)
-
-
-func _build_twilight_mountains(near_col: Color, far_col: Color) -> void:
-	var ridges: Array[ArrayMesh] = []
-	for k in 3:
-		ridges.append(_make_mountain_ridge_mesh(135.0, 96.0 + float(k) * 16.0, 74.0, seed_value + 40 + k * 13))
-
-	var inner_mat := StandardMaterial3D.new()
-	inner_mat.albedo_color = near_col.lerp(far_col, 0.28)
-	inner_mat.roughness = 0.95
-	var outer_mat := StandardMaterial3D.new()
-	outer_mat.albedo_color = near_col.lerp(far_col, 0.68)
-	outer_mat.roughness = 0.98
-
-	for ring_idx in 2:
-		var count := 10 if ring_idx == 0 else 14
-		var r_min := 155.0 if ring_idx == 0 else 245.0
-		var r_max := 205.0 if ring_idx == 0 else 355.0
-		var mat := inner_mat if ring_idx == 0 else outer_mat
-		var base_scale := 1.0 if ring_idx == 0 else 1.45
-		for i in count:
-			var ang := TAU * (float(i) + _rng.randf_range(-0.22, 0.22)) / float(count) + float(ring_idx) * 0.21
-			var dist := _rng.randf_range(r_min, r_max)
-			var m := MeshInstance3D.new()
-			m.mesh = ridges[(i + ring_idx) % ridges.size()]
-			m.material_override = mat
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			m.position = center + Vector3(cos(ang) * dist, -30.0, sin(ang) * dist)
-			m.rotation.y = -ang - PI * 0.5 + _rng.randf_range(-0.25, 0.25)
-			m.scale = Vector3(_rng.randf_range(0.85, 1.25) * base_scale,
-				_rng.randf_range(0.8, 1.3) * base_scale, base_scale)
-			_built_root.add_child(m)
-
-
-func _make_mountain_ridge_mesh(width: float, height: float, depth: float, m_seed: int) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = m_seed
-	noise.frequency = 0.38
-	var cols := 8
-	var rows: Array[PackedVector3Array] = []
-	for r in 4:
-		rows.append(PackedVector3Array())
-	for c in cols + 1:
-		var u := float(c) / float(cols)
-		var x := (u - 0.5) * width
-		var env := pow(sin(u * PI), 0.72)
-		var n := absf(noise.get_noise_1d(float(c) * 1.9))
-		var peak_y := env * height * (0.45 + 0.75 * n)
-		var cz := noise.get_noise_1d(float(c) * 2.7 + 19.0) * depth * 0.16
-		rows[0].append(Vector3(x, 0.0, depth * 0.5))
-		rows[1].append(Vector3(x, peak_y * 0.46, depth * 0.24 + cz * 0.5))
-		rows[2].append(Vector3(x, peak_y, cz))
-		rows[3].append(Vector3(x, 0.0, -depth * 0.5))
-
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in 3:
-		for c in cols:
-			var a := rows[r][c]
-			var b := rows[r][c + 1]
-			var d := rows[r + 1][c]
-			var e := rows[r + 1][c + 1]
-			st.add_vertex(a); st.add_vertex(d); st.add_vertex(b)
-			st.add_vertex(b); st.add_vertex(d); st.add_vertex(e)
-	st.generate_normals()
-	return st.commit()
 
 
 func _build_rim_light() -> void:
