@@ -59,6 +59,7 @@ Ba lô mặc sẵn ở ô "Lưng" và gậy mặc sẵn ở "Tay phải" (đều
 - `tests/spell_test.gd`: test dữ liệu kỹ năng, đường cong và máy trạng thái phép (`godot --headless -s tests/spell_test.gd`).
 - `tests/impact_frame_test.gd`, `tests/ground_pillar_physics_test.gd`, `tests/complex_combat_test.gd`: test Impact Frame + chùm lục giác WardRig, phá hủy cột 3 tầng + vật lý mặt đất, combo 3 đòn, giữ đập nặng, Air Plunge, KineticGrasp (`E`), xoay góc (`R`), Spell Clash và Parry Riposte.
 - `tests/map1_m1_0_test.gd`, `tests/map1_m1_1a_test.gd`, `tests/map1_m1_1b_test.gd`, `tests/map1_m1_2a_test.gd`, `tests/map1_m1_2b_test.gd`, `tests/map1_m1_3a_test.gd`: test Map 1 từ M1.0 đến M1.3a (collision vòm/đuốc/lan can, sương, ranh giới vực & benchmark 3 Boss 50 m, cầu vỡ/núi xa `ArrayMesh`/shader `chasm_mist`/ReflectionProbe/`AgX`, mảnh đá đa diện lồi, ragdoll giữa đống đá, hố nổ bám pháp tuyến, bay đâm tường trượt/nảy & camera `SpringArm3D` khóa Boss/vòm cổng, tường đá vỡ `RUIN_WALL` & trần `MAX_ACTIVE_DEBRIS = 48`).
+- `tests/debris_fade_test.gd`: mảnh vỡ đã hẹn giờ tan vẫn gây sát thương và nhấc/ném được; hạn tan khi cầm/thả.
 - `tests/collapsible_arch_test.gd`: vòm sập (gãy trụ, nhịp báo trước, xà gây sát thương Boss, trần mảnh vỡ, dựng lại khi reset).
 - `tests/map1_brazier_test.gd`: 8 brazier trên vành thềm (vị trí, va chạm, đèn/lửa, dựng lại khi đổi theme).
 - `tests/rune_pillar_visual_test.gd`: mesh đại trụ `RUNE_PILLAR` nằm trong hộp va chạm, số tam giác, tái lập theo seed, lát gốc/khối đổ khi `cleave()`, vết nứt bám thân, phá 6 trụ <= 48 mảnh.

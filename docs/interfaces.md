@@ -350,3 +350,4 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `CollapsibleArch` (`scripts/world/collapsible_arch.gd`, `Node3D`): `signal collapsed(lintel: PhysicsDebris)`, `setup(supports: Array[DestructibleProp], material: Material)` (gọi trước khi vào cây), `has_collapsed() -> bool`. Cú chạm đất hoặc trúng Boss của xà được chuyển tiếp qua `debris_slammed` của trụ đỡ thứ nhất.
 - `PhysicsDebris.GROUP_NO_GRASP` (`&"no_grasp"`): khối trong nhóm này `KineticGrasp` không nhấc.
 - `ArenaBuilder._add_destructible_prop` nay trả về `DestructibleProp`.
+- `PhysicsDebris.fade_and_free(delay, fade_time)` (`fix/debris-fade`): chữ ký giữ nguyên. Đây là hẹn giờ; mảnh còn va chạm, sát thương và nhấc được cho tới khi hết `delay`. Gọi nhiều lần thì hạn sớm hơn thắng; `set_kinetic_held(true)` huỷ hạn, thả ra hẹn lại `RELEASED_LIFE`.

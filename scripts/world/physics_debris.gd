@@ -13,6 +13,8 @@ const DEBRIS_LAYER := 64
 const GROUP_NO_GRASP := &"no_grasp"  ## Khối quá lớn, Từ Lực (`KineticGrasp`) không nhấc được
 const DEBRIS_MASK := 1 | 2 | 8 | 16 | 32 | 64
 const ENEMY_HURTBOX_MASK := 4
+const RELEASED_LIFE := 6.0  ## Mảnh được thả/ném từ Từ Lực sống thêm chừng này rồi tan
+const DEFAULT_FADE_TIME := 0.45
 const PROJECTILE_MIN_SPEED := 8.5
 const SLAM_MIN_SPEED := 4.5
 const _PHI := 1.618033988749895
@@ -38,7 +40,9 @@ var attacker: Node3D
 
 var _kinetic_held: bool = false
 var _slam_cd: float = 0.0
-var _fading: bool = false
+var _fading: bool = false  ## Chỉ đúng từ lúc mảnh THỰC SỰ bắt đầu tan, không phải lúc hẹn giờ
+var _life_left: float = -1.0  ## Giây còn lại trước khi tan; âm = chưa hẹn
+var _fade_time: float = DEFAULT_FADE_TIME
 var _hit_ids: Dictionary = {}
 var _sensor: Area3D
 var _sensor_shape: BoxShape3D
@@ -168,6 +172,7 @@ func set_slam_payload(dmg: float, poise: float) -> void:
 
 
 func set_kinetic_held(held: bool) -> void:
+	var was_held := _kinetic_held
 	_kinetic_held = held
 	if _fading:
 		return
@@ -178,8 +183,7 @@ func set_kinetic_held(held: bool) -> void:
 		collision_layer = 0
 		collision_mask = 0
 		sleeping = false
-		if _fade_tween and _fade_tween.is_valid():
-			_fade_tween.kill()
+		_life_left = -1.0  # đang cầm thì không hết hạn
 		scale = Vector3.ONE
 		if _visual_mesh:
 			_visual_mesh.scale = Vector3.ONE
@@ -190,34 +194,44 @@ func set_kinetic_held(held: bool) -> void:
 		angular_damp = 0.45
 		collision_layer = DEBRIS_LAYER
 		collision_mask = DEBRIS_MASK
+		if was_held:
+			fade_and_free(RELEASED_LIFE, _fade_time)
 
 
 func is_kinetic_held() -> bool:
 	return _kinetic_held
 
 
-func fade_and_free(delay: float = 0.0, fade_time: float = 0.45) -> void:
+## Hẹn tan sau `delay` giây. Gọi nhiều lần thì hạn SỚM hơn thắng. Cho tới khi bắt đầu tan,
+## mảnh vẫn gây sát thương và vẫn nhấc được bằng Từ Lực.
+func fade_and_free(delay: float = 0.0, fade_time: float = DEFAULT_FADE_TIME) -> void:
 	if _fading or not is_inside_tree():
 		return
+	var wanted := maxf(delay, 0.0)
+	if _life_left < 0.0 or wanted < _life_left:
+		_life_left = wanted
+		_fade_time = fade_time
+
+
+func _start_fade() -> void:
 	_fading = true
-	if _fade_tween and _fade_tween.is_valid():
-		_fade_tween.kill()
-	_fade_tween = create_tween()
-	if delay > 0.0:
-		_fade_tween.tween_interval(delay)
-	_fade_tween.tween_callback(func() -> void:
-		collision_layer = 0
-		collision_mask = 0
-		if _sensor:
-			_sensor.set_deferred(&"monitoring", false)
-	)
+	_life_left = -1.0
+	collision_layer = 0
+	collision_mask = 0
+	if _sensor:
+		_sensor.set_deferred(&"monitoring", false)
 	var fade_target: Node3D = _visual_mesh if _visual_mesh else self
 	var end_scale := Vector3.ZERO if fade_target != self else Vector3.ONE * 0.05
-	_fade_tween.tween_property(fade_target, "scale", end_scale, maxf(fade_time, 0.08))
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(fade_target, "scale", end_scale, maxf(_fade_time, 0.08))
 	_fade_tween.tween_callback(queue_free)
 
 
 func _physics_process(delta: float) -> void:
+	if _life_left >= 0.0 and not _fading:
+		_life_left -= delta
+		if _life_left <= 0.0:
+			_start_fade()
 	_slam_cd = maxf(_slam_cd - delta, 0.0)
 	if armed_left > 0.0:
 		armed_left = maxf(armed_left - delta, 0.0)

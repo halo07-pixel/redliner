@@ -98,12 +98,8 @@ func _release() -> void:
 	chunk.slammed.connect(func(pos: Vector3, strength: float, _heavy: bool) -> void:
 		relay.debris_slammed.emit(pos, strength)
 	)
-	# Không gọi `fade_and_free` ngay: nó bật `_fading` từ lúc gọi và khối sẽ không bao giờ gây sát thương.
-	var life := chunk.create_tween()
-	life.tween_interval(LINTEL_LIFE)
-	life.tween_callback(chunk.fade_and_free.bind(0.0, LINTEL_FADE))
+	chunk.fade_and_free(LINTEL_LIFE, LINTEL_FADE)
 	chunk.hit_enemy.connect(func(_hb: Hurtbox, pos: Vector3, _damage: float) -> void:
-		life.kill()
 		relay.debris_slammed.emit(pos, 1.0)
 		chunk.fade_and_free(LINTEL_HIT_LINGER, LINTEL_FADE)
 	)
