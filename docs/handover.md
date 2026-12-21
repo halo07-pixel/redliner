@@ -10,6 +10,13 @@
 - Đã chạy: 197 script broken 0, audio 0 unknown, 73/73 test qua. CHƯA chơi thử cảm giác.
 - Nhánh này chứa cả bản sửa mảnh vỡ; gộp nhánh này là gộp luôn `fix/debris-fade`.
 
+## Boss thông minh hơn — đợt 1 (2026-12-22, nhánh `feature/boss-tactics`, tách từ `feature/boss-tuning`, CHƯA gộp)
+- Nối đòn (`follow_up`, xác suất 0.72, tối đa 1 đòn nối): lao→quét, quét→đập (chỉ Thiết Khôi), chém trời→bổ nhào, băng tiễn→quạt băng (giai đoạn 2). Chỉ nối khi Boss có chiêu đó, đủ giai đoạn, đúng tầm.
+- Cắt ngang khi người chơi niệm phép quá 0.35 s (kể cả đang chờ ngắm), hồi 6 s; chỉ chọn đòn gây sát thương, không dùng đòn nhảy.
+- Thêm `BossAI.can_chain`, `BossAI.choose_interrupt`; test mới `tests/boss_tactics_test.gd` (đã thử đảo ngược 9 lỗi, đều bị bắt).
+- Đã chạy: 198 script broken 0, audio 0 unknown, 74/74 test qua. CHƯA chơi thử.
+- Đợt 2 (chưa duyệt): đạn đón đầu, đòn trễ, chống thả diều.
+
 ---
 
 ## 1. Định hướng & Tầm nhìn Dự án (Đã chốt)

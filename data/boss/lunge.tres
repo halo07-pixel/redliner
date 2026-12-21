@@ -1,5 +1,6 @@
-[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="BossAttack" load_steps=3 format=3]
 
+[ext_resource type="Resource" path="res://data/boss/sweep.tres" id="9_next"]
 [ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
 
 [resource]
@@ -23,3 +24,4 @@ telegraph_offset = Vector3(0.0, 0.0, -0.5)
 telegraph_length = 8.0
 telegraph_width = 2.4
 dash_speed = 14.0
+follow_up = ExtResource("9_next")

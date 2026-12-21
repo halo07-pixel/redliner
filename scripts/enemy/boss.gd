@@ -57,6 +57,10 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD, GUARD, STAGGERED, AERIAL }
 @export var roar_duration: float = 2.0
 
 const HIT_FLASH_TIME := 0.12
+const CHAIN_CHANCE := 0.72
+## Người chơi niệm quá lâu chừng này thì Boss cắt ngang; sau đó nghỉ CAST_PUNISH_COOLDOWN.
+const CAST_PUNISH_DELAY := 0.35
+const CAST_PUNISH_COOLDOWN := 6.0
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"strafe_left", &"strafe_right", &"sky_hover", &"sky_idle"
 ]
@@ -105,6 +109,9 @@ var _chill_multiplier: float = 1.0
 var _chill_left: float = 0.0
 var _last_attack: BossAttack
 var _repeat_count: int = 0
+var _chained: bool = false
+var _cast_seen: float = 0.0
+var _punish_cd: float = 0.0
 
 # Chiến thuật, nội tại & Poise.
 var _clock: float = 0.0
@@ -195,6 +202,8 @@ func apply_profile(p: BossProfile) -> void:
 	_reposition_cd = 0.0
 	_support_cd = 0.0
 	_evade_cd = 0.0
+	_punish_cd = 0.0
+	_cast_seen = 0.0
 	_aerial_mode = false
 	_aerial_land_left = 0.0
 	_clear_chill()
@@ -237,6 +246,7 @@ func _physics_process(delta: float) -> void:
 	_reposition_cd = maxf(_reposition_cd - step_delta, 0.0)
 	_support_cd = maxf(_support_cd - step_delta, 0.0)
 	_evade_cd = maxf(_evade_cd - step_delta, 0.0)
+	_punish_cd = maxf(_punish_cd - step_delta, 0.0)
 	if _chill_left > 0.0 and _state != State.DEAD:
 		_chill_left = maxf(_chill_left - step_delta, 0.0)
 		if _chill_left <= 0.0:
@@ -352,6 +362,8 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		if repo:
 			_start_attack(repo, target, flat)
 			return
+	if _try_punish_cast(delta, ctx, target, flat):
+		return
 	if _think_left <= 0.0 and _is_facing(flat, 0.55):
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
@@ -387,11 +399,25 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 	_play(&"sky_idle" if _has_clip(&"sky_idle") else &"sky_hover", 1.0)
 
 	_think_left -= delta
+	var ctx := _build_ai_context(target, dist)
+	if _try_punish_cast(delta, ctx, target, flat):
+		return
 	if _think_left <= 0.0 and _is_facing(flat, 0.65):
-		var ctx := _build_ai_context(target, dist)
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
 			_start_attack(chosen, target, flat)
+
+
+func _try_punish_cast(delta: float, ctx: BossAI.Context, target: Node3D, flat: Vector3) -> bool:
+	_cast_seen = _cast_seen + delta if ctx.player_casting else 0.0
+	if _cast_seen < CAST_PUNISH_DELAY or _punish_cd > 0.0 or not _is_facing(flat, 0.55):
+		return false
+	var chosen := BossAI.choose_interrupt(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
+	if chosen == null:
+		return false
+	_punish_cd = CAST_PUNISH_COOLDOWN
+	_start_attack(chosen, target, flat)
+	return true
 
 
 func _tick_guard(delta: float, target: Node3D, flat: Vector3) -> void:
@@ -514,6 +540,8 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 	_repeat_count = _repeat_count + 1 if attack == _last_attack else 1
 	_last_attack = attack
 	_attack = attack
+	_chained = false
+	_cast_seen = 0.0
 	_state = State.ATTACK
 	_time_scale = _base_time_scale() * _chill_multiplier
 	_attack_time = 0.0
@@ -840,9 +868,12 @@ func _finish_attack(target: Node3D = null, flat: Vector3 = Vector3.ZERO, dist: f
 	_telegraph.clear()
 	_set_glow(0.0)
 	_set_vulnerable(false)
-	if finished and finished.follow_up != null and target != null and not _pending_enrage:
-		if dist >= finished.follow_up.min_range and dist <= finished.follow_up.max_range and _rng.randf() < 0.72:
-			_start_attack(finished.follow_up, target, flat)
+	# Chỉ nối một đòn: chuỗi 3 đòn có thể lấy gần hết máu người chơi.
+	if finished and not _chained and target != null and not _pending_enrage:
+		var next := finished.follow_up
+		if BossAI.can_chain(next, attacks, _build_ai_context(target, dist)) and _rng.randf() < CHAIN_CHANCE:
+			_start_attack(next, target, flat)
+			_chained = true
 			return
 	if finished and finished.id == &"sky_dive" and _aerial_mode:
 		_aerial_land_left = 2.6  # Sau bổ nhào, Thiên Khôi nghỉ ngắn dưới đất để Player đánh cận chiến.

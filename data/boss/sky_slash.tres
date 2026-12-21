@@ -1,5 +1,6 @@
-[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="BossAttack" load_steps=3 format=3]
 
+[ext_resource type="Resource" path="res://data/boss/sky_dive.tres" id="9_next"]
 [ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_attack"]
 
 [resource]
@@ -29,3 +30,4 @@ projectile_speed = 22.0
 projectile_spread_deg = 28.0
 projectile_radius = 0.42
 projectile_color = Color(1, 0.8, 0.24, 1)
+follow_up = ExtResource("9_next")
