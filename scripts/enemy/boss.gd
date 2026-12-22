@@ -57,22 +57,6 @@ enum State { IDLE, CHASE, ATTACK, ROAR, DEAD, GUARD, STAGGERED, AERIAL }
 @export var roar_duration: float = 2.0
 
 const HIT_FLASH_TIME := 0.12
-const CHAIN_CHANCE := 0.72
-## Người chơi niệm quá lâu chừng này thì Boss cắt ngang; sau đó nghỉ CAST_PUNISH_COOLDOWN.
-const CAST_PUNISH_DELAY := 0.35
-const CAST_PUNISH_COOLDOWN := 6.0
-## Đạn đón đầu một phần để vẫn né được bằng cách đổi hướng.
-const LEAD_STRENGTH := 0.6
-const LEAD_MAX_YAW := deg_to_rad(20.0)
-## Đòn trễ: giơ tay chậm lại rồi bung ở tốc độ thường DELAY_SNAP giây (theo clip) trước khi trúng.
-const DELAY_CHANCE := 0.35
-const DELAY_FACTOR := 0.55
-const DELAY_SNAP := 0.3
-## Chống thả diều: ở xa hơn KITE_DIST quá KITE_TIME thì Boss tăng tốc rồi dùng đòn áp sát.
-const KITE_DIST := 9.0
-const KITE_TIME := 4.0
-const KITE_SPEED_MULT := 1.7
-const KITE_MAX_SPEED := 7.5  ## Thấp hơn tốc độ chạy của người chơi (8) để vẫn thoát được.
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"strafe_left", &"strafe_right", &"sky_hover", &"sky_idle"
 ]
@@ -121,11 +105,7 @@ var _chill_multiplier: float = 1.0
 var _chill_left: float = 0.0
 var _last_attack: BossAttack
 var _repeat_count: int = 0
-var _chained: bool = false
-var _cast_seen: float = 0.0
-var _punish_cd: float = 0.0
-var _windup_factor: float = 1.0
-var _kite_time: float = 0.0
+var tactics := BossTactics.new()
 
 # Chiến thuật, nội tại & Poise.
 var _clock: float = 0.0
@@ -216,9 +196,7 @@ func apply_profile(p: BossProfile) -> void:
 	_reposition_cd = 0.0
 	_support_cd = 0.0
 	_evade_cd = 0.0
-	_punish_cd = 0.0
-	_cast_seen = 0.0
-	_kite_time = 0.0
+	tactics.reset()
 	_aerial_mode = false
 	_aerial_land_left = 0.0
 	_clear_chill()
@@ -261,7 +239,7 @@ func _physics_process(delta: float) -> void:
 	_reposition_cd = maxf(_reposition_cd - step_delta, 0.0)
 	_support_cd = maxf(_support_cd - step_delta, 0.0)
 	_evade_cd = maxf(_evade_cd - step_delta, 0.0)
-	_punish_cd = maxf(_punish_cd - step_delta, 0.0)
+	tactics.tick(step_delta)
 	if _chill_left > 0.0 and _state != State.DEAD:
 		_chill_left = maxf(_chill_left - step_delta, 0.0)
 		if _chill_left <= 0.0:
@@ -282,6 +260,7 @@ func _physics_process(delta: float) -> void:
 		dist = flat.length()
 
 	_tick_passive_traits(step_delta, target, dist)
+	tactics.watch_cover(self, step_delta, target)
 
 	match _state:
 		State.IDLE:
@@ -308,7 +287,7 @@ func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
 
 func _sync_hit_stop_anim() -> void:
 	if _anim:
-		var base_speed := _time_scale * _windup_factor if _state == State.ATTACK else 1.0
+		var base_speed := _time_scale * tactics.windup_factor if _state == State.ATTACK else 1.0
 		_anim.speed_scale = base_speed * (_hit_stop.scale if _hit_stop.left > 0.0 else 1.0)
 
 
@@ -349,9 +328,10 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 	if _aerial_land_left > 0.0:
 		_aerial_land_left = maxf(_aerial_land_left - delta, 0.0)
 
+	if tactics.hunt_cover(self, delta, target):
+		return
 	var ctx := _build_ai_context(target, dist)
-	_kite_time = _kite_time + delta if dist > KITE_DIST else 0.0
-	var kiting := _kite_time >= KITE_TIME
+	var kiting := tactics.track_kite(delta, dist)
 	var move := Vector3.ZERO
 	var strafe := BossAI.strafe_sign(_clock, get_instance_id() & 255)
 	if dist > stop_distance * _scale_ratio * 1.15:
@@ -360,7 +340,7 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 			var tangent := Vector3(-desired.z, 0.0, desired.x) * strafe
 			desired = (desired * 0.78 + tangent * 0.45).normalized()
 		var steered := BossAI.steer_around_obstacles(global_position, desired, _space_state(), [get_rid()])
-		move = steered * (minf(_speed() * KITE_SPEED_MULT, KITE_MAX_SPEED) if kiting else _speed())
+		move = steered * (tactics.kite_speed(_speed()) if kiting else _speed())
 		_play(&"run" if _phase > 1 else &"walk", 1.0 if _phase > 1 else 1.1)
 	elif dist < personal_space * _scale_ratio:
 		move = -flat.normalized() * retreat_speed
@@ -379,19 +359,15 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		if repo:
 			_start_attack(repo, target, flat)
 			return
-	if _try_punish_cast(delta, ctx, target, flat):
+	if tactics.try_punish_cast(self, delta, ctx, target, flat):
 		return
-	if kiting and _is_facing(flat, 0.55):
-		var closer := BossAI.choose_skill(BossAI.gap_closers(attacks), ctx, _last_attack, _repeat_count, _rng.randf())
-		if closer:
-			_kite_time = 0.0
-			_start_attack(closer, target, flat)
-			return
+	if kiting and _is_facing(flat, 0.55) and tactics.try_gap_close(self, ctx, target, flat):
+		return
 	if _think_left <= 0.0 and _is_facing(flat, 0.55):
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
 			_start_attack(chosen, target, flat)
-			if _can_delay(chosen) and _rng.randf() < DELAY_CHANCE:
+			if tactics.can_delay(chosen) and _rng.randf() < BossTactics.DELAY_CHANCE:
 				_delay_windup()
 
 
@@ -425,24 +401,12 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 
 	_think_left -= delta
 	var ctx := _build_ai_context(target, dist)
-	if _try_punish_cast(delta, ctx, target, flat):
+	if tactics.try_punish_cast(self, delta, ctx, target, flat):
 		return
 	if _think_left <= 0.0 and _is_facing(flat, 0.65):
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
 			_start_attack(chosen, target, flat)
-
-
-func _try_punish_cast(delta: float, ctx: BossAI.Context, target: Node3D, flat: Vector3) -> bool:
-	_cast_seen = _cast_seen + delta if ctx.player_casting else 0.0
-	if _cast_seen < CAST_PUNISH_DELAY or _punish_cd > 0.0 or not _is_facing(flat, 0.55):
-		return false
-	var chosen := BossAI.choose_interrupt(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
-	if chosen == null:
-		return false
-	_punish_cd = CAST_PUNISH_COOLDOWN
-	_start_attack(chosen, target, flat)
-	return true
 
 
 func _tick_guard(delta: float, target: Node3D, flat: Vector3) -> void:
@@ -565,9 +529,7 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 	_repeat_count = _repeat_count + 1 if attack == _last_attack else 1
 	_last_attack = attack
 	_attack = attack
-	_chained = false
-	_cast_seen = 0.0
-	_windup_factor = 1.0
+	tactics.begin_attack()
 	_state = State.ATTACK
 	_time_scale = _base_time_scale() * _chill_multiplier
 	_attack_time = 0.0
@@ -595,24 +557,17 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 		_play_clip(&"slam", _time_scale)
 
 
-## Chỉ đòn cận chiến do Boss tự chọn mới được trễ; đòn cắt ngang và đòn nối giữ nhịp gốc.
-func _can_delay(a: BossAttack) -> bool:
-	return a.melee_enabled and a.damage > 0.0 and a.hit_times[0] > DELAY_SNAP * 2.0  # đòn nhảy có mốc 0 nên tự bị loại
-
-
 func _delay_windup() -> void:
-	_windup_factor = DELAY_FACTOR
+	tactics.windup_factor = BossTactics.DELAY_FACTOR
 	if _anim:
-		_anim.speed_scale = _time_scale * _windup_factor
+		_anim.speed_scale = _time_scale * tactics.windup_factor
 
 
 func _tick_attack(delta: float, target: Node3D, flat: Vector3, dist: float) -> void:
 	var a := _attack
-	if _windup_factor < 1.0 and _attack_time >= a.hit_times[0] - DELAY_SNAP:
-		_windup_factor = 1.0
-		if _anim:
-			_anim.speed_scale = _time_scale
-	_attack_time += delta * _time_scale * _windup_factor
+	if tactics.end_delay(_attack_time, a.hit_times[0]) and _anim:
+		_anim.speed_scale = _time_scale
+	_attack_time += delta * _time_scale * tactics.windup_factor
 	var first_hit := _expected_first_hit(a)
 	var last_hit := _hit_base + a.hit_times[a.hit_times.size() - 1] + a.active
 
@@ -726,6 +681,7 @@ func _update_hits(a: BossAttack, delta: float, target: Node3D) -> void:
 				_fire_projectiles(a, dmg)
 			if a.skill_kind == BossAttack.SkillKind.REPOSITION and profile and profile.trait_kind == BossProfile.TraitKind.FROST_DOMAIN:
 				_spawn_chill_field(global_position)
+			tactics.resolve_smash(self)
 			_hit_left = a.active
 			_next_hit += 1
 	if _hit_left > 0.0:
@@ -849,7 +805,7 @@ func _fire_projectiles(a: BossAttack, dmg: float) -> void:
 	var body_target := tgt as CharacterBody3D
 	if body_target:
 		lead = BossAI.lead_yaw(spawn_pos, body_target.global_position, body_target.velocity,
-			a.projectile_speed, LEAD_STRENGTH, LEAD_MAX_YAW)
+			a.projectile_speed, BossTactics.LEAD_STRENGTH, BossTactics.LEAD_MAX_YAW)
 	for i in count:
 		var yaw := lead if count == 1 else lead + lerpf(-half_spread, half_spread, float(i) / float(count - 1))
 		var proj := BossProjectile.new()
@@ -914,13 +870,8 @@ func _finish_attack(target: Node3D = null, flat: Vector3 = Vector3.ZERO, dist: f
 	_telegraph.clear()
 	_set_glow(0.0)
 	_set_vulnerable(false)
-	# Chỉ nối một đòn: chuỗi 3 đòn có thể lấy gần hết máu người chơi.
-	if finished and not _chained and target != null and not _pending_enrage:
-		var next := finished.follow_up
-		if BossAI.can_chain(next, attacks, _build_ai_context(target, dist)) and _rng.randf() < CHAIN_CHANCE:
-			_start_attack(next, target, flat)
-			_chained = true
-			return
+	if tactics.try_chain(self, finished, target, flat, dist):
+		return
 	if finished and finished.id == &"sky_dive" and _aerial_mode:
 		_aerial_land_left = 2.6  # Sau bổ nhào, Thiên Khôi nghỉ ngắn dưới đất để Player đánh cận chiến.
 	_state = State.AERIAL if (_aerial_mode and _aerial_land_left <= 0.0 and _chill_left <= 0.0) else State.CHASE
@@ -1159,7 +1110,7 @@ func apply_chill(multiplier: float, duration: float) -> void:
 	_chill_left = maxf(_chill_left, duration)
 	_time_scale = _base_time_scale() * _chill_multiplier
 	if _anim and _state == State.ATTACK:
-		_anim.speed_scale = _time_scale * _windup_factor
+		_anim.speed_scale = _time_scale * tactics.windup_factor
 	_refresh_overlay()
 	if not was_chilled:
 		chill_changed.emit(true)
@@ -1171,7 +1122,7 @@ func _clear_chill() -> void:
 	_chill_multiplier = 1.0
 	_time_scale = _base_time_scale()
 	if _anim and _state == State.ATTACK:
-		_anim.speed_scale = _time_scale * _windup_factor
+		_anim.speed_scale = _time_scale * tactics.windup_factor
 	_refresh_overlay()
 	if was_chilled:
 		chill_changed.emit(false)
