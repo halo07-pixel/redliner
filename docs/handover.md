@@ -17,7 +17,7 @@
 - Đã chạy: 198 script broken 0, audio 0 unknown, 74/74 test qua. CHƯA chơi thử.
 - Đợt 2 (chưa duyệt): đạn đón đầu, đòn trễ, chống thả diều.
 
-## Boss thông minh hơn — đợt 2 (2026-12-22, nhánh `feature/boss-depth`, CHƯA gộp)
+## Boss thông minh hơn — đợt 2 (2026-12-22, nhánh `feature/boss-depth`, đã gộp `main` 2026-12-22)
 - Đạn đón đầu 60%, lệch tối đa 20°; mục tiêu đứng yên thì bắn như cũ.
 - Đòn trễ: 35% đòn cận chiến do Boss tự chọn giơ tay ở 55% tốc độ, bung nhịp thường 0.3 s cuối. Đòn cắt ngang, đòn nối, đòn nhảy không trễ.
 - Chống thả diều: xa hơn 9 m quá 4 s thì đuổi nhanh ×1.7 (trần 7.5) và lao/bổ nhào khi vào tầm (không áp dụng lúc Thiên Khôi bay).
