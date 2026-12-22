@@ -2,7 +2,8 @@ class_name BossTactics
 extends RefCounted
 ## Chiến thuật đối phó Player của một Boss: nối đòn, cắt ngang khi niệm, đòn trễ, chống thả diều,
 ## (Thiết Khôi) phạt nấp cột: đi tới đập vỡ cột người chơi đang nấp rồi phát sóng xung kích,
-## và (Băng Vệ) trụ băng để sống lâu thì thả vùng băng dưới chân người chơi.
+## (Băng Vệ) trụ băng để sống lâu thì thả vùng băng dưới chân người chơi,
+## và (Thiên Khôi) lướt né khi người chơi niệm, lượn khó đoán, áp sát khi bị thả diều lúc bay.
 ## Giữ trạng thái riêng; `Boss` vẫn là nơi ra đòn và di chuyển.
 
 const CHAIN_CHANCE := 0.72
@@ -40,6 +41,24 @@ const PULSE_RADIUS := 3.0  ## Chạy bộ (8 m/s) thoát ra trong khoảng một
 const PULSE_DURATION := 2.5
 const PULSE_FLASH_SCALE := 1.35
 const PULSE_FLASH_TIME := 0.4
+## Thiên Khôi lướt né: người chơi niệm đủ DODGE_DELAY thì lướt ngang, sau đó hồi DODGE_COOLDOWN.
+const DODGE_DELAY := 0.25
+const DODGE_COOLDOWN := 3.0
+const DODGE_TIME := 0.3
+const DODGE_SPEED := 12.0
+const ORBIT_FLIP := Vector2(1.2, 3.0)  ## (ngắn nhất, dài nhất) giữa hai lần đổi chiều lượn
+const ORBIT_HEIGHT := Vector2(-1.0, 1.4)  ## Độ cao lệch so với độ cao bay chuẩn
+## Đang bay mà người chơi ở xa hơn AIR_KITE_DIST quá AIR_KITE_TIME thì lao thẳng tới.
+const AIR_KITE_DIST := 14.0
+const AIR_KITE_TIME := 2.5
+const AIR_KITE_SPEED := 10.0
+## Bổ nhào đón đầu một phần quãng người chơi sẽ chạy, chặn ở DIVE_LEAD_MAX để đổi hướng là né được.
+const DIVE_ID := &"sky_dive"
+const DIVE_LEAD_STRENGTH := 0.6
+const DIVE_LEAD_MAX := 6.0
+const DIVE_REST := 1.6  ## Đứng dưới đất sau bổ nhào: cửa sổ để người chơi đánh cận chiến.
+## Chiêu chỉ nối đòn từ giai đoạn 2.
+const LATE_CHAIN_ID := &"sky_barrage"
 
 var chained: bool = false
 var cast_seen: float = 0.0
@@ -53,6 +72,13 @@ var hunting: DestructibleProp  ## Cột Boss đang đi tới
 var smashing: DestructibleProp  ## Cột sẽ vỡ khi đòn đang đánh tới mốc trúng
 var pulse_cd: float = 0.0
 var pulse_field: BossHazard
+var dodge_cd: float = 0.0
+var dodge_left: float = 0.0
+var orbit_sign: float = 1.0
+var orbit_height: float = 0.0
+var _dodge_seen: float = 0.0
+var _dodge_dir: Vector3
+var _orbit_left: float = 0.0
 var _hunt_time: float = 0.0
 
 
@@ -68,6 +94,11 @@ func reset() -> void:
 	smashing = null
 	pulse_cd = 0.0
 	pulse_field = null
+	dodge_cd = 0.0
+	dodge_left = 0.0
+	_dodge_seen = 0.0
+	orbit_height = 0.0
+	_orbit_left = 0.0
 
 
 func begin_attack() -> void:
@@ -75,12 +106,14 @@ func begin_attack() -> void:
 	cast_seen = 0.0
 	windup_factor = 1.0
 	smashing = null
+	dodge_left = 0.0
 
 
 func tick(delta: float) -> void:
 	punish_cd = maxf(punish_cd - delta, 0.0)
 	smash_cd = maxf(smash_cd - delta, 0.0)
 	pulse_cd = maxf(pulse_cd - delta, 0.0)
+	dodge_cd = maxf(dodge_cd - delta, 0.0)
 
 
 func track_kite(delta: float, dist: float) -> bool:
@@ -117,6 +150,8 @@ func try_punish_cast(boss: Boss, delta: float, ctx: BossAI.Context, target: Node
 ## Chỉ nối một đòn: chuỗi 3 đòn có thể lấy gần hết máu người chơi.
 func try_chain(boss: Boss, finished: BossAttack, target: Node3D, flat: Vector3, dist: float) -> bool:
 	if finished == null or chained or target == null or boss._pending_enrage:
+		return false
+	if finished.id == LATE_CHAIN_ID and boss._phase < 2:
 		return false
 	var next := finished.follow_up
 	if not BossAI.can_chain(next, boss.attacks, boss._build_ai_context(target, dist)) or boss._rng.randf() >= CHAIN_CHANCE:
@@ -265,3 +300,58 @@ func pulse_crystals(boss: Boss, target: Node3D) -> void:
 ## Vùng băng của trụ không tính vào giới hạn hazard khi Boss chọn chiêu triệu hồi.
 func hazard_count(boss: Boss) -> int:
 	return boss._active_hazards.size() - (1 if is_instance_valid(pulse_field) and boss._active_hazards.has(pulse_field) else 0)
+
+
+static func is_sky(boss: Boss) -> bool:
+	return boss.profile != null and boss.profile.trait_kind == BossProfile.TraitKind.SKY_SERAPH
+
+
+## Trả về true khi đang lướt né (đã tự đặt vận tốc trong khung này).
+func dodge(boss: Boss, delta: float, ctx: BossAI.Context, flat: Vector3) -> bool:
+	if not is_sky(boss):
+		return false
+	_dodge_seen = _dodge_seen + delta if ctx.player_casting else 0.0
+	if dodge_left <= 0.0:
+		# Đang bị Băng Ngục làm chậm thì không né được.
+		if _dodge_seen < DODGE_DELAY or dodge_cd > 0.0 or boss._chill_left > 0.0:
+			return false
+		var side := flat.cross(Vector3.UP).normalized() * (1.0 if boss._rng.randf() < 0.5 else -1.0)
+		var origin := boss.global_position
+		if BossAI.steer_around_obstacles(origin, side, boss._space_state(), [boss.get_rid()]).dot(side) < 0.99:
+			side = -side  # bên đó vướng, lướt bên còn lại
+		_dodge_dir = side
+		dodge_left = DODGE_TIME
+		dodge_cd = DODGE_COOLDOWN
+	dodge_left -= delta
+	boss.velocity.x = _dodge_dir.x * DODGE_SPEED
+	boss.velocity.z = _dodge_dir.z * DODGE_SPEED
+	if boss._has_clip(&"sky_dash"):
+		boss._play(&"sky_dash", 1.2)
+	return true
+
+
+## Chiều lượn (-1 / 1). Boss khác giữ nhịp cố định cũ; Thiên Khôi đổi chiều và độ cao ngẫu nhiên.
+func orbit(boss: Boss, delta: float, seed_val: int) -> float:
+	if not is_sky(boss):
+		return BossAI.strafe_sign(boss._clock, seed_val)
+	_orbit_left -= delta
+	if _orbit_left <= 0.0:
+		_orbit_left = boss._rng.randf_range(ORBIT_FLIP.x, ORBIT_FLIP.y)
+		orbit_sign = -orbit_sign
+		orbit_height = boss._rng.randf_range(ORBIT_HEIGHT.x, ORBIT_HEIGHT.y)
+	return orbit_sign
+
+
+func air_kiting(delta: float, dist: float) -> bool:
+	kite_time = kite_time + delta if dist > AIR_KITE_DIST else 0.0
+	return kite_time >= AIR_KITE_TIME
+
+
+## Vector từ Boss tới điểm nhảy xuống, cộng đón đầu nếu là bổ nhào.
+func jump_aim(a: BossAttack, target: Node3D, flat: Vector3) -> Vector3:
+	var body_target := target as CharacterBody3D
+	if a.id != DIVE_ID or body_target == null:
+		return flat
+	var air_time := 2.0 * a.launch_velocity / ProjectSettings.get_setting("physics/3d/default_gravity") as float
+	var lead := Vector3(body_target.velocity.x, 0.0, body_target.velocity.z) * air_time * DIVE_LEAD_STRENGTH
+	return flat + lead.limit_length(DIVE_LEAD_MAX)
