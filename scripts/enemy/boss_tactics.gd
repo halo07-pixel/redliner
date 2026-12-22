@@ -1,7 +1,8 @@
 class_name BossTactics
 extends RefCounted
 ## Chiến thuật đối phó Player của một Boss: nối đòn, cắt ngang khi niệm, đòn trễ, chống thả diều,
-## và (Thiết Khôi) phạt nấp cột: đi tới đập vỡ cột người chơi đang nấp rồi phát sóng xung kích.
+## (Thiết Khôi) phạt nấp cột: đi tới đập vỡ cột người chơi đang nấp rồi phát sóng xung kích,
+## và (Băng Vệ) trụ băng để sống lâu thì thả vùng băng dưới chân người chơi.
 ## Giữ trạng thái riêng; `Boss` vẫn là nơi ra đòn và di chuyển.
 
 const CHAIN_CHANCE := 0.72
@@ -32,6 +33,13 @@ const SMASH_GIVE_UP := 6.0
 const SMASH_ATTACK := &"slam"
 const SMASH_SHOCK_DAMAGE := 18.0
 const SMASH_SHOCK_SPEED := 11.0
+## Trụ băng sống đủ CRYSTAL_MATURE thì cứ PULSE_INTERVAL lại thả một vùng băng (chung một nhịp cho mọi trụ).
+const CRYSTAL_MATURE := 4.0
+const PULSE_INTERVAL := 4.0
+const PULSE_RADIUS := 3.0  ## Chạy bộ (8 m/s) thoát ra trong khoảng một nhịp sát thương.
+const PULSE_DURATION := 2.5
+const PULSE_FLASH_SCALE := 1.35
+const PULSE_FLASH_TIME := 0.4
 
 var chained: bool = false
 var cast_seen: float = 0.0
@@ -43,6 +51,8 @@ var smash_count: int = 0
 var smash_cd: float = 0.0
 var hunting: DestructibleProp  ## Cột Boss đang đi tới
 var smashing: DestructibleProp  ## Cột sẽ vỡ khi đòn đang đánh tới mốc trúng
+var pulse_cd: float = 0.0
+var pulse_field: BossHazard
 var _hunt_time: float = 0.0
 
 
@@ -56,6 +66,8 @@ func reset() -> void:
 	smash_cd = 0.0
 	hunting = null
 	smashing = null
+	pulse_cd = 0.0
+	pulse_field = null
 
 
 func begin_attack() -> void:
@@ -68,6 +80,7 @@ func begin_attack() -> void:
 func tick(delta: float) -> void:
 	punish_cd = maxf(punish_cd - delta, 0.0)
 	smash_cd = maxf(smash_cd - delta, 0.0)
+	pulse_cd = maxf(pulse_cd - delta, 0.0)
 
 
 func track_kite(delta: float, dist: float) -> bool:
@@ -223,3 +236,32 @@ func _find_cover(boss: Boss, target: Node3D) -> DestructibleProp:
 func _is_near(target: Node3D, prop: DestructibleProp) -> bool:
 	var d := Vector2(target.global_position.x - prop.global_position.x, target.global_position.z - prop.global_position.z)
 	return d.length() - prop.prop_size.x * 0.5 <= HIDE_NEAR
+
+
+func pulse_crystals(boss: Boss, target: Node3D) -> void:
+	if pulse_cd > 0.0 or target == null or boss.get_parent() == null:
+		return
+	var mature: Array[BossHazard] = []
+	for hz in boss._active_hazards:
+		if is_instance_valid(hz) and hz.kind == BossHazard.Kind.FROST_CRYSTAL and not hz._broken \
+				and hz._age >= CRYSTAL_MATURE:
+			mature.append(hz)
+	if mature.is_empty():
+		return
+	pulse_cd = PULSE_INTERVAL
+	pulse_field = BossHazard.new()
+	boss.get_parent().add_child(pulse_field)
+	# Đặt ở độ cao mặt đất của trụ băng, không theo người chơi đang nhảy hay bay.
+	var at := Vector3(target.global_position.x, mature[0].global_position.y, target.global_position.z)
+	pulse_field.setup_chill_field(boss, at, PULSE_RADIUS, PULSE_DURATION, boss.glow_color)
+	boss._track_hazard(pulse_field)
+	# Trụ phình lên để người chơi thấy vùng băng đến từ đâu.
+	for hz in mature:
+		hz.scale = Vector3.ONE * PULSE_FLASH_SCALE
+		hz.create_tween().tween_property(hz, "scale", Vector3.ONE, PULSE_FLASH_TIME)
+	boss.tactical_cue.emit(&"summon")
+
+
+## Vùng băng của trụ không tính vào giới hạn hazard khi Boss chọn chiêu triệu hồi.
+func hazard_count(boss: Boss) -> int:
+	return boss._active_hazards.size() - (1 if is_instance_valid(pulse_field) and boss._active_hazards.has(pulse_field) else 0)

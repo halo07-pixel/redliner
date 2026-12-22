@@ -3,7 +3,7 @@ extends Node3D
 ## Thực thể hỗ trợ & nguy hiểm trên đấu trường do Boss triệu hồi:
 ## - SHOCKWAVE_RING: Sóng chấn động lan mặt sàn (nhảy hoặc bay Phong Thăng để né).
 ## - FROST_CRYSTAL: Trụ băng cộng hưởng có Health + Hurtbox (layer 4) giảm sát thương Boss; phá vỡ sẽ phản nổ lên Boss!
-## - CHILL_FIELD: Vùng sương lạnh mặt sàn làm chậm Player đứng dưới đất.
+## - CHILL_FIELD: Vùng sương lạnh mặt sàn gây sát thương nhỏ liên tục cho Player đứng dưới đất.
 ## - SOLAR_ORB: Cầu vệ tinh bay quanh Thiên Khôi tự bắn đạn vàng xen kẽ.
 ## - LIGHT_BEAM_SWEEP: Tia quang năng quét ngang tầm thấp buộc Player nhảy/bay hoặc lướt Q.
 ## Tất cả tự thêm vào group `boss_hazard` để ArenaDirector.reset_encounter() dọn sạch.

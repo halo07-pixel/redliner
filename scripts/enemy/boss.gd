@@ -261,6 +261,7 @@ func _physics_process(delta: float) -> void:
 
 	_tick_passive_traits(step_delta, target, dist)
 	tactics.watch_cover(self, step_delta, target)
+	tactics.pulse_crystals(self, target)
 
 	match _state:
 		State.IDLE:
@@ -952,7 +953,7 @@ func _build_ai_context(target: Node3D, flat_dist: float) -> BossAI.Context:
 	ctx.support_cooldown = _support_cd
 	ctx.aerial_mode = _aerial_mode
 	ctx.phase = _phase
-	ctx.active_hazards = _active_hazards.size()
+	ctx.active_hazards = tactics.hazard_count(self)
 	return ctx
 
 
