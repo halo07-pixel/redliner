@@ -260,6 +260,7 @@ func _physics_process(delta: float) -> void:
 		dist = flat.length()
 
 	_tick_passive_traits(step_delta, target, dist)
+	tactics.watch_cover(self, step_delta, target)
 
 	match _state:
 		State.IDLE:
@@ -327,6 +328,8 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 	if _aerial_land_left > 0.0:
 		_aerial_land_left = maxf(_aerial_land_left - delta, 0.0)
 
+	if tactics.hunt_cover(self, delta, target):
+		return
 	var ctx := _build_ai_context(target, dist)
 	var kiting := tactics.track_kite(delta, dist)
 	var move := Vector3.ZERO
@@ -678,6 +681,7 @@ func _update_hits(a: BossAttack, delta: float, target: Node3D) -> void:
 				_fire_projectiles(a, dmg)
 			if a.skill_kind == BossAttack.SkillKind.REPOSITION and profile and profile.trait_kind == BossProfile.TraitKind.FROST_DOMAIN:
 				_spawn_chill_field(global_position)
+			tactics.resolve_smash(self)
 			_hit_left = a.active
 			_next_hit += 1
 	if _hit_left > 0.0:

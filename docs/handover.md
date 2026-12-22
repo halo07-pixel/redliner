@@ -3,6 +3,14 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## VIỆC TIẾP THEO: Boss đợt 3 (duyệt 2026-12-22; người dùng thấy boss "dễ vừa")
+- Mục 1, `feature/boss-tactics-split` (đã push, CHƯA gộp): tách chiến thuật sang `scripts/enemy/boss_tactics.gd`, không đổi hành vi. 74/74 test qua.
+- Mục 2, `feature/boss-iron-cover` (tách từ mục 1, đã push, CHƯA gộp): Thiết Khôi phạt nấp đại trụ. Nấp cách mép trụ <= 4 m đủ 2 s (đồng hồ lùi dần khi hở) thì Boss tới đập vỡ trụ, phát sóng xung kích 18 sát thương (x1.5 giai đoạn 2), nhảy để né. Tối đa 3 lần/trận, hồi 15 s. Trụ đỡ vòm cũng tính là đại trụ.
+- Đã chạy: 200 script broken 0, audio 0 unknown, 75/75 test qua. Thử trên `world.tscn` (AI tự do, người chơi đứng yên): 4/6 trụ bị phá bằng đòn phạt nấp, 2 trụ vỡ do đòn khác. CHƯA chơi thử cảm giác; chưa xem Forward+.
+- Chờ người dùng chơi thử rồi mới làm mục 3: trụ băng sống quá lâu thì thả vùng băng dưới chân người chơi.
+- Bỏ: cơ chế vòm cho Thiên Khôi (Ember Citadel không có `CollapsibleArch`).
+- Ghi nhận, chưa sửa: ở khoảng 3.7 m Thiết Khôi giai đoạn 1 không có đòn cắt ngang nào hợp tầm.
+
 ## Cân lại độ khó Boss (2026-12-21, nhánh `feature/boss-tuning`, tách từ `fix/debris-fade`, đã gộp `main` 2026-12-22)
 - Máu: Thiết Khôi 420→1050, Băng Vệ 460→1150, Thiên Khôi 520→1300 (khoảng 4 phép cấp 3 mỗi Boss).
 - Tốc độ đuổi: 3.1→3.7, 3.2→3.8, 3.6→4.3. Thời gian nghĩ giữa đòn: 0.55–1.15 s → 0.35–0.75 s. Sát thương giữ nguyên.
