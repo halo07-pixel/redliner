@@ -1,5 +1,6 @@
 extends SceneTree
-## Thiên Khôi khó hơn: lướt né khi người chơi niệm, lượn khó đoán, áp sát khi bay.
+## Thiên Khôi khó hơn: lướt né, lượn khó đoán, áp sát khi bay, bổ nhào đón đầu và đáp đúng vòng báo,
+## loạt đạn nối bổ nhào ở giai đoạn 2.
 ## godot --headless --path . --fixed-fps 60 -s tests/boss_sky_test.gd
 
 var _failed: int = 0
@@ -125,5 +126,65 @@ func _run() -> void:
 	_check(_flat_speed() > slow + 2.0 and _flat_speed() <= BossTactics.AIR_KITE_SPEED + 0.1,
 		"ap sat khi bi tha dieu (%.1f -> %.1f)" % [slow, _flat_speed()])
 
+	await _test_skills()
+
 	print("boss_sky_test: ", "OK" if _failed == 0 else "%d FAIL" % _failed)
 	quit(0 if _failed == 0 else 1)
+
+
+## Bổ nhào thật tới khi đáp; trả về (tâm vòng báo lúc bật nhảy, điểm đáp).
+func _dive(height: float, player_vel: Vector3) -> Array[Vector3]:
+	_stage(10.0, height > 0.0)
+	_boss._phase = 2
+	_boss.global_position = Vector3(0.0, height, 0.0)
+	(_player as CharacterBody3D).velocity = player_vel
+	var dive := load("res://data/boss/sky_dive.tres") as BossAttack
+	_boss._start_attack(dive, _player, _player.global_position)
+	var mark := Vector3.ZERO
+	for i in 400:
+		await physics_frame
+		if not _boss._launched:
+			mark = _boss._jump_point
+		if _boss._landed:
+			break
+	(_player as CharacterBody3D).velocity = Vector3.ZERO
+	return [mark, _boss.global_position]
+
+
+func _test_skills() -> void:
+	for height: float in [0.0, 4.4]:
+		var r := await _dive(height, Vector3.ZERO)
+		_check(absf(r[0].y) < 0.05, "vong bao nam tren dat (cao %.1f: %s)" % [height, r[0]])
+		_check(r[0].distance_to(r[1]) < 0.5, "dap dung vong bao (cao %.1f lech %.2f)" % [height, r[0].distance_to(r[1])])
+		_check(absf(r[0].x) < 0.05, "dung yen thi khong don dau")
+		var moving := await _dive(height, Vector3(8.0, 0.0, 0.0))
+		_check(moving[0].x > 2.0 and moving[0].x <= BossTactics.DIVE_LEAD_MAX + 0.05, "don dau phia nguoi choi chay (%s)" % moving[0])
+		_check(moving[0].distance_to(moving[1]) < 0.5, "don dau van dap dung vong bao")
+	_stage(10.0, false)
+	var walker := _player as CharacterBody3D
+	walker.velocity = Vector3(40.0, 0.0, 0.0)
+	var flat := Vector3(0.0, 0.0, -10.0)
+	var aim := _boss.tactics.jump_aim(load("res://data/boss/sky_dive.tres"), _player, flat)
+	_check(is_equal_approx(aim.distance_to(flat), BossTactics.DIVE_LEAD_MAX), "don dau bi chan")
+	_check(_boss.tactics.jump_aim(load("res://data/boss/jump_slam.tres"), _player, flat) == flat, "nhay dap khong don dau")
+	walker.velocity = Vector3.ZERO
+
+	var barrage := load("res://data/boss/sky_barrage.tres") as BossAttack
+	for phase in [1, 2]:
+		var chains := 0
+		for i in 40:
+			_stage(10.0, false)
+			_boss._phase = phase
+			_boss._start_attack(barrage, _player, Vector3(0.0, 0.0, -10.0))
+			_boss._finish_attack(_player, Vector3(0.0, 0.0, -10.0), 10.0)
+			if _boss._state == Boss.State.ATTACK and _boss._attack.id == &"sky_dive":
+				chains += 1
+		if phase == 1:
+			_check(chains == 0, "giai doan 1 khong noi loat dan sang bo nhao (%d)" % chains)
+		else:
+			_check(chains > 15, "giai doan 2 noi loat dan sang bo nhao (%d/40)" % chains)
+
+	_stage(10.0, true)
+	_boss._start_attack(load("res://data/boss/sky_dive.tres"), _player, Vector3(0.0, 0.0, -10.0))
+	_boss._finish_attack(_player, Vector3(0.0, 0.0, -10.0), 10.0)
+	_check(is_equal_approx(_boss._aerial_land_left, 1.6), "nghi 1.6 s sau bo nhao")

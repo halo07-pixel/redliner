@@ -52,6 +52,13 @@ const ORBIT_HEIGHT := Vector2(-1.0, 1.4)  ## Độ cao lệch so với độ cao
 const AIR_KITE_DIST := 14.0
 const AIR_KITE_TIME := 2.5
 const AIR_KITE_SPEED := 10.0
+## Bổ nhào đón đầu một phần quãng người chơi sẽ chạy, chặn ở DIVE_LEAD_MAX để đổi hướng là né được.
+const DIVE_ID := &"sky_dive"
+const DIVE_LEAD_STRENGTH := 0.6
+const DIVE_LEAD_MAX := 6.0
+const DIVE_REST := 1.6  ## Đứng dưới đất sau bổ nhào: cửa sổ để người chơi đánh cận chiến.
+## Chiêu chỉ nối đòn từ giai đoạn 2.
+const LATE_CHAIN_ID := &"sky_barrage"
 
 var chained: bool = false
 var cast_seen: float = 0.0
@@ -143,6 +150,8 @@ func try_punish_cast(boss: Boss, delta: float, ctx: BossAI.Context, target: Node
 ## Chỉ nối một đòn: chuỗi 3 đòn có thể lấy gần hết máu người chơi.
 func try_chain(boss: Boss, finished: BossAttack, target: Node3D, flat: Vector3, dist: float) -> bool:
 	if finished == null or chained or target == null or boss._pending_enrage:
+		return false
+	if finished.id == LATE_CHAIN_ID and boss._phase < 2:
 		return false
 	var next := finished.follow_up
 	if not BossAI.can_chain(next, boss.attacks, boss._build_ai_context(target, dist)) or boss._rng.randf() >= CHAIN_CHANCE:
@@ -336,3 +345,13 @@ func orbit(boss: Boss, delta: float, seed_val: int) -> float:
 func air_kiting(delta: float, dist: float) -> bool:
 	kite_time = kite_time + delta if dist > AIR_KITE_DIST else 0.0
 	return kite_time >= AIR_KITE_TIME
+
+
+## Vector từ Boss tới điểm nhảy xuống, cộng đón đầu nếu là bổ nhào.
+func jump_aim(a: BossAttack, target: Node3D, flat: Vector3) -> Vector3:
+	var body_target := target as CharacterBody3D
+	if a.id != DIVE_ID or body_target == null:
+		return flat
+	var air_time := 2.0 * a.launch_velocity / ProjectSettings.get_setting("physics/3d/default_gravity") as float
+	var lead := Vector3(body_target.velocity.x, 0.0, body_target.velocity.z) * air_time * DIVE_LEAD_STRENGTH
+	return flat + lead.limit_length(DIVE_LEAD_MAX)

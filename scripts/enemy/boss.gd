@@ -557,7 +557,7 @@ func _start_attack(attack: BossAttack, target: Node3D, flat: Vector3) -> void:
 		_configure_hitbox(attack)
 	elif hitbox:
 		hitbox.deactivate()
-	_jump_point = _jump_target(attack, flat)
+	_jump_point = _jump_target(attack, tactics.jump_aim(attack, target, flat))
 	if _has_clip(attack.clip):
 		_play_clip(attack.clip, _time_scale)
 	else:
@@ -581,7 +581,7 @@ func _tick_attack(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 	if target and _attack_time < a.turn_until and not _launched:
 		_face(flat, delta)
 		if a.is_jump():
-			_jump_point = _jump_target(a, flat)
+			_jump_point = _jump_target(a, tactics.jump_aim(a, target, flat))
 
 	_update_movement(a, delta, target, flat, dist, last_hit)
 	_update_hits(a, delta, target)
@@ -852,6 +852,8 @@ func _draw_telegraph(a: BossAttack, progress: float) -> void:
 	var floor_y := _hover_base_y if _is_airborne() else global_position.y
 	if a.telegraph == BossAttack.TelegraphShape.CIRCLE:
 		var center := _jump_point if a.is_jump() else body.to_global(a.telegraph_offset * _scale_ratio)
+		if a.is_jump():
+			floor_y = _jump_point.y
 		_telegraph.show_circle(Vector3(center.x, floor_y, center.z), a.telegraph_radius * _scale_ratio, progress)
 	else:
 		var origin := body.to_global(a.telegraph_offset * _scale_ratio)
@@ -880,7 +882,7 @@ func _finish_attack(target: Node3D = null, flat: Vector3 = Vector3.ZERO, dist: f
 	if tactics.try_chain(self, finished, target, flat, dist):
 		return
 	if finished and finished.id == &"sky_dive" and _aerial_mode:
-		_aerial_land_left = 2.6  # Sau bổ nhào, Thiên Khôi nghỉ ngắn dưới đất để Player đánh cận chiến.
+		_aerial_land_left = BossTactics.DIVE_REST  # Sau bổ nhào, Thiên Khôi nghỉ ngắn dưới đất để Player đánh cận chiến.
 	_state = State.AERIAL if (_aerial_mode and _aerial_land_left <= 0.0 and _chill_left <= 0.0) else State.CHASE
 	_think_left = _rng.randf_range(think_time_min, think_time_max) / _time_scale
 	_play(&"sky_idle" if _state == State.AERIAL and _has_clip(&"sky_idle") else &"idle")
@@ -1003,12 +1005,27 @@ func _jump_target(a: BossAttack, flat: Vector3) -> Vector3:
 		return global_position
 	var distance := clampf(flat.length() - stop_distance, 0.0, a.max_jump_distance)
 	var direction := flat.normalized() if flat.length_squared() > 0.0001 else Vector3.ZERO
-	return global_position + direction * distance
+	var point := global_position + direction * distance
+	point.y = _ground_height(point)
+	return point
+
+
+## Độ cao mặt sàn dưới `at`, để vòng báo nằm trên đất kể cả khi Boss đang bay.
+func _ground_height(at: Vector3) -> float:
+	var space := _space_state()
+	if space == null:
+		return at.y
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 30.0, 1 | 16)
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	return (hit["position"] as Vector3).y if hit else at.y
 
 
 func _launch(a: BossAttack, _flat: Vector3) -> void:
 	_launched = true
-	var air_time := 2.0 * a.launch_velocity / _gravity
+	# Bổ nhào từ trên không rơi lâu hơn nhảy từ đất: tính theo độ cao để đáp đúng vòng báo.
+	var height := maxf(global_position.y - _jump_point.y, 0.0)
+	var air_time := (a.launch_velocity + sqrt(a.launch_velocity * a.launch_velocity + 2.0 * _gravity * height)) / _gravity
 	var offset := _jump_point - global_position
 	offset.y = 0.0
 	_jump_velocity_xz = offset / air_time
