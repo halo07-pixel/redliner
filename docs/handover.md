@@ -3,6 +3,16 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## VIỆC TIẾP THEO: Boss đợt 3 (chờ người dùng nói "ok"; chưa code gì)
+Trạng thái `main` (`71b4d7d`): đã có cân máu/độ hung, nối đòn, cắt ngang khi niệm, đạn đón đầu, đòn trễ, chống thả diều. 74/74 test. Người dùng đã chơi thử nhưng CHƯA nói cảm giác (quá khó hay dễ); hỏi lại một câu trước khi chỉnh. Hằng số chỉnh độ khó nằm đầu `scripts/enemy/boss.gd`: giảm theo thứ tự `DELAY_CHANCE`, `CHAIN_CHANCE`, `CAST_PUNISH_DELAY`.
+Thiết kế đợt 3 đề xuất (chưa duyệt):
+1. Tách logic tactics (cắt ngang, nối đòn, đòn trễ, thả diều) từ `boss.gd` (1409/1500 dòng) sang `scripts/enemy/boss_tactics.gd`; refactor thuần, test cũ phải qua nguyên vẹn. Nhánh riêng.
+2. Thiết Khôi: giai đoạn 2 tự đập vỡ cột gần người chơi nhất, tối đa 1 cột/15 s (sân Map 1 chỉ có 8 cột lớn).
+3. Băng Vệ: lùi về phía trụ băng khi máu thấp; phá trụ mới hết giảm sát thương (đang tối đa -60%).
+4. Thiên Khôi: bổ nhào về phía vòm khi người chơi đứng dưới `CollapsibleArch`, để vòm đổ lên boss.
+Mỗi mục một nhánh, người chơi thử từng cái. Đọc `boss_hazard.gd`, `collapsible_arch.gd` trước khi viết. Không đổi collision hay chữ ký cũ.
+
+
 ## Cân lại độ khó Boss (2026-12-21, nhánh `feature/boss-tuning`, tách từ `fix/debris-fade`, đã gộp `main` 2026-12-22)
 - Máu: Thiết Khôi 420→1050, Băng Vệ 460→1150, Thiên Khôi 520→1300 (khoảng 4 phép cấp 3 mỗi Boss).
 - Tốc độ đuổi: 3.1→3.7, 3.2→3.8, 3.6→4.3. Thời gian nghĩ giữa đòn: 0.55–1.15 s → 0.35–0.75 s. Sát thương giữ nguyên.
