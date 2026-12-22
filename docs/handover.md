@@ -3,11 +3,11 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Boss đợt 4A: Thiên Khôi di chuyển khôn hơn (`feature/boss-sky-movement`, CHƯA gộp)
+## Boss đợt 4A: Thiên Khôi di chuyển khôn hơn (đã gộp `main` 2026-12-22)
 - Người chơi niệm đủ 0.25 s thì lướt ngang (12 m/s, 0.3 s, hồi 3 s, dưới đất lẫn trên không; bị làm chậm thì không né). Lượn đổi chiều ngẫu nhiên 1.2–3 s, độ cao lệch -1..1.4 m. Đang bay mà người chơi xa hơn 14 m quá 2.5 s thì lao tới 10 m/s.
 - CHƯA chơi thử cảm giác.
 
-## Boss đợt 4B: skill Thiên Khôi (`feature/boss-sky-skills`, tách từ 4A, CHƯA gộp)
+## Boss đợt 4B: skill Thiên Khôi (đã gộp `main` 2026-12-22)
 - Bổ nhào đón đầu 60% quãng chạy (tối đa 6 m); loạt đạn nối sang bổ nhào từ giai đoạn 2; nghỉ sau bổ nhào 2.6 -> 1.6 s.
 - Sửa lỗi sẵn có: bổ nhào khi đang bay vẽ vòng báo lơ lửng (~3.8 m) và đáp quá vòng ~2.6 m.
 - Đã chạy: 202 script broken 0, audio 0 unknown, 77/77 test qua; một trận headless 60 s giai đoạn 2 (người chơi đứng yên) đáp lệch <= 0.1 m; ảnh Compatibility. CHƯA chơi thử.
