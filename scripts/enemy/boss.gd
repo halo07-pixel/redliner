@@ -333,8 +333,10 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		return
 	var ctx := _build_ai_context(target, dist)
 	var kiting := tactics.track_kite(delta, dist)
+	if tactics.dodge(self, delta, ctx, flat):
+		return
 	var move := Vector3.ZERO
-	var strafe := BossAI.strafe_sign(_clock, get_instance_id() & 255)
+	var strafe := tactics.orbit(self, delta, get_instance_id() & 255)
 	if dist > stop_distance * _scale_ratio * 1.15:
 		var desired := flat.normalized()
 		if dist < 9.0:
@@ -387,9 +389,9 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 	_set_vulnerable(false)
 	_set_glow(0.0)
 	_face(flat, delta)
-	var desired_y := maxf(target.global_position.y + 1.8, AERIAL_CRUISE_HEIGHT)
+	var strafe := tactics.orbit(self, delta, 7)
+	var desired_y := maxf(target.global_position.y + 1.8, AERIAL_CRUISE_HEIGHT) + tactics.orbit_height
 	velocity.y = clampf((desired_y - global_position.y) * 4.5, -6.0, 6.0)
-	var strafe := BossAI.strafe_sign(_clock, 7)
 	var dir := flat.normalized() if dist > 0.1 else Vector3.FORWARD
 	var tangent := Vector3(-dir.z, 0.0, dir.x) * strafe
 	var orbit_dir := tangent
@@ -397,11 +399,15 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 		orbit_dir = (dir * 0.75 + tangent * 0.55).normalized()
 	elif dist < 6.5:
 		orbit_dir = (-dir * 0.7 + tangent * 0.6).normalized()
-	_apply_move(orbit_dir * (_speed() * 1.15), delta)
-	_play(&"sky_idle" if _has_clip(&"sky_idle") else &"sky_hover", 1.0)
-
-	_think_left -= delta
+	var move := orbit_dir * (_speed() * 1.15)
+	if tactics.air_kiting(delta, dist):
+		move = dir * (BossTactics.AIR_KITE_SPEED * _chill_multiplier)
 	var ctx := _build_ai_context(target, dist)
+	_think_left -= delta
+	if tactics.dodge(self, delta, ctx, flat):
+		return
+	_apply_move(move, delta)
+	_play(&"sky_idle" if _has_clip(&"sky_idle") else &"sky_hover", 1.0)
 	if tactics.try_punish_cast(self, delta, ctx, target, flat):
 		return
 	if _think_left <= 0.0 and _is_facing(flat, 0.65):
