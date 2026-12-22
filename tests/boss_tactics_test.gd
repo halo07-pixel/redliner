@@ -92,12 +92,18 @@ func _test_boss() -> void:
 	await _step(boss, 0.2)
 	_check(boss._state == Boss.State.CHASE, "chua du tre phan ung thi chua ra don")
 	await _step(boss, 0.3)
-	_check(boss._state == Boss.State.ATTACK and boss._punish_cd > 0.0, "niem phep bi cat ngang")
+	_check(boss._state == Boss.State.ATTACK and boss.tactics.punish_cd > 0.0, "niem phep bi cat ngang")
 
 	boss.hitbox.deactivate()
 	boss._state = Boss.State.CHASE
 	await _step(boss, 1.0)
 	_check(boss._state == Boss.State.CHASE, "dang hoi thi khong cat ngang lien tiep")
+	boss.tactics.punish_cd = 0.2
+	player.global_position = boss.global_position - boss.body.global_basis.z * 8.0
+	await _step(boss, 0.8)
+	_check(boss._state == Boss.State.ATTACK, "het hoi thi cat ngang lai")
+	boss.hitbox.deactivate()
+	boss._state = Boss.State.CHASE
 	caster.phase = SpellCaster.Phase.IDLE
 
 	var sweep := _attack("sweep")
@@ -151,25 +157,25 @@ func _test_depth() -> void:
 	for i in 60:
 		await physics_frame
 	_check(boss._next_hit == 1, "don tre van trung sau do")
-	_check(is_equal_approx(boss._windup_factor, 1.0), "het gio tay thi tro lai nhip thuong")
-	_check(not boss._can_delay(_attack("jump_slam")) and not boss._can_delay(_attack("boulder_throw")),
+	_check(is_equal_approx(boss.tactics.windup_factor, 1.0), "het gio tay thi tro lai nhip thuong")
+	_check(not boss.tactics.can_delay(_attack("jump_slam")) and not boss.tactics.can_delay(_attack("boulder_throw")),
 		"don nhay va nem xa khong tre")
 
 	# Thả diều: ở xa 20 m (ngoài tầm lao) Boss tăng tốc, vào tầm thì dùng đòn áp sát.
 	boss._state = Boss.State.CHASE
 	boss.hitbox.deactivate()
-	boss._punish_cd = 100.0
-	boss._kite_time = 0.0
+	boss.tactics.punish_cd = 100.0
+	boss.tactics.kite_time = 0.0
 	var away := -boss.body.global_basis.z
 	player.global_position = boss.global_position + away * 20.0
 	await _step(boss, 1.0)
 	var normal_speed := Vector2(boss.velocity.x, boss.velocity.z).length()
 	_check(boss._state == Boss.State.CHASE and normal_speed > 1.0, "dang duoi binh thuong")
-	boss._kite_time = Boss.KITE_TIME
+	boss.tactics.kite_time = BossTactics.KITE_TIME
 	player.global_position = boss.global_position + away * 20.0
 	await _step(boss, 0.6)
 	var fast_speed := Vector2(boss.velocity.x, boss.velocity.z).length()
-	_check(fast_speed > normal_speed * 1.4 and fast_speed <= Boss.KITE_MAX_SPEED + 0.1,
+	_check(fast_speed > normal_speed * 1.4 and fast_speed <= BossTactics.KITE_MAX_SPEED + 0.1,
 		"tha dieu thi tang toc (%.1f -> %.1f)" % [normal_speed, fast_speed])
 	player.global_position = boss.global_position + away * 10.0
 	await _step(boss, 0.1)
