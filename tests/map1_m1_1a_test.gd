@@ -237,7 +237,9 @@ func _benchmark_boss(director: ArenaDirector, arena: ArenaBuilder, theme: ArenaT
 		await physics_frame
 		var d_player := Vector2(boss.global_position.x - player.global_position.x,
 			boss.global_position.z - player.global_position.z).length()
-		if (boss._state == Boss.State.CHASE or boss._state == Boss.State.AERIAL) and d_player > 4.5:
+		# Khuỵu lấy đà trước cú xung phong là đứng yên có chủ ý, không tính là kẹt.
+		if (boss._state == Boss.State.CHASE or boss._state == Boss.State.AERIAL) and d_player > 4.5 \
+				and not boss.tactics.dash.winding():
 			chase_ticks += 1
 			var moved := Vector2(boss.global_position.x - prev_pos.x, boss.global_position.z - prev_pos.z).length()
 			if moved < 0.01:
