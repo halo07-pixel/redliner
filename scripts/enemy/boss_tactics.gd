@@ -128,7 +128,7 @@ func kite_speed(speed: float) -> float:
 func try_gap_close(boss: Boss, ctx: BossAI.Context, target: Node3D, flat: Vector3) -> bool:
 	var closer := BossAI.choose_skill(BossAI.gap_closers(boss.attacks), ctx, boss._last_attack,
 		boss._repeat_count, boss._rng.randf())
-	if closer == null:
+	if closer == null or not boss.has_turn():
 		return false
 	kite_time = 0.0
 	boss._start_attack(closer, target, flat)
@@ -137,7 +137,7 @@ func try_gap_close(boss: Boss, ctx: BossAI.Context, target: Node3D, flat: Vector
 
 func try_punish_cast(boss: Boss, delta: float, ctx: BossAI.Context, target: Node3D, flat: Vector3) -> bool:
 	cast_seen = cast_seen + delta if ctx.player_casting else 0.0
-	if cast_seen < CAST_PUNISH_DELAY or punish_cd > 0.0 or not boss._is_facing(flat, 0.55):
+	if cast_seen < CAST_PUNISH_DELAY or punish_cd > 0.0 or not boss.has_turn() or not boss._is_facing(flat, 0.55):
 		return false
 	var chosen := BossAI.choose_interrupt(boss.attacks, ctx, boss._last_attack, boss._repeat_count, boss._rng.randf())
 	if chosen == null:
@@ -149,7 +149,7 @@ func try_punish_cast(boss: Boss, delta: float, ctx: BossAI.Context, target: Node
 
 ## Chỉ nối một đòn: chuỗi 3 đòn có thể lấy gần hết máu người chơi.
 func try_chain(boss: Boss, finished: BossAttack, target: Node3D, flat: Vector3, dist: float) -> bool:
-	if finished == null or chained or target == null or boss._pending_enrage:
+	if finished == null or chained or target == null or boss._pending_enrage or not boss.has_turn():
 		return false
 	if finished.id == LATE_CHAIN_ID and boss._phase < 2:
 		return false
@@ -212,6 +212,8 @@ func hunt_cover(boss: Boss, delta: float, target: Node3D) -> bool:
 		return true
 	boss._apply_move(Vector3.ZERO, delta)
 	if boss._is_facing(to_prop, 0.4):
+		if not boss.has_turn():
+			return true  # đứng chờ lượt cạnh cột
 		var attack := _smash_attack(boss)
 		if attack == null:
 			_end_hunt()

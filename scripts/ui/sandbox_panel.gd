@@ -130,6 +130,7 @@ func _build() -> void:
 
 	_mode_btn = _add_button(box, "Chế độ: Boss Rush", _on_toggle_mode)
 	_add_button(box, "Reset Boss", _on_reset_boss)
+	_add_button(box, "Hỗn Chiến (3 Boss)", _on_raid)
 	_add_button(box, "Ép Phase 2", _on_force_phase_2)
 
 	_ai_toggle = CheckButton.new()
@@ -195,7 +196,7 @@ func _add_button(parent: VBoxContainer, label: String, callback: Callable) -> Bu
 
 func _refresh_labels(_ignored: Variant = null, _ignored2: Variant = null) -> void:
 	if _mode_btn and director:
-		var mode_name := "Sandbox" if director.mode == ArenaDirector.Mode.SANDBOX else "Boss Rush"
+		var mode_name: String = ["Sandbox", "Boss Rush", "Hỗn Chiến"][director.mode]
 		_mode_btn.text = "Chế độ: %s (Đổi)" % mode_name
 	if _ai_toggle and director:
 		_ai_toggle.set_pressed_no_signal(director.boss_ai_enabled)
@@ -232,8 +233,19 @@ func _on_reset_boss() -> void:
 
 
 func _on_force_phase_2() -> void:
-	if director and is_instance_valid(director.boss):
-		director.boss.force_phase_2()
+	if director:
+		for b in director.active_bosses():
+			b.force_phase_2()
+
+
+func _on_raid() -> void:
+	if director == null:
+		return
+	if director.mode == ArenaDirector.Mode.RAID:
+		director.reset_encounter()
+	else:
+		director.set_mode(ArenaDirector.Mode.RAID)
+	_refresh_labels()
 
 
 func _on_ai_toggled(enabled: bool) -> void:

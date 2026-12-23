@@ -3,7 +3,7 @@ extends Node
 ## Điều phối trận đấu (Boss Rush / Sandbox): trạng thái READY/FIGHTING/VICTORY/DEFEAT,
 ## đếm thời gian + sát thương, reset trận sạch, đóng băng AI Boss, đổi ArenaTheme và mở phép.
 
-enum Mode { SANDBOX, BOSS_RUSH }
+enum Mode { SANDBOX, BOSS_RUSH, RAID }
 enum MatchState { READY, FIGHTING, VICTORY, DEFEAT }
 
 signal mode_changed(mode: int)
@@ -12,6 +12,12 @@ signal stats_updated(elapsed_time: float, damage_dealt: float)
 signal boss_replaced(new_boss: Boss)
 signal boss_changed(index: int, profile: BossProfile)
 signal dummy_toggled(enabled: bool)
+
+## Hỗn Chiến: cả 3 Boss cùng lúc, mỗi con còn RAID_HEALTH_SCALE máu.
+const RAID_HEALTH_SCALE := 0.6
+## Chỗ đứng đầu trận so với tâm sân; người chơi ở tâm.
+const RAID_SPAWNS: Array[Vector3] = [Vector3(0.0, 0.1, -15.0), Vector3(-14.0, 0.1, -6.0), Vector3(14.0, 0.1, -6.0)]
+const RAID_BAR_SPACING := 46.0
 
 @export var player: Node3D
 @export var boss: Boss
@@ -38,7 +44,9 @@ var damage_dealt: float = 0.0
 var boss_ai_enabled: bool = true
 var current_boss_index: int = 0
 var dummy_enabled: bool = false
+var squad: BossSquad  ## khác null khi đang Hỗn Chiến; `boss` là thành viên đầu
 
+var _raid_extras: Array[Node] = []  ## Boss phụ, FX, âm thanh, thanh máu của chúng
 var _player_spawn: Transform3D
 var _boss_spawn: Transform3D
 var _boss_parent: Node
@@ -81,14 +89,30 @@ func _process(delta: float) -> void:
 func set_mode(new_mode: Mode) -> void:
 	if mode == new_mode:
 		return
+	var raid_changed := mode == Mode.RAID or new_mode == Mode.RAID
 	mode = new_mode
 	mode_changed.emit(mode)
+	if raid_changed:
+		if mode == Mode.RAID:
+			select_boss(0)
+		else:
+			reset_encounter()
 
 
 func set_boss_ai_enabled(enabled: bool) -> void:
 	boss_ai_enabled = enabled
+	for b in active_bosses():
+		b.set_ai_enabled(enabled)
+
+
+## Mọi Boss của trận hiện tại (1 con, hoặc cả đội khi Hỗn Chiến).
+func active_bosses() -> Array[Boss]:
+	if squad:
+		return squad.members.filter(func(b: Boss) -> bool: return is_instance_valid(b))
+	var solo: Array[Boss] = []
 	if is_instance_valid(boss):
-		boss.set_ai_enabled(enabled)
+		solo.append(boss)
+	return solo
 
 
 func heal_player_and_reset_cooldowns() -> void:
@@ -191,7 +215,10 @@ func reset_encounter() -> void:
 	if is_instance_valid(_dummy):
 		_dummy.reset_stats()
 	_restore_destructibles_if_needed()
+	_clear_raid()
 	_respawn_boss()
+	if mode == Mode.RAID:
+		_spawn_raid()
 	if ambient_music:
 		ambient_music.set_mode(&"idle", 0.5)
 	elapsed_time = 0.0
@@ -222,6 +249,9 @@ func current_profile() -> BossProfile:
 func select_boss(index: int, apply_preferred_theme: bool = true) -> void:
 	if boss_profiles.is_empty():
 		return
+	if mode == Mode.RAID and index != 0:
+		mode = Mode.BOSS_RUSH  # chọn riêng một Boss thì thoát Hỗn Chiến
+		mode_changed.emit(mode)
 	current_boss_index = clampi(index, 0, boss_profiles.size() - 1)
 	var prof := current_profile()
 	if apply_preferred_theme and prof and prof.preferred_theme:
@@ -301,6 +331,80 @@ func _respawn_boss() -> void:
 	_bind_boss(fresh)
 	_rebind_world_listeners(fresh)
 	boss_replaced.emit(fresh)
+
+
+## `boss` (vừa respawn) làm con đầu; các hồ sơ còn lại thành Boss phụ có FX, âm thanh, thanh máu riêng.
+func _spawn_raid() -> void:
+	if not is_instance_valid(boss) or boss_profiles.size() < 2:
+		return
+	squad = BossSquad.new()
+	_join_raid(boss, 0)
+	for i in range(1, mini(boss_profiles.size(), RAID_SPAWNS.size())):
+		var extra := boss_scene.instantiate() as Boss
+		extra.name = "RaidBoss%d" % i
+		_boss_parent.add_child(extra)
+		extra.apply_profile(boss_profiles[i])
+		extra.set_ai_enabled(boss_ai_enabled)
+		_raid_extras.append(extra)
+		_join_raid(extra, i)
+		_bind_raid_listeners(extra, i)
+
+
+func _join_raid(member: Boss, index: int) -> void:
+	squad.join(member)
+	member.global_position = RAID_SPAWNS[index]
+	member.health.max_health *= RAID_HEALTH_SCALE
+	member.health.reset()
+	if not member.engaged.is_connected(_on_boss_engaged):
+		member.engaged.connect(_on_boss_engaged)
+		member.health.damaged.connect(_on_boss_damaged)
+	if not member.defeated.is_connected(_on_boss_defeated):
+		member.defeated.connect(_on_boss_defeated)
+
+
+func _bind_raid_listeners(extra: Boss, index: int) -> void:
+	var fx := BossFX.new()
+	add_child(fx)
+	fx.bind_boss(extra)
+	var audio := BossAudio.new()
+	add_child(audio)
+	audio.bind_boss(extra)
+	_raid_extras.append_array([fx, audio])
+	if boss_surface:
+		boss_surface.polish_model(extra.model)
+	if boss_bar:
+		var bar := BossBar.new()
+		boss_bar.get_parent().add_child(bar)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			bar.set_anchor(side, boss_bar.get_anchor(side))
+			var shift := RAID_BAR_SPACING * index if side == SIDE_TOP or side == SIDE_BOTTOM else 0.0
+			bar.set_offset(side, boss_bar.get_offset(side) + shift)
+		bar.bind_boss(extra)
+		_raid_extras.append(bar)
+	if player:
+		var motion_fx := player.get_node_or_null("MotionFx") as MotionFx
+		if motion_fx:
+			extra.ground_impact.connect(motion_fx.on_ground_impact)
+			extra.health.damaged.connect(motion_fx.on_boss_damaged)
+
+
+func _clear_raid() -> void:
+	for node in _raid_extras:
+		if is_instance_valid(node):
+			node.get_parent().remove_child(node)
+			node.queue_free()
+	_raid_extras.clear()
+	squad = null
+
+
+## Nhạc đang theo một Boss; nó chết mà đội còn thì chuyển sang con còn sống.
+func _retarget_music() -> void:
+	if squad == null or ambient_music == null:
+		return
+	var alive := squad.living()
+	if not alive.is_empty():
+		ambient_music.bind_boss(alive[0])
+		ambient_music.set_mode(&"combat")
 
 
 func _rebind_world_listeners(fresh: Boss) -> void:
@@ -635,6 +739,9 @@ func _on_boss_damaged(amount: float, _source: Node) -> void:
 
 
 func _on_boss_defeated() -> void:
+	if squad and not squad.living().is_empty():
+		_retarget_music.call_deferred()  # sau handler "hạ Boss" của AmbientMusic
+		return
 	if state == MatchState.READY or state == MatchState.FIGHTING:
 		state = MatchState.VICTORY
 		stats_updated.emit(elapsed_time, damage_dealt)

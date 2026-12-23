@@ -106,6 +106,7 @@ var _chill_left: float = 0.0
 var _last_attack: BossAttack
 var _repeat_count: int = 0
 var tactics := BossTactics.new()
+var squad: BossSquad  ## null khi đấu 1 Boss
 
 # Chiến thuật, nội tại & Poise.
 var _clock: float = 0.0
@@ -366,7 +367,7 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		return
 	if kiting and _is_facing(flat, 0.55) and tactics.try_gap_close(self, ctx, target, flat):
 		return
-	if _think_left <= 0.0 and _is_facing(flat, 0.55):
+	if _think_left <= 0.0 and has_turn() and _is_facing(flat, 0.55):
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
 			_start_attack(chosen, target, flat)
@@ -410,7 +411,7 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 	_play(&"sky_idle" if _has_clip(&"sky_idle") else &"sky_hover", 1.0)
 	if tactics.try_punish_cast(self, delta, ctx, target, flat):
 		return
-	if _think_left <= 0.0 and _is_facing(flat, 0.65):
+	if _think_left <= 0.0 and has_turn() and _is_facing(flat, 0.65):
 		var chosen := BossAI.choose_skill(attacks, ctx, _last_attack, _repeat_count, _rng.randf())
 		if chosen:
 			_start_attack(chosen, target, flat)
@@ -1156,7 +1157,14 @@ func _base_time_scale() -> float:
 	return enraged_time_scale if _phase > 1 else 1.0
 
 
+## Hỗn Chiến: chỉ BossSquad.MAX_ATTACKERS Boss được ra đòn cùng lúc.
+func has_turn() -> bool:
+	return squad == null or squad.has_turn(self)
+
+
 func _apply_move(move: Vector3, delta: float) -> void:
+	if squad and _state != State.ATTACK:
+		move += squad.separation(self)
 	velocity.x = move_toward(velocity.x, move.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, move.z, acceleration * delta)
 

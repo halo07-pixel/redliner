@@ -3,6 +3,13 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Hỗn Chiến: 3 Boss cùng lúc (2026-12-23, nhánh `feature/boss-melee-raid`, CHƯA gộp)
+- Bước 1 của kế hoạch đã duyệt ("Ok đó"): thử trên Map 1 (r = 60). Mở bảng Sandbox → "Hỗn Chiến (3 Boss)".
+- Tối đa 2 Boss ra đòn cùng lúc, máu mỗi con 60% (630/690/780), tự giãn nhau, 3 thanh máu, chết hết mới thắng. Boss Rush giữ nguyên.
+- Đã chạy: 204 script broken 0, audio 0 unknown, 78/78 test qua (`map1_m1_1a_test` trượt 1 lần ở lượt trước, chạy riêng 5/5 và chạy lại cả bộ đều qua: chập chờn, chưa rõ nguyên nhân). `boss_raid_test` bắt 12/12 lỗi cố ý; chưa phủ riêng cổng lượt ở vòng suy nghĩ và ở `hunt_cover`. Ảnh Compatibility.
+- CHƯA chơi thử; CHƯA đo FPS với 3 Boss (cloud không có GPU).
+- Bước sau (chưa làm): chơi thử, rồi map rộng riêng r = 85 (không sửa Map 1; phải nâng `lose_radius` 130).
+
 ## Boss đợt 4A: Thiên Khôi di chuyển khôn hơn (đã gộp `main` 2026-12-22)
 - Người chơi niệm đủ 0.25 s thì lướt ngang (12 m/s, 0.3 s, hồi 3 s, dưới đất lẫn trên không; bị làm chậm thì không né). Lượn đổi chiều ngẫu nhiên 1.2–3 s, độ cao lệch -1..1.4 m. Đang bay mà người chơi xa hơn 14 m quá 2.5 s thì lao tới 10 m/s.
 - CHƯA chơi thử cảm giác.
