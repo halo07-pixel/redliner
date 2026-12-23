@@ -95,6 +95,41 @@ func _run() -> void:
 		chained = chained or third.tactics.try_chain(third, barrage, _player, flat, 8.0)
 	_check(not chained, "khong noi don khi het luot")
 
+	# Con chờ lượt vòng ra phía đối diện hai con đang đánh.
+	var at := _player.global_position
+	team[0].global_position = at + Vector3(5.0, 0.0, 3.0)
+	team[1].global_position = at + Vector3(5.0, 0.0, -3.0)
+	third.global_position = at + Vector3(0.0, 0.0, 6.0)
+	var flank := third.squad.flank_velocity(third, _player, 5.0)
+	_check(flank.x < -3.0, "vong sang phia doi dien (%s)" % flank)
+	third.global_position = at + Vector3(-6.3, 0.0, 0.0)
+	_check(third.squad.flank_velocity(third, _player, 5.0).is_zero_approx(), "toi cho thi dung")
+	third.global_position = at + Vector3(2.0, 0.0, 0.0)
+	_check(third.squad.flank_velocity(third, _player, 5.0).length() > 3.0, "dung cung phia thi phai di")
+	team[0].global_position = at + Vector3(6.0, 0.0, 0.0)
+	team[1].global_position = at + Vector3(-6.0, 0.0, 0.0)
+	third.global_position = at + Vector3(4.24, 0.0, 4.24)
+	_check(third.squad.flank_velocity(third, _player, 5.0).x < -2.0, "bi kep hai ben thi chan ngang")
+	# Cả trên đất lẫn trên không đều dùng đường vòng khi hết lượt.
+	team[0].global_position = at + Vector3(5.0, 0.0, 3.0)
+	team[1].global_position = at + Vector3(5.0, 0.0, -3.0)
+	for airborne in [false, true]:
+		third.global_position = at + Vector3(0.0, 0.0, 9.0)
+		third.velocity = Vector3.ZERO
+		third._state = Boss.State.AERIAL if airborne else Boss.State.CHASE
+		third._aerial_land_left = 0.0
+		third._aerial_mode = airborne
+		third._pending_enrage = false
+		third._chill_left = 0.0
+		third.tactics.dodge_cd = 99.0
+		var rel := third.global_position - at
+		rel.y = 0.0
+		if airborne:
+			third._tick_aerial(0.5, _player, -rel, rel.length())
+		else:
+			third._tick_chase(0.5, _player, -rel, rel.length())
+		_check(third.velocity.x < -1.0, "con cho di vong, tren khong=%s (%s)" % [airborne, third.velocity])
+
 	# Đứng chồng lên nhau thì đẩy giãn ra.
 	_director.reset_encounter()
 	await _wait(5)
@@ -116,7 +151,9 @@ func _run() -> void:
 	_check(team.all(func(m: Boss) -> bool: return not m.ai_enabled), "tat AI ca doi")
 	_director.set_boss_ai_enabled(true)
 
-	# Hạ từng con: chỉ thắng khi cả 3 ngã.
+	# Hạ từng con: chỉ thắng khi cả 3 ngã; con sống sót nổi điên nhưng không mất máu.
+	_check(team.all(func(m: Boss) -> bool: return m._phase == 1 and not m._pending_enrage), "chua ai nga thi chua noi dien")
+	var hp := team.map(func(m: Boss) -> float: return m.health.current)
 	for i in 3:
 		team[i].health.invulnerable = false
 		team[i]._armor_hp = 0.0
@@ -124,8 +161,26 @@ func _run() -> void:
 		await _wait(3)
 		if i < 2:
 			_check(_director.state != ArenaDirector.MatchState.VICTORY, "con %d nga chua thang" % i)
+		if i == 0:
+			await _wait(240)
+			health.reset()
+			_check(team[1]._phase == 2 and team[2]._phase == 2, "con song vao phase 2 (%d, %d)" % [team[1]._phase, team[2]._phase])
+			_check(team[1].health.current == hp[1] and team[2].health.current == hp[2], "bao thu khong cat mau")
+			# Đánh tiếp đủ lâu để xác con đầu được giải phóng giữa trận.
+			for f in 600:
+				await physics_frame
+				health.reset()
+			_check(not is_instance_valid(team[0]) and _director.active_bosses().size() == 2
+				and team[1].squad.living().size() == 2, "con 2 con danh tiep sau khi xac bien mat")
 	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha het thi thang")
 
+	# Chờ xác tự giải phóng rồi mới chơi lại: không được vướng tham chiếu cũ.
+	await _wait(600)
+	_check(not is_instance_valid(team[0]) and _director.active_bosses().is_empty(), "xac da duoc giai phong")
+	_director.reset_encounter()
+	await _wait(5)
+	team = _director.active_bosses()
+	_check(team.size() == 3 and _bars().size() == 3, "choi lai sau khi thang (%d)" % team.size())
 	_director.set_mode(ArenaDirector.Mode.BOSS_RUSH)
 	await _wait(5)
 	_check(_director.active_bosses().size() == 1 and _director.boss.squad == null and _bars().size() == 1

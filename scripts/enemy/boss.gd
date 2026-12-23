@@ -355,6 +355,13 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 		move = steered * (_speed() * 0.58)
 		var strafe_clip := &"strafe_right" if strafe > 0.0 else &"strafe_left"
 		_play(strafe_clip if _has_clip(strafe_clip) else &"idle", 1.0)
+	if not has_turn():
+		move = squad.flank_velocity(self, target, _speed())
+		if move.is_zero_approx():
+			_play(&"idle")
+		else:
+			move = BossAI.steer_around_obstacles(global_position, move.normalized(), _space_state(), [get_rid()]) * move.length()
+			_play(&"run" if _phase > 1 else &"walk", 1.0 if _phase > 1 else 1.1)
 	_apply_move(move, delta)
 
 	_think_left -= delta
@@ -407,6 +414,8 @@ func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> v
 	_think_left -= delta
 	if tactics.dodge(self, delta, ctx, flat):
 		return
+	if not has_turn():
+		move = squad.flank_velocity(self, target, _speed() * 1.15)
 	_apply_move(move, delta)
 	_play(&"sky_idle" if _has_clip(&"sky_idle") else &"sky_hover", 1.0)
 	if tactics.try_punish_cast(self, delta, ctx, target, flat):
@@ -490,6 +499,13 @@ func force_phase_2() -> void:
 		phase_changed.emit(2)
 		_drop_pads()
 		_play_clip(&"roar", 1.0)
+
+
+## Hỗn Chiến "báo thù": gầm vào giai đoạn 2 ở lần đuổi kế tiếp, giữ nguyên máu.
+func enrage() -> void:
+	if _phase > 1 or health.is_dead:
+		return
+	_pending_enrage = true
 
 
 func _start_roar() -> void:

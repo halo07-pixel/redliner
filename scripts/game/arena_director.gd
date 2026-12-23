@@ -108,7 +108,7 @@ func set_boss_ai_enabled(enabled: bool) -> void:
 ## Mọi Boss của trận hiện tại (1 con, hoặc cả đội khi Hỗn Chiến).
 func active_bosses() -> Array[Boss]:
 	if squad:
-		return squad.members.filter(func(b: Boss) -> bool: return is_instance_valid(b))
+		return squad.present()
 	var solo: Array[Boss] = []
 	if is_instance_valid(boss):
 		solo.append(boss)
@@ -435,7 +435,8 @@ func _rebind_world_listeners(fresh: Boss) -> void:
 
 
 func _bind_boss(target_boss: Boss) -> void:
-	_disconnect_boss(_bound_boss)
+	if is_instance_valid(_bound_boss):
+		_disconnect_boss(_bound_boss)
 	_bound_boss = target_boss
 	if not is_instance_valid(_bound_boss):
 		return
@@ -740,6 +741,8 @@ func _on_boss_damaged(amount: float, _source: Node) -> void:
 
 func _on_boss_defeated() -> void:
 	if squad and not squad.living().is_empty():
+		for survivor in squad.living():
+			survivor.enrage()
 		_retarget_music.call_deferred()  # sau handler "hạ Boss" của AmbientMusic
 		return
 	if state == MatchState.READY or state == MatchState.FIGHTING:

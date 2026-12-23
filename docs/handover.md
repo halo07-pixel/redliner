@@ -7,6 +7,8 @@
 - Bước 1 của kế hoạch đã duyệt ("Ok đó"): thử trên Map 1 (r = 60). Mở bảng Sandbox → "Hỗn Chiến (3 Boss)".
 - Tối đa 2 Boss ra đòn cùng lúc, máu mỗi con 60% (630/690/780), tự giãn nhau, 3 thanh máu, chết hết mới thắng. Boss Rush giữ nguyên.
 - Đã chạy: 204 script broken 0, audio 0 unknown, 78/78 test qua (`map1_m1_1a_test` trượt 1 lần ở lượt trước, chạy riêng 5/5 và chạy lại cả bộ đều qua: chập chờn, chưa rõ nguyên nhân). `boss_raid_test` bắt 12/12 lỗi cố ý; chưa phủ riêng cổng lượt ở vòng suy nghĩ và ở `hunt_cover`. Ảnh Compatibility.
+- Thêm (duyệt "ok đó" 2026-12-23): con chờ lượt vòng ra sau lưng người chơi; một con ngã thì hai con còn lại vào phase 2, không mất máu. Sau cái chết đầu tiên chỉ còn 2 con nên không còn ai phải chờ.
+- Sửa lỗi có từ trước (cả trên `main`): chơi lại sau khi xác Boss đã tự giải phóng thì Boss mới không được nối signal, hạ nó không hiện chiến thắng.
 - CHƯA chơi thử; CHƯA đo FPS với 3 Boss (cloud không có GPU).
 - Bước sau (chưa làm): chơi thử, rồi map rộng riêng r = 85 (không sửa Map 1; phải nâng `lose_radius` 130).
 
