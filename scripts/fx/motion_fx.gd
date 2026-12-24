@@ -47,6 +47,8 @@ const HIT_FEEDBACK_COALESCE_WINDOW := 0.12  # giây; đặt 0.0 để tắt gom
 const SHAKE_ENABLED := true
 const SHAKE_ROLL := Vector2(0.03, 0.2)  # (độ lệch m, thời gian s)
 const SHAKE_HIT := Vector2(0.03, 0.25)
+## Bị đánh càng nặng rung càng mạnh (nhân biên độ SHAKE_HIT theo ImpactTier).
+const SHAKE_HIT_BY_LEVEL: Array[float] = [1.0, 1.8, 2.8]
 
 const FOV_ENABLED := true
 const FOV_SPRINT := 8.0
@@ -378,9 +380,12 @@ func _motion_fov() -> float:
 	return FOV_SPRINT if _sprinting else 0.0
 
 
-func _on_damaged(_amount: float, _source: Node) -> void:
+func _on_damaged(amount: float, _source: Node) -> void:
+	var health := player.get_node_or_null(^"Health") as Health
+	if health and health.last_damage_is_tick:
+		return
 	if SHAKE_ENABLED and camera_rig:
-		camera_rig.shake(SHAKE_HIT.x, SHAKE_HIT.y)
+		camera_rig.shake(SHAKE_HIT.x * SHAKE_HIT_BY_LEVEL[ImpactTier.level_for(amount)], SHAKE_HIT.y)
 	_play_dust(player.global_position)
 
 
