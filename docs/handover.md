@@ -3,7 +3,7 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Phản hồi khi bị đánh + báo trước xung phong (2026-12-24, `feature/hit-feedback`, CHỜ DUYỆT)
+## Phản hồi khi bị đánh + báo trước xung phong (2026-12-24, `feature/hit-feedback`, đã gộp `main` 2026-12-24)
 - `HurtOverlay` (mới): viền đỏ theo bậc sát thương, cung chỉ hướng đòn, nhịp đỏ khi máu ≤ 30%. Theo công tắc "Giảm nháy màn hình". **Thay** `DamageFlash` cũ (phủ đỏ cả màn hình ở mọi đòn), đã xóa.
 - Rung camera khi trúng đòn theo bậc sát thương; sát thương theo nhịp (cháy, vùng băng) không rung.
 - Xung phong của Thiết Khôi: vệt trên đất + tiếng nạp. **Đổi gameplay**: hướng lao chốt ở 0.12 s cuối, nên né ngang dễ hơn trước.
