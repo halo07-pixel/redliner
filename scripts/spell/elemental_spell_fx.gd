@@ -83,9 +83,10 @@ const NOVA_FLAME_RISE := 0.25
 const NOVA_FADE_TIME := 0.5
 const NOVA_DOME_INTENSITY := 2.0
 const NOVA_SHOCK_INTENSITY := 2.2
-const NOVA_FLAME_INTENSITY := 1.5
+const NOVA_FLAME_INTENSITY := 0.9  ## Thấp để vùng báo đòn của Boss còn đọc được trên nền lửa (đo ở Forward+)
 const NOVA_SEED_RANGE := 7.0
-const NOVA_RUNE_INTENSITY := 1.0
+const NOVA_RUNE_INTENSITY := 0.5
+const NOVA_BURN_LIGHT := 0.8
 const NOVA_RUNE_SPIN := 0.01
 
 @export var arsenal: ElementalArsenal
@@ -690,7 +691,7 @@ func _tick_nova_fx(fx: Dictionary, age: float) -> void:
 	(fx["rune"] as MeshInstance3D).rotate_y(NOVA_RUNE_SPIN)
 	(fx["rune_mat"] as ShaderMaterial).set_shader_parameter("intensity", NOVA_RUNE_INTENSITY * pulse * fade_in * fade_out)
 	(fx["embers"] as GPUParticles3D).emitting = age < burn_dur
-	(fx["light"] as OmniLight3D).light_energy = 7.0 * pow(1.0 - burst_t, 2.0) + 1.4 * fade_out
+	(fx["light"] as OmniLight3D).light_energy = 7.0 * pow(1.0 - burst_t, 2.0) + NOVA_BURN_LIGHT * fade_out
 
 
 func _tick_strike_fx(fx: Dictionary, age: float, dur: float) -> void:

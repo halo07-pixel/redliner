@@ -4,6 +4,9 @@ extends Node3D
 ## viền đúng lúc đòn trúng. Có hai dạng: vòng tròn và dải chữ nhật (lao tới, quét ngang).
 
 const FLOOR_LIFT := 0.04
+## Vẽ sau mọi hiệu ứng phép trên sàn, để lửa/trận pháp của người chơi không che mất cảnh báo.
+const RENDER_PRIORITY := 2
+const OUTLINE_WIDTH := 0.14
 const SHADER := preload("res://shaders/telegraph.gdshader")
 const DEFAULT_COLOR := Color(1.0, 0.12, 0.07)
 const OUTER_BASE_ALPHA := 0.22
@@ -34,6 +37,8 @@ func _ready() -> void:
 	_circle_fill = _make_mesh(cylinder, false, FILL_BASE_ALPHA, FILL_RIM_ALPHA, FILL_PHASE)
 	_line_outer = _make_mesh(box, true, OUTER_BASE_ALPHA, OUTER_RIM_ALPHA, 0.0)
 	_line_fill = _make_mesh(box, true, FILL_BASE_ALPHA, FILL_RIM_ALPHA, FILL_PHASE)
+	for outer: MeshInstance3D in [_circle_outer, _line_outer]:
+		(outer.material_override as ShaderMaterial).set_shader_parameter(&"outline_width", OUTLINE_WIDTH)
 	clear()
 
 
@@ -91,6 +96,7 @@ func _set_progress(meshes: Array, progress: float) -> void:
 func _make_mesh(mesh: Mesh, is_line: bool, base_alpha: float, rim_alpha: float, phase: float) -> MeshInstance3D:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
+	material.render_priority = RENDER_PRIORITY
 	material.set_shader_parameter(&"tint", _tint)
 	material.set_shader_parameter(&"is_line", is_line)
 	material.set_shader_parameter(&"base_alpha", base_alpha)

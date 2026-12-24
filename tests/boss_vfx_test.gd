@@ -90,6 +90,13 @@ func _test_telegraph() -> void:
 	var tg := Telegraph.new()
 	_holder.add_child(tg)
 	await process_frame
+	# Cảnh báo vẽ đè lên hiệu ứng phép và có viền tối ở lớp ngoài.
+	for mesh: MeshInstance3D in tg.find_children("*", "MeshInstance3D", true, false):
+		var mat := mesh.material_override as ShaderMaterial
+		_check(mat.render_priority > 0, "canh bao ve sau hieu ung phep")
+	for outer: MeshInstance3D in [tg._circle_outer, tg._line_outer]:
+		var width: Variant = (outer.material_override as ShaderMaterial).get_shader_parameter(&"outline_width")
+		_check(width != null and float(width) > 0.0, "lop ngoai co vien toi")
 	for method in [&"show_circle", &"show_line", &"set_color", &"clear"]:
 		_check(tg.has_method(method), "Telegraph giu ham public %s" % method)
 	var cyan := Color(0.2, 0.8, 1.0)
