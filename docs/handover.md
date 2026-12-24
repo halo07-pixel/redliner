@@ -1,9 +1,9 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) chờ chơi thử và duyệt gộp; các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Sân Hỗn Chiến 75 m: đợt 1/3 của "Boss hợp thể" (2026-12-24, `feature/raid-map`, CHỜ DUYỆT)
+## Sân Hỗn Chiến 75 m: đợt 1/3 của "Boss hợp thể" (2026-12-24, `feature/raid-map`, đã gộp `main` 2026-12-25 sau khi chơi thử: ổn)
 - Hỗn Chiến dùng map riêng `data/world/raid_field.tres`: r = 75 m, thêm 3 cụm che chắn (1 trụ + 2 tường) ở r = 56 m; thoát thì về map trước đó. `Boss.lose_radius` 170 m trong Hỗn Chiến.
 - Lỗi có sẵn trên `main` đã sửa: (1) 3 Boss dùng chung capsule thân và hurtbox, con dựng sau ghi đè (Thiết Khôi chìm 0.74 m, vùng trúng đòn sai cỡ); (2) Boss đuổi bị kẹt ở góc giữa bậc thang và thềm 0.48 m, thêm bước lên bậc tối đa 0.55 m khi đang đuổi.
 - Kiểm: 81/81 test, 208 script broken 0, audio 0 unknown; `raid_map_test` bắt được 4/4 lỗi cố ý; sau đó chỉ đổi màu map và chạy lại raid_map, boss_raid, arena_theme. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS ở 75 m.
