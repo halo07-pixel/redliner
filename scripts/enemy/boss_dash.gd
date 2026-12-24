@@ -13,6 +13,8 @@ const IRON_SPEED := 20.0
 const IRON_MAX_TIME := 0.5
 const IRON_COOLDOWN := 5.0
 const IRON_GLOW := 0.9
+const IRON_LOCK := 0.12  ## Chốt hướng sớm chừng này: vệt trên đất đứng yên = lúc né
+const IRON_LINE_WIDTH := 1.8
 const FROST_NEAR_DIST := 5.0
 const FROST_SPEED := 18.0
 const FROST_TIME := 0.25
@@ -36,6 +38,8 @@ var _gap: float = 0.0
 var _next_dir: Vector3
 var _seen: float = 0.0
 var _far: float = 0.0
+var _locked: float = -1.0  ## Quãng lao đã chốt; < 0 là còn bám người chơi
+var _line: Telegraph
 
 
 func reset() -> void:
@@ -48,6 +52,8 @@ func reset() -> void:
 ## Ngắt cú lướt đang dở (ra đòn, choáng, gầm).
 func cancel() -> void:
 	left = 0.0
+	if _windup > 0.0 and is_instance_valid(_line):
+		_line.clear()
 	_windup = 0.0
 	_hops = 0
 
@@ -125,9 +131,13 @@ func _try_iron(boss: Boss, flat: Vector3, dist: float) -> bool:
 		return false
 	cd = IRON_COOLDOWN
 	_windup = IRON_WINDUP
+	_locked = -1.0
+	_line = boss._telegraph
 	_stop(boss)
 	boss._set_glow(IRON_GLOW)
 	boss._play(&"idle")
+	boss.tactical_cue.emit(&"charge")
+	_mark(boss, flat)
 	return true
 
 
@@ -135,16 +145,38 @@ func _tick_windup(boss: Boss, delta: float, flat: Vector3) -> bool:
 	_windup -= delta
 	_stop(boss)
 	boss._set_glow(IRON_GLOW)
+	_mark(boss, flat)
 	if _windup > 0.0:
 		return true
 	_windup = 0.0
-	# Chốt hướng ở cuối nhịp khuỵu: né ngang sau đó là thoát.
-	var time := clampf((flat.length() - STOP_DIST) / IRON_SPEED, 0.0, IRON_MAX_TIME)
-	var dir := flat.normalized()
-	if time <= 0.0 or not _clear(boss, dir, IRON_SPEED * time):
+	if is_instance_valid(_line):
+		_line.clear()
+	var time := _locked / IRON_SPEED
+	if time <= 0.0 or not _clear(boss, _dir, _locked):
 		return false
-	_launch(boss, dir, IRON_SPEED, time)
+	_launch(boss, _dir, IRON_SPEED, time)
 	return _move(boss, delta)
+
+
+## Vệt báo đường lao: bám người chơi rồi đứng yên IRON_LOCK giây cuối.
+func _mark(boss: Boss, flat: Vector3) -> void:
+	if _locked < 0.0:
+		_dir = flat.normalized()
+		var length := clampf(flat.length() - STOP_DIST, 0.0, IRON_SPEED * IRON_MAX_TIME)
+		if _windup <= IRON_LOCK:
+			_locked = length
+		_draw_line(boss, length)
+	else:
+		_draw_line(boss, _locked)
+
+
+func _draw_line(boss: Boss, length: float) -> void:
+	if not is_instance_valid(_line):
+		return
+	var at := boss.global_position
+	at.y = boss._ground_height(at)
+	_line.show_line(at, atan2(-_dir.x, -_dir.z), length, IRON_LINE_WIDTH,
+			1.0 - clampf(_windup / IRON_WINDUP, 0.0, 1.0))
 
 
 func _try_frost(boss: Boss, delta: float, ctx: BossAI.Context, flat: Vector3, dist: float) -> bool:

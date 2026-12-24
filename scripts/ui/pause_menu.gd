@@ -116,7 +116,7 @@ func _build() -> void:
 	box.add_child(all_z_box)
 
 	var flash_box := CheckButton.new()
-	flash_box.text = "Giảm nháy Impact Frame"
+	flash_box.text = "Giảm nháy màn hình"
 	flash_box.button_pressed = reduce_flashes
 	flash_box.focus_mode = Control.FOCUS_NONE
 	flash_box.toggled.connect(_on_reduce_flashes_toggled)

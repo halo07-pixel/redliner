@@ -19,6 +19,7 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _next_player: int = 0
 var _roar: AudioStreamWAV
 var _dash: AudioStreamWAV
+var _charge_sfx: AudioStreamWAV
 var _slam: AudioStreamWAV
 var _guard_sfx: AudioStreamWAV
 var _summon_sfx: AudioStreamWAV
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_roar = SoundSynth.make_boss_roar()
 	_slam = SoundSynth.make_boss_slam()
 	_dash = FlightAudio.make_dash_burst()
+	_charge_sfx = SoundSynth.make_boss_tactical_sound(&"charge")
 	_guard_sfx = SoundSynth.make_boss_tactical_sound(&"guard")
 	_summon_sfx = SoundSynth.make_boss_tactical_sound(&"summon")
 	_stagger_sfx = SoundSynth.make_boss_tactical_sound(&"stagger")
@@ -132,6 +134,8 @@ func _on_tactical_cue(cue: StringName) -> void:
 			_play_at(_summon_sfx, pos, -1.0, 1.0)
 		&"buff":
 			_play_at(_buff_sfx, pos, -1.0, 1.0)
+		&"charge":
+			_play_at(_charge_sfx, pos, 0.0, 1.0)
 
 
 func _on_damaged(amount: float, _source: Node) -> void:

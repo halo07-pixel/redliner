@@ -1,4 +1,4 @@
-[gd_scene load_steps=83 format=3]
+[gd_scene load_steps=82 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -20,7 +20,6 @@
 [ext_resource type="Script" path="res://scripts/combat/player_combat.gd" id="22_combat"]
 [ext_resource type="Script" path="res://scripts/combat/respawner.gd" id="23_respawn"]
 [ext_resource type="Script" path="res://scripts/ui/health_bar.gd" id="24_hbar"]
-[ext_resource type="Script" path="res://scripts/ui/damage_flash.gd" id="25_flash"]
 [ext_resource type="Script" path="res://scripts/combat/stamina.gd" id="26_stamina"]
 [ext_resource type="Script" path="res://scripts/combat/lock_on.gd" id="27_lockon"]
 [ext_resource type="Script" path="res://scripts/spell/spell_caster.gd" id="28_caster"]
@@ -347,16 +346,6 @@ theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 vertical_alignment = 1
 script = ExtResource("30_toast")
-
-[node name="DamageFlash" type="ColorRect" parent="UI" node_paths=PackedStringArray("health")]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.8, 0.05, 0.05, 0)
-script = ExtResource("25_flash")
-health = NodePath("../../Health")
 
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("26_stamina")

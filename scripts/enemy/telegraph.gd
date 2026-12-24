@@ -3,7 +3,8 @@ extends Node3D
 ## Vùng cảnh báo vẽ dưới sàn: viền ngoài mờ là vùng sẽ bị đánh, phần đỏ bên trong lớn dần và chạm
 ## viền đúng lúc đòn trúng. Có hai dạng: vòng tròn và dải chữ nhật (lao tới, quét ngang).
 
-const FLOOR_LIFT := 0.04
+## Mặt sàn nhìn thấy cao tới 0.05 m (nắp đĩa viền trong `ArenaBuilder`), vùng báo phải nằm trên nó.
+const FLOOR_LIFT := 0.08
 ## Vẽ sau mọi hiệu ứng phép trên sàn, để lửa/trận pháp của người chơi không che mất cảnh báo.
 const RENDER_PRIORITY := 2
 const OUTLINE_WIDTH := 0.14

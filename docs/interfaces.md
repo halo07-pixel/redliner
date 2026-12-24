@@ -362,3 +362,8 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `PhysicsDebris.GROUP_NO_GRASP` (`&"no_grasp"`): khối trong nhóm này `KineticGrasp` không nhấc.
 - `ArenaBuilder._add_destructible_prop` nay trả về `DestructibleProp`.
 - `PhysicsDebris.fade_and_free(delay, fade_time)` (`fix/debris-fade`): chữ ký giữ nguyên. Đây là hẹn giờ; mảnh còn va chạm, sát thương và nhấc được cho tới khi hết `delay`. Gọi nhiều lần thì hạn sớm hơn thắng; `set_kinetic_held(true)` huỷ hạn, thả ra hẹn lại `RELEASED_LIFE`.
+
+## Phản hồi khi bị đánh (`feature/hit-feedback`)
+- `HurtOverlay` (CanvasLayer 0, `scripts/fx/hurt_overlay.gd`, node trong `world.tscn`): `@export player`, `set_reduced_flashes(enabled: bool)`, `screen_angle(at: Vector3) -> float`. Chỉ nghe `Health.damaged`/`changed`.
+- **Bỏ** `DamageFlash` (`scripts/ui/damage_flash.gd` và node `Player/UI/DamageFlash`), `HurtOverlay` thay vai trò.
+- `Boss.tactical_cue` thêm giá trị `&"charge"` (Thiết Khôi bắt đầu nạp xung phong).

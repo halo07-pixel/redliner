@@ -225,6 +225,8 @@ static func make_boss_tactical_sound(kind: StringName) -> AudioStreamWAV:
 			return _make_shatter(0.45)
 		&"buff":
 			return _make_chime([293.66, 440.0, 587.33], 0.44, 180.0)
+		&"charge":
+			return _make_chime([98.0, 147.0, 196.0], 0.36, 160.0)
 	return make_boss_slam()
 
 
