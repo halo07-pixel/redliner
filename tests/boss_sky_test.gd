@@ -94,7 +94,7 @@ func _run() -> void:
 	await _step(0.5)
 	_check(_boss.tactics.dodge_cd == 0.0, "bi lam cham thi khong ne")
 
-	_stage(10.0, false, "frost_warden")
+	_stage(10.0, false, "iron_warden")
 	_caster().phase = SpellCaster.Phase.CHARGE
 	await _step(0.5)
 	_check(_boss.tactics.dodge_cd == 0.0, "Boss khac khong ne")
@@ -120,6 +120,7 @@ func _run() -> void:
 
 	# Đang bay bị thả diều: sau 2.5 s thì lao tới nhanh hơn hẳn.
 	_stage(60.0, true)
+	_boss.tactics.dodge_cd = 100.0  # chỉ đo phần bay áp sát, cú lướt có test riêng
 	await _step(1.5)
 	var slow := _flat_speed()
 	await _step(1.8)

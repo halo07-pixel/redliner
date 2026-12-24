@@ -6,6 +6,8 @@ const POOL_SIZE := 4
 const UNIT_SIZE := 6.0
 const MAX_DISTANCE := 110.0
 const SFX_DB := -2.0
+const DASH_DB := -5.0
+const DASH_PITCH := 0.7  ## Trầm hơn cú lướt của người chơi để phân biệt
 
 @export var boss: Boss:
 	set(value):
@@ -16,6 +18,7 @@ const SFX_DB := -2.0
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next_player: int = 0
 var _roar: AudioStreamWAV
+var _dash: AudioStreamWAV
 var _slam: AudioStreamWAV
 var _guard_sfx: AudioStreamWAV
 var _summon_sfx: AudioStreamWAV
@@ -36,6 +39,7 @@ func _ready() -> void:
 		_pool.append(p)
 	_roar = SoundSynth.make_boss_roar()
 	_slam = SoundSynth.make_boss_slam()
+	_dash = FlightAudio.make_dash_burst()
 	_guard_sfx = SoundSynth.make_boss_tactical_sound(&"guard")
 	_summon_sfx = SoundSynth.make_boss_tactical_sound(&"summon")
 	_stagger_sfx = SoundSynth.make_boss_tactical_sound(&"stagger")
@@ -61,6 +65,7 @@ func _bind_boss_internal(new_boss: Boss) -> void:
 		return
 	_bound.phase_changed.connect(_on_phase_changed)
 	_bound.ground_impact.connect(_on_ground_impact)
+	_bound.dashed.connect(_on_dashed)
 	_bound.defeated.connect(_on_defeated)
 	if _bound.has_signal(&"staggered"):
 		_bound.connect(&"staggered", _on_staggered)
@@ -76,6 +81,8 @@ func _disconnect_bound() -> void:
 		return
 	if _bound.phase_changed.is_connected(_on_phase_changed):
 		_bound.phase_changed.disconnect(_on_phase_changed)
+	if _bound.dashed.is_connected(_on_dashed):
+		_bound.dashed.disconnect(_on_dashed)
 	if _bound.ground_impact.is_connected(_on_ground_impact):
 		_bound.ground_impact.disconnect(_on_ground_impact)
 	if _bound.defeated.is_connected(_on_defeated):
@@ -97,6 +104,11 @@ func _on_phase_changed(phase: int) -> void:
 func _on_ground_impact(at: Vector3, strength: float) -> void:
 	var pitch := lerpf(1.08, 0.88, clampf(strength, 0.0, 1.0))
 	_play_at(_slam, at, -1.0, pitch)
+
+
+func _on_dashed(_direction: Vector3, _duration: float) -> void:
+	if is_instance_valid(_bound):
+		_play_at(_dash, _bound.global_position + Vector3.UP * 1.2, DASH_DB, DASH_PITCH)
 
 
 func _on_defeated() -> void:

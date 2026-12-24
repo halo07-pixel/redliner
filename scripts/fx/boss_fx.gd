@@ -16,6 +16,13 @@ const ROAR_RING_SCALE := 16.0
 const ROAR_LIGHT_ENERGY := 6.0
 const ROAR_LIGHT_TIME := 0.9
 const DEATH_EMBERS := 160
+## Cú lướt: vòng phép đệm ở chỗ bật đi và vài bóng mờ, giống cú Q của người chơi.
+const DASH_RING_TIME := 0.35
+const DASH_RING_SCALES: Array[float] = [3.2, 1.8]
+const DASH_GHOSTS := 3
+const DASH_GHOST_INTERVAL := 0.07
+const DASH_GHOST_FADE := 0.3
+const DASH_GHOST_ALPHA := 0.45
 const PHASE2_SPARKS := 80
 const PHASE2_EMBER_FLOOR := 0.75
 
@@ -112,6 +119,8 @@ func _connect_boss_signals() -> void:
 		_attached_boss.connect(&"guard_changed", _on_guard_changed)
 	if _attached_boss.has_signal(&"staggered") and not _attached_boss.is_connected(&"staggered", _on_staggered):
 		_attached_boss.connect(&"staggered", _on_staggered)
+	if _attached_boss.has_signal(&"dashed") and not _attached_boss.is_connected(&"dashed", _on_dashed):
+		_attached_boss.connect(&"dashed", _on_dashed)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and not h.changed.is_connected(on_health_changed):
 		h.changed.connect(on_health_changed)
@@ -132,6 +141,8 @@ func _disconnect_boss_signals() -> void:
 		_attached_boss.disconnect(&"guard_changed", _on_guard_changed)
 	if _attached_boss.has_signal(&"staggered") and _attached_boss.is_connected(&"staggered", _on_staggered):
 		_attached_boss.disconnect(&"staggered", _on_staggered)
+	if _attached_boss.has_signal(&"dashed") and _attached_boss.is_connected(&"dashed", _on_dashed):
+		_attached_boss.disconnect(&"dashed", _on_dashed)
 	var h := _attached_boss.get_node_or_null("Health") as Health
 	if h and h.changed.is_connected(on_health_changed):
 		h.changed.disconnect(on_health_changed)
@@ -170,6 +181,49 @@ func on_health_changed(current: float, maximum: float) -> void:
 ## Nối với `ground_impact` của Boss: sóng xung kích trên mặt đất, to theo sức đòn.
 func on_ground_impact(at: Vector3, strength: float) -> void:
 	_spawn_ring(at + Vector3.UP * 0.06, 0.5, 3.0 + 6.0 * strength, RING_TIME, true, _accent_color)
+
+
+## Nối với `dashed` của Boss.
+func _on_dashed(_direction: Vector3, _duration: float) -> void:
+	if not is_instance_valid(boss):
+		return
+	for i in DASH_RING_SCALES.size():
+		_spawn_ring(boss.global_position + Vector3.UP * (0.08 + 0.5 * i), 0.5, DASH_RING_SCALES[i],
+			DASH_RING_TIME, true, _accent_color.lightened(0.3 * i))
+	for i in DASH_GHOSTS:
+		if i > 0:
+			await get_tree().create_timer(DASH_GHOST_INTERVAL).timeout
+		_spawn_ghost()
+
+
+## Bản chụp dáng Boss lúc đó (bộ xương đang tạo dáng + lưới), mờ dần rồi tự xoá.
+func _spawn_ghost() -> void:
+	if not is_instance_valid(boss):
+		return
+	var skeletons := boss.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	var copy := skeleton.duplicate(0) as Skeleton3D
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(_accent_color, DASH_GHOST_ALPHA)
+	for child in copy.get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).material_override = mat
+			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			copy.remove_child(child)
+			child.queue_free()
+	copy.top_level = true
+	copy.add_to_group(&"boss_dash_ghost")
+	add_child(copy)
+	copy.global_transform = skeleton.global_transform
+	var tween := copy.create_tween()
+	tween.tween_property(mat, "albedo_color:a", 0.0, DASH_GHOST_FADE)
+	tween.tween_callback(copy.queue_free)
 
 
 ## Nối với `phase_changed` của Boss: giai đoạn 2 thì bùng sóng áp lực, tia lửa vỡ giáp và đèn đỏ.

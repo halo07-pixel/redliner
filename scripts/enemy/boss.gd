@@ -16,6 +16,8 @@ signal chill_changed(active: bool)
 signal guard_changed(active: bool)
 signal staggered(active: bool)
 signal tactical_cue(cue: StringName)
+@warning_ignore("unused_signal")
+signal dashed(direction: Vector3, duration: float)  ## phát từ BossDash, mỗi nhịp lướt
 
 enum State { IDLE, CHASE, ATTACK, ROAR, DEAD, GUARD, STAGGERED, AERIAL }
 
@@ -512,6 +514,7 @@ func _start_roar() -> void:
 	_pending_enrage = false
 	_phase = 2
 	_state = State.ROAR
+	tactics.dash.cancel()
 	_roar_left = roar_duration
 	health.set_invulnerable(true)
 	_telegraph.clear()
@@ -530,6 +533,7 @@ func trigger_stagger(duration: float = STAGGER_DURATION) -> void:
 	_set_glow(0.0)
 	guard_changed.emit(false)
 	_state = State.STAGGERED
+	tactics.dash.cancel()
 	_stagger_left = duration
 	_poise = 0.0
 	_set_vulnerable(true)
