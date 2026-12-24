@@ -1,9 +1,16 @@
 # Redliner
 
-Dự án Godot 4.7: thế giới phẳng tối giản và nhân vật mannequin góc nhìn thứ 3.
-Hướng game chưa chốt; hiện chỉ có nhân vật, nền và các hệ thống dùng chung.
+Game hành động 3D góc nhìn thứ 3 (Godot 4.7, Forward+): đấu Boss kiểu Souls bằng cận chiến, né, bay và phép.
+Tiến độ và lộ trình: `docs/handover.md`.
 
 Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkout b7dfeeb`).
+
+## Chế độ chơi
+
+- **Boss Rush** (mặc định): đấu lần lượt Thiết Khôi, Băng Vệ, Thiên Khôi.
+- **Sandbox** (`F1` mở bảng): gọi Boss/bia tập, đổi giai đoạn, đổi đấu trường.
+- **Hỗn Chiến** (`F1` → "Hỗn Chiến (3 Boss)"): cả 3 Boss cùng lúc trên map riêng bán kính 75 m (`data/world/raid_field.tres`).
+- Bị đánh: viền màn hình đỏ theo sát thương kèm cung chỉ hướng đòn; "Giảm nháy màn hình" trong menu `Tab` làm dịu.
 
 ## Điều khiển
 
@@ -22,6 +29,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | F | Thất Tinh Kết Giới (ô phòng thủ, không thuộc thanh phép 1-5): dựng ngay kết giới cấp 1 với cửa sổ Perfect Parry `0.28 s` phản đạn/parry cận chiến và mở cửa sổ Phản kích `0.85 s` (`F -> Chuột trái`), gia cố RUNE lên cấp 2/3. F cũng hủy phép đang niệm |
 | Chuột phải (giữ) | Ngắm: camera zoom gần, hiện tâm ngắm, nhân vật quay mặt theo camera và tự hút nhẹ phép về mục tiêu trong nón 12.5° (cả dưới đất lẫn khi bay; khóa mục tiêu chuột giữa vẫn ưu tiên) |
 | T | Mở / đóng túi đồ: ô trang bị (đầu, lưng, tay, hông) + lưới ba lô 6x3. Mặc đồ vào ô trang bị là đang cầm/dùng món đó (không còn ô cầm nhanh 1/2/3). Kéo thả để đổi chỗ / mặc đồ, Shift+click chuyển nhanh, chuột phải ô trang bị để tháo về ba lô. Tab "Phép": danh sách phép đã học, kéo vào 5 ô phím 1-5 (kéo ô sang ô để đổi chỗ, chuột phải ô để bỏ gán) |
+| F1 | Mở / đóng bảng Sandbox |
 | Tab | Menu: bật/tắt Mini game RUNE & RUNE toàn Z, âm lượng, bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
