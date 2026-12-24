@@ -11,6 +11,9 @@ uniform float rim_alpha : hint_range(0.0, 1.0) = 0.75;
 // Bề dày viền (m) và hệ số sáng của viền (> 1 để glow bắt được, không cháy trắng).
 uniform float rim_width = 0.35;
 uniform float rim_boost = 1.5;
+// Viền tối (m) ngoài cùng: tách vùng báo đòn khỏi nền cùng màu (lửa của người chơi). 0 = tắt.
+uniform float outline_width = 0.0;
+uniform float outline_alpha : hint_range(0.0, 1.0) = 0.85;
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
 // Tốc độ nhịp (rad/s) ở progress 0 và 1, và độ sâu nhịp (0 = tắt).
 uniform float pulse_min = 3.0;
@@ -39,10 +42,14 @@ void fragment() {
 	} else {
 		edge_m = v_scale.x * mesh_radius - length(vec2(v_local.x, v_local.z)) * v_scale.x;
 	}
-	float rim = 1.0 - smoothstep(0.0, rim_width, max(edge_m, 0.0));
+	float rim = 1.0 - smoothstep(0.0, rim_width, max(edge_m - outline_width, 0.0));
 	float rate = mix(pulse_min, pulse_max, progress);
 	float pulse = 1.0 - pulse_depth * (0.5 - 0.5 * sin(TIME * rate + phase));
 	float lit = mix(0.7, 1.0, progress);
 	ALBEDO = tint.rgb * mix(1.0, rim_boost, rim);
 	ALPHA = clamp(mix(base_alpha, rim_alpha, rim) * pulse * lit, 0.0, 1.0);
+	if (edge_m < outline_width) {
+		ALBEDO = vec3(0.0);
+		ALPHA = outline_alpha;
+	}
 }

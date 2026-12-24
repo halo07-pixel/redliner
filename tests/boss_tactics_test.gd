@@ -56,6 +56,13 @@ func _test_rules() -> void:
 					"chieu cat ngang hop le o %s m" % dist)
 
 
+	# Không còn khoảng đứng an toàn: tầm nào tới 12 m cũng có đòn cắt ngang ở giai đoạn 1.
+	for list: Array in [iron, frost, sky]:
+		for k in 241:
+			var d := k * 0.05
+			_check(BossAI.choose_interrupt(list, _ctx(d, 1), null, 0, 0.5) != null, "co don cat ngang o %.2f m" % d)
+
+
 func _step(boss: Boss, seconds: float) -> void:
 	for i in int(seconds * 60.0):
 		# Khoá đồng hồ suy nghĩ để chỉ còn phản ứng cắt ngang được quyền ra đòn.
