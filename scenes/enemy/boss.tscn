@@ -13,10 +13,12 @@
 [ext_resource type="Resource" path="res://data/boss/jump_slam.tres" id="11_jump"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+resource_local_to_scene = true
 radius = 0.56
 height = 2.9
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
+resource_local_to_scene = true
 radius = 0.7
 height = 3.0
 

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ArenaTheme" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/arena_theme.gd" id="1_theme"]
+
+[resource]
+script = ExtResource("1_theme")
+display_name = "Chiến trường Hỗn Chiến"
+layout = 0
+arena_radius = 75.0
+outer_cover_radius = 56.0
+floor_color = Color(0.68, 0.66, 0.7, 1)
+stone_color = Color(0.52, 0.49, 0.53, 1)
+rune_glow_color = Color(0.85, 0.88, 1.0, 1)
+secondary_glow_color = Color(0.7, 0.76, 0.95, 1)
+torch_color = Color(1.0, 0.55, 0.24, 1)
+sky_top_color = Color(0.13, 0.13, 0.24, 1)
+sky_horizon_color = Color(0.66, 0.48, 0.42, 1)
+sun_color = Color(1.0, 0.74, 0.55, 1)
+sun_energy = 2.2
+fog_color = Color(0.36, 0.3, 0.34, 1)
+fog_density = 0.0016
+ambient_particle_color = Color(1.0, 0.78, 0.55, 0.55)

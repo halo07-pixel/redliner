@@ -66,6 +66,8 @@ const DEFAULT_MODEL_PATH := "res://assets/characters/boss.glb"
 const HOVER_ASCEND_SPEED := 6.0
 const HOVER_DESCEND_SPEED := 8.0
 const STAGGER_DURATION := 2.6
+const STEP_UP_HEIGHT := 0.55  ## thềm đá cao 0.48 m
+const STEP_UP_REACH := 0.6
 const AERIAL_CRUISE_HEIGHT := 4.4
 const CRYSTAL_BACKLASH_DMG := 26.0
 const CRYSTAL_BACKLASH_POISE := 45.0
@@ -297,12 +299,30 @@ func _sync_hit_stop_anim() -> void:
 
 func _move_with_hit_stop() -> void:
 	if _hit_stop.left <= 0.0:
+		var wish := velocity
 		move_and_slide()
+		if _state == State.CHASE:
+			_step_up(wish)
 		return
 	var saved_vel := velocity
 	velocity *= _hit_stop.scale
 	move_and_slide()
 	velocity = saved_vel
+
+
+## Đuổi mà bị mép thềm chặn thì bước lên; không có nó Boss kẹt ở góc giữa bậc thang và thềm.
+func _step_up(wish: Vector3) -> void:
+	var flat := Vector3(wish.x, 0.0, wish.z)
+	if not is_on_wall() or not is_on_floor() or flat.length_squared() < 1.0:
+		return
+	var up := Vector3.UP * STEP_UP_HEIGHT
+	var ahead := flat.normalized() * STEP_UP_REACH
+	var raised := global_transform.translated(up)
+	if test_move(global_transform, up) or test_move(raised, ahead):
+		return
+	var landing := KinematicCollision3D.new()
+	if test_move(raised.translated(ahead), -up, landing) and landing.get_normal().y > 0.7:
+		global_position += up + ahead + landing.get_travel()
 
 
 # ------------------------------------------------------------ trạng thái & AI

@@ -15,6 +15,12 @@ const ARCH_RING_RADIUS := 42.0
 const ARCH_ANGLE := PI * 1.5
 const ARCH_SEED := 160
 
+## Sân rộng (`ArenaTheme.outer_cover_radius`): 3 cụm trụ + 2 tường lấp dải thềm ngoài.
+const COVER_ANGLES: Array[float] = [PI * 0.5, PI * 7.0 / 6.0, PI * 11.0 / 6.0]
+const COVER_WALL_OFFSET := 6.0  ## tường cách trụ theo phương tiếp tuyến (m)
+const COVER_WALL_INSET := 3.0  ## tường lùi vào phía tâm (m)
+const COVER_SEED := 170
+
 ## Brazier lấp dải thềm trống giữa tường vỡ (r = 33 m) và lan can; lệch 22,5° để tránh lối bậc thềm và cổng vòm.
 const BRAZIER_COUNT := 8
 const BRAZIER_RING_RADIUS := 44.0
@@ -102,6 +108,24 @@ static func build_ruins(arena: ArenaBuilder, radius: float) -> void:
 
 	_build_braziers(arena)
 	_build_collapsible_arch(arena)
+	if arena._active_theme.outer_cover_radius > 0.0:
+		_build_outer_cover(arena, arena._active_theme.outer_cover_radius)
+
+
+static func _build_outer_cover(arena: ArenaBuilder, ring: float) -> void:
+	var stone := arena._active_theme.stone_color
+	var glow := arena._active_theme.rune_glow_color
+	for i in COVER_ANGLES.size():
+		var ang := COVER_ANGLES[i]
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var at := arena.center + dir * ring + Vector3(0.0, ArenaBuilder.TWILIGHT_TERRACE_HEIGHT, 0.0)
+		arena._add_destructible_prop(at, Vector3(2.2, 7.4, 2.2), DestructibleProp.VisualKind.RUNE_PILLAR,
+			85.0, stone, glow, COVER_SEED + i * 3)
+		for s in 2:
+			var offset := side * COVER_WALL_OFFSET * (-1.0 if s == 0 else 1.0) - dir * COVER_WALL_INSET
+			arena._add_destructible_prop(at + offset, Vector3(5.2, 2.5, 1.05), DestructibleProp.VisualKind.RUIN_WALL,
+				42.0, stone, glow, COVER_SEED + i * 3 + 1 + s, -ang + PI * 0.5)
 
 
 static func _build_collapsible_arch(arena: ArenaBuilder) -> void:

@@ -367,3 +367,9 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `HurtOverlay` (CanvasLayer 0, `scripts/fx/hurt_overlay.gd`, node trong `world.tscn`): `@export player`, `set_reduced_flashes(enabled: bool)`, `screen_angle(at: Vector3) -> float`. Chỉ nghe `Health.damaged`/`changed`.
 - **Bỏ** `DamageFlash` (`scripts/ui/damage_flash.gd` và node `Player/UI/DamageFlash`), `HurtOverlay` thay vai trò.
 - `Boss.tactical_cue` thêm giá trị `&"charge"` (Thiết Khôi bắt đầu nạp xung phong).
+
+## Sân Hỗn Chiến (`feature/raid-map`)
+- `ArenaTheme.outer_cover_radius: float` (0 = không có; chỉ bố cục TWILIGHT_RUINS). `arena_radius` tối đa 75.
+- `ArenaDirector.RAID_THEME`, `RAID_LOSE_RADIUS`: vào `Mode.RAID` đổi sang map Hỗn Chiến, thoát thì trả lại theme trước đó.
+- Capsule thân và hurtbox trong `boss.tscn` là `resource_local_to_scene` (mỗi Boss một bản).
+- `Boss` bước lên bậc cao tối đa `STEP_UP_HEIGHT` khi ở `State.CHASE`.

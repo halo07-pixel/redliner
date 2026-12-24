@@ -15,6 +15,9 @@ signal dummy_toggled(enabled: bool)
 
 ## Hỗn Chiến: cả 3 Boss cùng lúc, mỗi con còn RAID_HEALTH_SCALE máu.
 const RAID_HEALTH_SCALE := 0.6
+## Sân Hỗn Chiến r = 75 m: hai đầu sân cách nhau tới 150 m, Boss không được bỏ cuộc giữa chừng.
+const RAID_THEME: ArenaTheme = preload("res://data/world/raid_field.tres")
+const RAID_LOSE_RADIUS := 170.0
 ## Chỗ đứng đầu trận so với tâm sân; người chơi ở tâm.
 const RAID_SPAWNS: Array[Vector3] = [Vector3(0.0, 0.1, -15.0), Vector3(-14.0, 0.1, -6.0), Vector3(14.0, 0.1, -6.0)]
 const RAID_BAR_SPACING := 46.0
@@ -44,6 +47,7 @@ var damage_dealt: float = 0.0
 var boss_ai_enabled: bool = true
 var current_boss_index: int = 0
 var dummy_enabled: bool = false
+var _theme_before_raid: ArenaTheme
 var squad: BossSquad  ## khác null khi đang Hỗn Chiến; `boss` là thành viên đầu
 
 var _raid_extras: Array[Node] = []  ## Boss phụ, FX, âm thanh, thanh máu của chúng
@@ -94,8 +98,11 @@ func set_mode(new_mode: Mode) -> void:
 	mode_changed.emit(mode)
 	if raid_changed:
 		if mode == Mode.RAID:
+			if arena_builder:
+				_theme_before_raid = arena_builder.theme
 			select_boss(0)
 		else:
+			_leave_raid_theme()
 			reset_encounter()
 
 
@@ -252,12 +259,21 @@ func select_boss(index: int, apply_preferred_theme: bool = true) -> void:
 	if mode == Mode.RAID and index != 0:
 		mode = Mode.BOSS_RUSH  # chọn riêng một Boss thì thoát Hỗn Chiến
 		mode_changed.emit(mode)
+		_leave_raid_theme()
 	current_boss_index = clampi(index, 0, boss_profiles.size() - 1)
 	var prof := current_profile()
-	if apply_preferred_theme and prof and prof.preferred_theme:
+	if mode == Mode.RAID:
+		apply_theme(RAID_THEME)
+	elif apply_preferred_theme and prof and prof.preferred_theme:
 		apply_theme(prof.preferred_theme)
 	reset_encounter()
 	boss_changed.emit(current_boss_index, prof)
+
+
+func _leave_raid_theme() -> void:
+	if _theme_before_raid:
+		apply_theme(_theme_before_raid)
+		_theme_before_raid = null
 
 
 func has_next_boss() -> bool:
@@ -353,6 +369,7 @@ func _spawn_raid() -> void:
 func _join_raid(member: Boss, index: int) -> void:
 	squad.join(member)
 	member.global_position = RAID_SPAWNS[index]
+	member.lose_radius = RAID_LOSE_RADIUS
 	member.health.max_health *= RAID_HEALTH_SCALE
 	member.health.reset()
 	if not member.engaged.is_connected(_on_boss_engaged):

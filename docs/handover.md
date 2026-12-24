@@ -3,6 +3,13 @@
 > Cập nhật lần cuối: 2026-12-20 (**VFX 6 phép nguyên tố đã nâng cấp xong và gộp `main`** — NOVA, SLASH, BLACK_HOLE, STRIKE, PRISON, SIPHON, xem mục "Điểm còn thiếu"; chờ người dùng duyệt ở Forward+). Trước đó 2026-12-18: (Batch A phép `feature/spell-hold-aim` đã gộp tại `5f14b90`; Đợt B, Đại tu Boss/Arena, Impact Frame & Chiến đấu Phức hợp đã gộp vào `main` tại `a3faa15`; nhánh `feature/map1-physics-overhaul` đã hoàn thành **M1.0 – M1.2b và M1.3a (phần tường vỡ `RUIN_WALL`)** và được gộp vào `main`; kế tiếp **`feature/map1-scale-impact`**: (A) sân rộng hơn, (B) đâm tường thật hơn, rồi tạo hình đại trụ `RUNE_PILLAR` — đã xong).
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Sân Hỗn Chiến 75 m: đợt 1/3 của "Boss hợp thể" (2026-12-24, `feature/raid-map`, CHỜ DUYỆT)
+- Hỗn Chiến dùng map riêng `data/world/raid_field.tres`: r = 75 m, thêm 3 cụm che chắn (1 trụ + 2 tường) ở r = 56 m; thoát thì về map trước đó. `Boss.lose_radius` 170 m trong Hỗn Chiến.
+- Lỗi có sẵn trên `main` đã sửa: (1) 3 Boss dùng chung capsule thân và hurtbox, con dựng sau ghi đè (Thiết Khôi chìm 0.74 m, vùng trúng đòn sai cỡ); (2) Boss đuổi bị kẹt ở góc giữa bậc thang và thềm 0.48 m, thêm bước lên bậc tối đa 0.55 m khi đang đuổi.
+- Kiểm: 81/81 test, 208 script broken 0, audio 0 unknown; `raid_map_test` bắt được 4/4 lỗi cố ý; sau đó chỉ đổi màu map và chạy lại raid_map, boss_raid, arena_theme. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS ở 75 m.
+- Kế hoạch đã chốt, chưa làm: đợt 2 xác Boss nằm lại, phân rã cùng lúc, bay vào tâm, hợp thể, đổi tông tím (chỉ đổi màu, không dựng lại địa hình); đợt 3 Boss tím. Chết thì làm lại từ lúc hợp thể; hợp thể hồi đầy máu và mana. Vùng báo đòn giữ màu đỏ.
+- Chưa duyệt: "khoảnh khắc kết trận" (nên làm trước đợt 2).
+
 ## Phản hồi khi bị đánh + báo trước xung phong (2026-12-24, `feature/hit-feedback`, đã gộp `main` 2026-12-24)
 - `HurtOverlay` (mới): viền đỏ theo bậc sát thương, cung chỉ hướng đòn, nhịp đỏ khi máu ≤ 30%. Theo công tắc "Giảm nháy màn hình". **Thay** `DamageFlash` cũ (phủ đỏ cả màn hình ở mọi đòn), đã xóa.
 - Rung camera khi trúng đòn theo bậc sát thương; sát thương theo nhịp (cháy, vùng băng) không rung.

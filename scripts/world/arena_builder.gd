@@ -9,7 +9,7 @@ signal prop_spawned(prop: DestructibleProp)
 ## Toàn bộ node sinh ra nằm trong `_built_root` để `apply_theme` dựng lại sạch sẽ không rò rỉ.
 
 @export var center: Vector3 = Vector3(0.0, 0.0, -6.0)
-@export_range(10.0, 64.0, 0.5) var arena_radius: float = 44.0
+@export_range(10.0, 75.0, 0.5) var arena_radius: float = 44.0
 @export_range(0, 24) var mountain_count: int = 18
 @export var mountain_ring_radius: Vector2 = Vector2(165.0, 320.0)
 @export var seed_value: int = 7

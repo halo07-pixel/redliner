@@ -6,7 +6,9 @@ enum Layout { TWILIGHT_RUINS, FROST_SANCTUM, EMBER_CITADEL }
 
 @export var display_name: String = "Tàn tích Chạng vạng"
 @export var layout: Layout = Layout.TWILIGHT_RUINS
-@export_range(24.0, 64.0, 1.0) var arena_radius: float = 44.0
+@export_range(24.0, 75.0, 1.0) var arena_radius: float = 44.0
+## Bán kính vòng 3 cụm che chắn cho sân rộng (chỉ bố cục TWILIGHT_RUINS); 0 = không có.
+@export var outer_cover_radius: float = 0.0
 @export var floor_color: Color = Color(0.62, 0.63, 0.69)
 @export var stone_color: Color = Color(0.55, 0.56, 0.62)
 @export var rune_glow_color: Color = Color(0.35, 0.72, 1.0)
