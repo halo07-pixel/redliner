@@ -204,12 +204,24 @@ func _spawn_ghost() -> void:
 	if skeletons.is_empty():
 		return
 	var skeleton := skeletons[0] as Skeleton3D
+	var copy := snapshot_ghost(skeleton, _accent_color, DASH_GHOST_ALPHA)
+	var mat := copy.get_meta(&"material") as StandardMaterial3D
+	copy.add_to_group(&"boss_dash_ghost")
+	add_child(copy)
+	copy.global_transform = skeleton.global_transform
+	var tween := copy.create_tween()
+	tween.tween_property(mat, "albedo_color:a", 0.0, DASH_GHOST_FADE)
+	tween.tween_callback(copy.queue_free)
+
+
+## Bản chụp dáng của `skeleton` (chỉ giữ lưới) với vật liệu phát sáng ở meta `material`. Người gọi tự đặt vào cây.
+static func snapshot_ghost(skeleton: Skeleton3D, color: Color, alpha: float) -> Skeleton3D:
 	var copy := skeleton.duplicate(0) as Skeleton3D
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = Color(_accent_color, DASH_GHOST_ALPHA)
+	mat.albedo_color = Color(color, alpha)
 	for child in copy.get_children():
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).material_override = mat
@@ -218,12 +230,8 @@ func _spawn_ghost() -> void:
 			copy.remove_child(child)
 			child.queue_free()
 	copy.top_level = true
-	copy.add_to_group(&"boss_dash_ghost")
-	add_child(copy)
-	copy.global_transform = skeleton.global_transform
-	var tween := copy.create_tween()
-	tween.tween_property(mat, "albedo_color:a", 0.0, DASH_GHOST_FADE)
-	tween.tween_callback(copy.queue_free)
+	copy.set_meta(&"material", mat)
+	return copy
 
 
 ## Nối với `phase_changed` của Boss: giai đoạn 2 thì bùng sóng áp lực, tia lửa vỡ giáp và đèn đỏ.

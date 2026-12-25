@@ -8,6 +8,8 @@ extends CharacterBody3D
 signal engaged
 signal disengaged
 signal phase_changed(phase: int)
+## Phát đúng lúc một đòn (có sát thương/đạn) đánh ra; VoidSkills nghe.
+signal attack_struck(attack: BossAttack)
 signal defeated
 signal glow_changed(amount: float)
 signal ground_impact(at: Vector3, strength: float)
@@ -737,6 +739,7 @@ func _update_hits(a: BossAttack, delta: float, target: Node3D) -> void:
 			if a.skill_kind == BossAttack.SkillKind.REPOSITION and profile and profile.trait_kind == BossProfile.TraitKind.FROST_DOMAIN:
 				_spawn_chill_field(global_position)
 			tactics.resolve_smash(self)
+			attack_struck.emit(a)
 			_hit_left = a.active
 			_next_hit += 1
 	if _hit_left > 0.0:

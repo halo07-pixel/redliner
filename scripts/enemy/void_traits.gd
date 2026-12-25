@@ -12,6 +12,8 @@ const RING_PERIOD := 0.6
 const RIM_SHADER := preload("res://shaders/void_rim.gdshader")
 
 var pulling := false
+var skills: VoidSkills
+var fx: VoidFx
 
 var _boss: Boss
 var _ring: MeshInstance3D
@@ -39,6 +41,12 @@ func _ready() -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.visible = false
 	add_child(_ring)
+	skills = VoidSkills.new()
+	add_child(skills)
+	skills.setup(_boss)
+	fx = VoidFx.new()
+	fx.setup(_boss, self, skills)
+	add_child(fx)
 
 
 func _physics_process(delta: float) -> void:
