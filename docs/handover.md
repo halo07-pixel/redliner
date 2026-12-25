@@ -3,7 +3,7 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Đợt 2/3 Boss hợp thể: chuỗi hợp thể (2026-12-25, `feature/fusion-sequence`, CHỜ CHƠI THỬ)
+## Đợt 2/3 Boss hợp thể: chuỗi hợp thể (2026-12-25, `feature/fusion-sequence`, đã gộp `main` 2026-12-25)
 - Xác Boss Hỗn Chiến nằm lại. Con thứ 3 gục: 1,6 s sau cả 3 phân rã (1,4 s), hạt bay vào tâm thành lõi hư không, sân ngả tím trong 4 s (chỉ đổi màu). Tổng 7 s rồi mới tính thắng.
 - Trong chuỗi: người chơi bất tử, đạn/vùng Boss bị dọn, đồng hồ trận dừng; kết thúc hồi đầy máu và mana. `Enter` bỏ qua (không dùng `Space` vì là phím nhảy).
 - Chưa làm (chuyển sang đợt 3 vì cần Boss tím): chết thì làm lại từ lúc hợp thể. Lõi hiện là hình cầu giữ chỗ.
