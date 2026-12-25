@@ -111,6 +111,7 @@ var _last_attack: BossAttack
 var _repeat_count: int = 0
 var tactics := BossTactics.new()
 var squad: BossSquad  ## null khi đấu 1 Boss
+var keep_corpse := false  ## Hỗn Chiến: xác nằm lại chờ hợp thể, không tự tan
 
 # Chiến thuật, nội tại & Poise.
 var _clock: float = 0.0
@@ -1426,6 +1427,8 @@ func _on_died() -> void:
 		_core_hurtbox.set_deferred("monitorable", false)
 	_play(&"fall")
 	defeated.emit()
+	if keep_corpse:
+		return
 	var tween := create_tween()
 	tween.tween_interval(3.0)
 	tween.tween_property(model, "scale", Vector3.ZERO, 0.6)

@@ -49,6 +49,7 @@ var current_boss_index: int = 0
 var dummy_enabled: bool = false
 var _theme_before_raid: ArenaTheme
 var squad: BossSquad  ## khác null khi đang Hỗn Chiến; `boss` là thành viên đầu
+var fusion := FusionSequence.new()  ## chuỗi hợp thể khi cả 3 Boss Hỗn Chiến đã gục
 
 var _raid_extras: Array[Node] = []  ## Boss phụ, FX, âm thanh, thanh máu của chúng
 var _player_spawn: Transform3D
@@ -60,6 +61,9 @@ var _dummy: TrainingDummy
 
 
 func _ready() -> void:
+	fusion.name = "FusionSequence"
+	add_child(fusion)
+	fusion.finished.connect(_on_fusion_finished)
 	_resolve_fx_refs()
 	if player:
 		_player_spawn = player.global_transform
@@ -86,7 +90,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if state == MatchState.FIGHTING:
+	if state == MatchState.FIGHTING and not fusion.running:
 		elapsed_time += delta
 
 
@@ -177,6 +181,9 @@ func unlock_all_spells() -> void:
 func apply_theme(theme: ArenaTheme) -> void:
 	if theme == null:
 		return
+	# Trả màu gốc trước, không thì màu đã lưu sẽ đè lên theme mới.
+	fusion.skip()
+	fusion.cancel()
 	if arena_builder:
 		arena_builder.apply_theme(theme)
 	if lighting_rig:
@@ -184,6 +191,8 @@ func apply_theme(theme: ArenaTheme) -> void:
 
 
 func reset_encounter() -> void:
+	fusion.cancel()
+	_set_player_invulnerable(false)
 	if player:
 		var respawner := player.get_node_or_null("Respawner") as Respawner
 		if respawner:
@@ -212,13 +221,7 @@ func reset_encounter() -> void:
 	for debris in get_tree().get_nodes_in_group(&"physics_debris"):
 		if is_instance_valid(debris):
 			debris.queue_free()
-	if _boss_parent:
-		for child in _boss_parent.get_children():
-			if child is BossProjectile or child is BossHazard:
-				child.queue_free()
-	for hz in get_tree().get_nodes_in_group(&"boss_hazard"):
-		if is_instance_valid(hz):
-			hz.queue_free()
+	_clear_attacks()
 	if is_instance_valid(_dummy):
 		_dummy.reset_stats()
 	_restore_destructibles_if_needed()
@@ -368,6 +371,7 @@ func _spawn_raid() -> void:
 
 func _join_raid(member: Boss, index: int) -> void:
 	squad.join(member)
+	member.keep_corpse = true
 	member.global_position = RAID_SPAWNS[index]
 	member.lose_radius = RAID_LOSE_RADIUS
 	member.health.max_health *= RAID_HEALTH_SCALE
@@ -768,14 +772,57 @@ func _on_boss_defeated() -> void:
 		_retarget_music.call_deferred()  # sau handler "hạ Boss" của AmbientMusic
 		return
 	if state == MatchState.READY or state == MatchState.FIGHTING:
-		state = MatchState.VICTORY
-		stats_updated.emit(elapsed_time, damage_dealt)
-		state_changed.emit(state)
+		if squad:
+			_begin_fusion()
+		else:
+			_declare_victory()
+
+
+func _declare_victory() -> void:
+	state = MatchState.VICTORY
+	stats_updated.emit(elapsed_time, damage_dealt)
+	state_changed.emit(state)
+
+
+## Người chơi bất tử trong chuỗi hợp thể; đạn và vùng cháy còn sót bị dọn.
+func _begin_fusion() -> void:
+	if fusion.running:
+		return  # nhiều con gục cùng khung hình
+	_set_player_invulnerable(true)
+	_clear_attacks()
+	var shift := VoidShift.new()
+	shift.capture(lighting_rig, arena_builder)
+	var center := arena_builder.center if arena_builder else Vector3.ZERO
+	fusion.start(squad.present(), center, shift)
+
+
+func _on_fusion_finished() -> void:
+	_set_player_invulnerable(false)
+	heal_player_and_reset_cooldowns()
+	_declare_victory()
+
+
+func _set_player_invulnerable(value: bool) -> void:
+	if is_instance_valid(_player_health):
+		_player_health.invulnerable = value
+
+
+## Đạn và vùng nguy hiểm của Boss còn trên sân.
+func _clear_attacks() -> void:
+	if _boss_parent:
+		for child in _boss_parent.get_children():
+			if child is BossProjectile or child is BossHazard:
+				child.queue_free()
+	for hz in get_tree().get_nodes_in_group(&"boss_hazard"):
+		if is_instance_valid(hz):
+			hz.queue_free()
 
 
 func _on_player_died() -> void:
 	if mode == Mode.SANDBOX:
 		return  # Sandbox giữ cơ chế tự hồi sinh nhanh của Respawner thay vì khóa màn hình GỤC NGÃ
+	if fusion.running:
+		return  # đang hợp thể thì trận đã thắng phần này
 	if state == MatchState.READY or state == MatchState.FIGHTING:
 		if player:
 			var respawner := player.get_node_or_null("Respawner") as Respawner

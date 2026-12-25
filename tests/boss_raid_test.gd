@@ -166,19 +166,20 @@ func _run() -> void:
 			health.reset()
 			_check(team[1]._phase == 2 and team[2]._phase == 2, "con song vao phase 2 (%d, %d)" % [team[1]._phase, team[2]._phase])
 			_check(team[1].health.current == hp[1] and team[2].health.current == hp[2], "bao thu khong cat mau")
-			# Đánh tiếp đủ lâu để xác con đầu được giải phóng giữa trận.
+			# Đánh tiếp đủ lâu: xác con đầu vẫn nằm lại chờ hợp thể.
 			for f in 600:
 				await physics_frame
 				health.reset()
-			_check(not is_instance_valid(team[0]) and _director.active_bosses().size() == 2
-				and team[1].squad.living().size() == 2, "con 2 con danh tiep sau khi xac bien mat")
+			_check(is_instance_valid(team[0]) and team[0].model.scale.length() > 0.5
+				and team[1].squad.living().size() == 2, "xac nam lai, con 2 con danh tiep")
+	_director.fusion.skip()
 	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha het thi thang")
 
-	# Chờ xác tự giải phóng rồi mới chơi lại: không được vướng tham chiếu cũ.
+	# Chơi lại: xác cũ được dọn, không vướng tham chiếu cũ.
 	await _wait(600)
-	_check(not is_instance_valid(team[0]) and _director.active_bosses().is_empty(), "xac da duoc giai phong")
 	_director.reset_encounter()
 	await _wait(5)
+	_check(not is_instance_valid(team[0]) and not is_instance_valid(team[2]), "choi lai don xac cu")
 	team = _director.active_bosses()
 	_check(team.size() == 3 and _bars().size() == 3, "choi lai sau khi thang (%d)" % team.size())
 	_director.set_mode(ArenaDirector.Mode.BOSS_RUSH)

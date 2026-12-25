@@ -378,3 +378,9 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `CinematicCamera.watch_defeat(member: Boss)`: Boss phụ Hỗn Chiến gục thì slow-mo + zoom.
 - `CameraRig.fov_punch`, `punch_fov(amount, time)`: kênh giật FOV của impact frame, không ghi đè `fov_zoom`.
 - `MatchOverlay.VICTORY_DELAY`, `DEFEAT_DELAY`: `is_open()` chỉ đúng sau độ trễ.
+
+## Chuỗi hợp thể Hỗn Chiến (`feature/fusion-sequence`, CỘNG THÊM)
+- `FusionSequence` (con của `ArenaDirector`, `director.fusion`): `signal finished`; `start(corpses, center, shift)`, `skip()`, `cancel()`, `running`.
+- `VoidShift` (`RefCounted`): `capture(rig, built_root)`, `apply(weight)`, `restore()`.
+- `Boss.keep_corpse`: true thì xác không tự tan (Hỗn Chiến).
+- Hỗn Chiến: hạ cả 3 thì `state` giữ `FIGHTING` cho tới khi chuỗi xong mới thành `VICTORY`.
