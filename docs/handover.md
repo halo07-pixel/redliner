@@ -3,7 +3,7 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Khoảnh khắc kết trận (2026-12-25, `feature/finisher`, CHỜ CHƠI THỬ)
+## Khoảnh khắc kết trận (2026-12-25, `feature/finisher`, đã gộp `main` 2026-12-25)
 - Bảng kết quả hiện trễ: thắng 1,5 s, thua 1 s; reset giữa chừng thì hủy, menu tạm dừng thì độ trễ dừng. Số liệu chốt đúng lúc trận kết thúc.
 - Bảng thua ghi % máu từng Boss còn sống; Hỗn Chiến thêm "Đã hạ n/3".
 - Boss phụ của Hỗn Chiến gục cũng có slow-mo, zoom, tia nổ, impact frame.
