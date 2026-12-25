@@ -7,7 +7,7 @@
 - Xác Boss Hỗn Chiến nằm lại. Con thứ 3 gục: 1,6 s sau cả 3 phân rã (1,4 s), hạt bay vào tâm thành lõi hư không, sân ngả tím trong 4 s (chỉ đổi màu). Tổng 7 s rồi mới tính thắng.
 - Trong chuỗi: người chơi bất tử, đạn/vùng Boss bị dọn, đồng hồ trận dừng; kết thúc hồi đầy máu và mana. `Enter` bỏ qua (không dùng `Space` vì là phím nhảy).
 - Chưa làm (chuyển sang đợt 3 vì cần Boss tím): chết thì làm lại từ lúc hợp thể. Lõi hiện là hình cầu giữ chỗ.
-- Kiểm: 212 script broken 0, audio 0 unknown; 84 test, 83 qua ở lượt chạy cả bộ, `map1_m1_1a_test` trượt do chập chờn (chạy riêng: nhánh 8/10, sau đó nhánh và `main` cùng 6/6). Sau lượt đó chỉ chỉnh độ sáng lõi, vị trí chữ và chạy lại `fusion_test`, `boss_raid_test`. `fusion_test` bắt được các lỗi cố ý đã thử (12). `boss_raid_test` đổi: xác con đầu "tự giải phóng giữa trận" -> "nằm lại", dọn khi chơi lại. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS.
+- Kiểm: 212 script broken 0, audio 0 unknown; 83 test, 82 qua ở lượt chạy cả bộ, `map1_m1_1a_test` trượt do chập chờn (chạy riêng: nhánh 8/10, sau đó nhánh và `main` cùng 6/6). Sau lượt đó chỉ chỉnh độ sáng lõi, vị trí chữ và chạy lại `fusion_test`, `boss_raid_test`. `fusion_test` bắt được các lỗi cố ý đã thử (12). `boss_raid_test` đổi: xác con đầu "tự giải phóng giữa trận" -> "nằm lại", dọn khi chơi lại. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS.
 
 ## Khoảnh khắc kết trận (2026-12-25, `feature/finisher`, đã gộp `main` 2026-12-25)
 - Bảng kết quả hiện trễ: thắng 1,5 s, thua 1 s; reset giữa chừng thì hủy, menu tạm dừng thì độ trễ dừng. Số liệu chốt đúng lúc trận kết thúc.
