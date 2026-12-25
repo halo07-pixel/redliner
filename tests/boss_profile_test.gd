@@ -129,7 +129,7 @@ func _test_arena_director_boss_rush() -> void:
 	_check(director.boss_profiles.size() == 3, "world.tscn gan du 3 boss_profiles")
 	_check(director.current_boss_index == 0 and director.has_next_boss(), "bat dau o Boss 0 va con boss tiep theo")
 	director.boss.health.take_damage(9999.0, director.player)
-	await process_frame
+	await create_timer(MatchOverlay.VICTORY_DELAY + 0.1).timeout
 	_check(overlay.is_open() and overlay._next_boss_btn.visible, "ha Boss 1 hien nut Boss tiep theo")
 	_check(director.advance_next_boss(), "advance_next_boss chuyen sang Boss 2")
 	await process_frame
@@ -139,7 +139,7 @@ func _test_arena_director_boss_rush() -> void:
 	await process_frame
 	_check(not director.has_next_boss() and director.boss.display_name == "Thiên Khôi", "Boss 3 la Thien Khoi (cuoi)")
 	director.boss.health.take_damage(9999.0, director.player)
-	await process_frame
+	await create_timer(MatchOverlay.VICTORY_DELAY + 0.1).timeout
 	_check(overlay.is_open() and not overlay._next_boss_btn.visible, "ha Boss cuoi an nut Boss tiep theo")
 	_check(overlay._title_label.text == "HOÀN THÀNH BOSS RUSH", "ha Boss cuoi hien HOAN THANH BOSS RUSH")
 

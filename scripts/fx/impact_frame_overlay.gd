@@ -98,7 +98,7 @@ func clear_active() -> void:
 	if _rect:
 		_rect.visible = false
 	if is_instance_valid(camera_rig):
-		camera_rig.zoom_fov(0.0, 0.08)
+		camera_rig.punch_fov(0.0, 0.08)
 	set_process(false)
 
 
@@ -169,8 +169,8 @@ func _pulse_camera_fov() -> void:
 		return
 	_fov_token += 1
 	var token := _fov_token
-	camera_rig.zoom_fov(-4.5, 0.035)
+	camera_rig.punch_fov(-4.5, 0.035)
 	if is_inside_tree():
 		await get_tree().create_timer(0.085, true, false, true).timeout
 		if token == _fov_token and is_instance_valid(camera_rig):
-			camera_rig.zoom_fov(0.0, 0.14)
+			camera_rig.punch_fov(0.0, 0.14)

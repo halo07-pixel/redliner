@@ -54,6 +54,9 @@ var _base_fov: float = 75.0
 var _fov_tween: Tween
 ## FOV cộng thêm (độ) cho hiệu ứng tốc độ; đổi qua `boost_fov`, cộng chung với giật FOV của shake.
 var fov_boost: float = 0.0
+## Giật FOV rất ngắn (impact frame), tách kênh để lúc trả về 0 không hủy zoom điện ảnh đang chạy.
+var fov_punch: float = 0.0
+var _punch_tween: Tween
 ## Zoom điện ảnh (độ, âm = zoom vào), tách khỏi fov_boost để hai hiệu ứng không ghi đè nhau.
 var fov_zoom: float = 0.0
 ## Nghiêng camera quanh trục nhìn (độ) và đẩy sang vai (mét); đổi qua `tilt_to` / `shoulder_to`.
@@ -173,6 +176,14 @@ func zoom_fov(amount: float, time: float) -> void:
 	_zoom_tween.tween_property(self, "fov_zoom", amount, time)
 
 
+## Giật FOV thêm `amount` độ trong `time` giây; 0 = trả về.
+func punch_fov(amount: float, time: float) -> void:
+	if _punch_tween:
+		_punch_tween.kill()
+	_punch_tween = create_tween()
+	_punch_tween.tween_property(self, "fov_punch", amount, time)
+
+
 ## Nghiêng camera `degrees` độ trong `time` giây; 0 = thẳng lại.
 func tilt_to(degrees: float, time: float) -> void:
 	if _tilt_tween:
@@ -201,7 +212,7 @@ func _update_shake(delta: float) -> void:
 	_camera.v_offset = y * SHAKE_MAX_OFFSET * power * 2.0
 	# Rẽ phải = camera nghiêng theo chiều kim đồng hồ nhìn từ sau = xoay z âm; hướng/dấu chưa kiểm chứng trong Godot.
 	_camera.rotation.z = deg_to_rad(tilt_deg - fly_roll_deg)
-	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom + AIM_FOV_OFFSET * _aim_weight, fov_speed, SHAKE_FOV_PUNCH * power)
+	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom + fov_punch + AIM_FOV_OFFSET * _aim_weight, fov_speed, SHAKE_FOV_PUNCH * power)
 
 
 func set_sensitivity(value: float) -> void:

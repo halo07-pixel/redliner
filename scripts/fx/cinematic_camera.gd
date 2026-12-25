@@ -88,6 +88,12 @@ func bind_boss(new_boss: Boss) -> void:
 		_bind_boss_internal(new_boss)
 
 
+## Boss phụ của Hỗn Chiến: chỉ nghe cú gục (hit-stop, gầm vẫn theo Boss chính).
+func watch_defeat(member: Boss) -> void:
+	if DEATH_ENABLED and camera_rig:
+		member.defeated.connect(_play_defeat.bind(member))
+
+
 func _bind_boss_internal(new_boss: Boss) -> void:
 	if _bound_boss == new_boss and is_instance_valid(_bound_boss):
 		return
@@ -173,8 +179,12 @@ func _on_boss_phase_changed(phase: int) -> void:
 
 
 func _on_boss_defeated() -> void:
-	if is_instance_valid(_bound_boss) and _bound_boss.has_method(&"apply_hit_stop"):
-		_bound_boss.apply_hit_stop(DEATH_SLOW_TIME, DEATH_SLOW_SCALE)
+	_play_defeat(_bound_boss)
+
+
+func _play_defeat(target: Boss) -> void:
+	if is_instance_valid(target):
+		target.apply_hit_stop(DEATH_SLOW_TIME, DEATH_SLOW_SCALE)
 	camera_rig.zoom_fov(DEATH_ZOOM_FOV, DEATH_ZOOM_IN)
 	await get_tree().create_timer(DEATH_SLOW_TIME, true, false, true).timeout
 	if is_instance_valid(camera_rig):

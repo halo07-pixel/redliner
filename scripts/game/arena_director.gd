@@ -387,6 +387,9 @@ func _bind_raid_listeners(extra: Boss, index: int) -> void:
 	add_child(audio)
 	audio.bind_boss(extra)
 	_raid_extras.append_array([fx, audio])
+	extra.defeated.connect(_on_boss_defeated_fx.bind(extra))
+	if cinematic_camera:
+		cinematic_camera.watch_defeat(extra)
 	if boss_surface:
 		boss_surface.polish_model(extra.model)
 	if boss_bar:
@@ -622,12 +625,14 @@ func _on_boss_staggered(active: bool) -> void:
 	_trigger_impact_frame(at, 0.055, true)
 
 
-func _on_boss_defeated_fx() -> void:
-	if not is_instance_valid(_bound_boss):
+## `member`: Boss phụ của Hỗn Chiến; bỏ trống là Boss chính.
+func _on_boss_defeated_fx(member: Boss = null) -> void:
+	var target := member if member else _bound_boss
+	if not is_instance_valid(target):
 		return
-	var at := _bound_boss.get_lock_point()
+	var at := target.get_lock_point()
 	if impact_burst:
-		impact_burst.spawn_starburst(at, _bound_boss.glow_color, Color.WHITE, 3.6, 99)
+		impact_burst.spawn_starburst(at, target.glow_color, Color.WHITE, 3.6, 99)
 	_trigger_impact_frame(at, 0.068, true)
 
 

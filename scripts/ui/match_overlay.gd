@@ -2,7 +2,13 @@ class_name MatchOverlay
 extends Control
 ## Màn hình kết thúc trận ("ĐÃ HẠ GỤC" / "GỤC NGÃ"): hiện thời gian, sát thương, nút Đấu lại và Chuyển Sandbox.
 
+## Trễ trước khi hiện bảng, để kịp thấy đòn kết liễu / cú ngã (giây).
+const VICTORY_DELAY := 1.5
+const DEFEAT_DELAY := 1.0
+
 @export var director: ArenaDirector
+
+var _ticket: int = 0  # đổi mỗi lần trận đổi trạng thái; bảng hẹn từ trước bị hủy
 
 var _dim: ColorRect
 var _panel_root: CenterContainer
@@ -86,15 +92,27 @@ func _build() -> void:
 
 
 func _on_state_changed(new_state: int) -> void:
-	if new_state == ArenaDirector.MatchState.VICTORY:
-		_show_result(true)
-	elif new_state == ArenaDirector.MatchState.DEFEAT:
-		_show_result(false)
-	else:
-		_set_shown(false)
+	_ticket += 1
+	_set_shown(false)
+	if new_state != ArenaDirector.MatchState.VICTORY and new_state != ArenaDirector.MatchState.DEFEAT:
+		return
+	var victory := new_state == ArenaDirector.MatchState.VICTORY
+	var has_next := _fill_result(victory)  # chốt số liệu ngay, vùng cháy còn lại vẫn đốt Boss sau đó
+	var ticket := _ticket
+	# process_always = false: mở menu tạm dừng thì độ trễ cũng dừng.
+	await get_tree().create_timer(VICTORY_DELAY if victory else DEFEAT_DELAY, false).timeout
+	if ticket != _ticket:
+		return
+	_set_shown(true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if has_next and _next_boss_btn:
+		_next_boss_btn.grab_focus()
+	elif _rematch_btn:
+		_rematch_btn.grab_focus()
 
 
-func _show_result(victory: bool) -> void:
+## Điền tiêu đề và số liệu. Trả true nếu có nút "Boss tiếp theo".
+func _fill_result(victory: bool) -> bool:
 	var is_boss_rush := director != null and director.mode == ArenaDirector.Mode.BOSS_RUSH
 	var has_next := victory and is_boss_rush and director.has_next_boss()
 	if _next_boss_btn:
@@ -108,12 +126,24 @@ func _show_result(victory: bool) -> void:
 	var t := director.elapsed_time if director else 0.0
 	var dmg := director.damage_dealt if director else 0.0
 	_stats_label.text = "Thời gian: %.1f s   ·   Sát thương: %d" % [t, roundi(dmg)]
-	_set_shown(true)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if has_next and _next_boss_btn:
-		_next_boss_btn.grab_focus()
-	elif _rematch_btn:
-		_rematch_btn.grab_focus()
+	if not victory and director:
+		_stats_label.text += "\n" + _remaining_health_text()
+	return has_next
+
+
+## Máu còn lại của từng Boss còn sống; Hỗn Chiến thêm số con đã hạ (xác đã hạ tự giải phóng).
+func _remaining_health_text() -> String:
+	var lines := PackedStringArray()
+	var alive := 0
+	for member in director.active_bosses():
+		if member.health and not member.health.is_dead:
+			alive += 1
+			# ceili: Boss còn sống không bao giờ hiện 0%.
+			lines.append("%s còn %d%% máu" % [member.display_name, ceili(member.health.fraction() * 100.0)])
+	if director.mode == ArenaDirector.Mode.RAID:
+		var total := director.boss_profiles.size()
+		lines.append("Đã hạ %d/%d" % [total - alive, total])
+	return "\n".join(lines)
 
 
 func is_open() -> bool:

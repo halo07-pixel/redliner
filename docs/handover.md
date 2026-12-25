@@ -3,12 +3,20 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Khoảnh khắc kết trận (2026-12-25, `feature/finisher`, CHỜ CHƠI THỬ)
+- Bảng kết quả hiện trễ: thắng 1,5 s, thua 1 s; reset giữa chừng thì hủy, menu tạm dừng thì độ trễ dừng. Số liệu chốt đúng lúc trận kết thúc.
+- Bảng thua ghi % máu từng Boss còn sống; Hỗn Chiến thêm "Đã hạ n/3".
+- Boss phụ của Hỗn Chiến gục cũng có slow-mo, zoom, tia nổ, impact frame.
+- Lỗi có sẵn đã sửa: impact frame trả `fov_zoom` về 0 nên hủy zoom của đòn kết liễu (và có thể cả zoom gầm, giật khi bắn phép). Impact frame nay dùng kênh riêng `fov_punch`.
+- Không làm phím `R` (đang là xoay góc chém; nút "Đấu lại" được focus sẵn).
+- Kiểm: 82/82 test, 209 script broken 0, audio 0 unknown; `finisher_test` bắt 9/9 lỗi cố ý. `arena_director_test`, `boss_profile_test`: chờ hết độ trễ rồi mới kiểm bảng, tiêu chí giữ nguyên. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS.
+
 ## Sân Hỗn Chiến 75 m: đợt 1/3 của "Boss hợp thể" (2026-12-24, `feature/raid-map`, đã gộp `main` 2026-12-25 sau khi chơi thử: ổn)
 - Hỗn Chiến dùng map riêng `data/world/raid_field.tres`: r = 75 m, thêm 3 cụm che chắn (1 trụ + 2 tường) ở r = 56 m; thoát thì về map trước đó. `Boss.lose_radius` 170 m trong Hỗn Chiến.
 - Lỗi có sẵn trên `main` đã sửa: (1) 3 Boss dùng chung capsule thân và hurtbox, con dựng sau ghi đè (Thiết Khôi chìm 0.74 m, vùng trúng đòn sai cỡ); (2) Boss đuổi bị kẹt ở góc giữa bậc thang và thềm 0.48 m, thêm bước lên bậc tối đa 0.55 m khi đang đuổi.
 - Kiểm: 81/81 test, 208 script broken 0, audio 0 unknown; `raid_map_test` bắt được 4/4 lỗi cố ý; sau đó chỉ đổi màu map và chạy lại raid_map, boss_raid, arena_theme. Ảnh Forward+ (Vulkan phần mềm). Chưa kiểm: cảm giác chơi, FPS ở 75 m.
 - Kế hoạch đã chốt, chưa làm: đợt 2 xác Boss nằm lại, phân rã cùng lúc, bay vào tâm, hợp thể, đổi tông tím (chỉ đổi màu, không dựng lại địa hình); đợt 3 Boss tím. Chết thì làm lại từ lúc hợp thể; hợp thể hồi đầy máu và mana. Vùng báo đòn giữ màu đỏ.
-- Chưa duyệt: "khoảnh khắc kết trận" (nên làm trước đợt 2).
+- "Khoảnh khắc kết trận": xem mục trên. Sau đó tới đợt 2.
 
 ## Phản hồi khi bị đánh + báo trước xung phong (2026-12-24, `feature/hit-feedback`, đã gộp `main` 2026-12-24)
 - `HurtOverlay` (mới): viền đỏ theo bậc sát thương, cung chỉ hướng đòn, nhịp đỏ khi máu ≤ 30%. Theo công tắc "Giảm nháy màn hình". **Thay** `DamageFlash` cũ (phủ đỏ cả màn hình ở mọi đòn), đã xóa.

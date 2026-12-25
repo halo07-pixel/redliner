@@ -21,12 +21,15 @@ func _physics_process(_delta: float) -> bool:
 		_setup_refs()
 		_test_initial_state()
 		_test_combat_and_victory()
-	elif _frame == 6:
+	elif _frame == 110:
+		_test_victory_overlay()
 		_test_reset_and_sandbox()
-	elif _frame == 10:
+	elif _frame == 190:
+		_test_defeat_overlay_and_sandbox()
+	elif _frame == 194:
 		_verify_after_reset()
 		_world.queue_free()
-	elif _frame == 12:
+	elif _frame == 196:
 		print("arena_director_test: %s (%d loi)" % ["DAT" if _failures == 0 else "LOI", _failures])
 		quit(1 if _failures > 0 else 0)
 	return false
@@ -65,6 +68,9 @@ func _test_combat_and_victory() -> void:
 	_check(_dmg_nums.get_child_count() > 0, "DamageNumbers tao nhan sat thuong")
 	_director.boss.health.take_damage(9999.0, _director.player)
 	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha guc boss -> VICTORY")
+
+
+func _test_victory_overlay() -> void:
 	_check(_overlay.is_open(), "MatchOverlay hien khi VICTORY")
 	_sandbox.set_open(true)
 	_check(not _sandbox.is_open(), "MatchOverlay dang mo thi chan mo SandboxPanel")
@@ -87,6 +93,11 @@ func _test_reset_and_sandbox() -> void:
 	player_health.take_damage(9999.0, _director.boss)
 	_check(_director.state == ArenaDirector.MatchState.DEFEAT, "chet o BOSS_RUSH -> DEFEAT")
 	_check(not respawner._waiting, "BOSS_RUSH huy cho hoi sinh cua Respawner")
+
+
+func _test_defeat_overlay_and_sandbox() -> void:
+	var player_health := _director.player.get_node("Health") as Health
+	var respawner := _director.player.get_node("Respawner") as Respawner
 	_check(_overlay.is_open(), "MatchOverlay hien GUC NGA khi DEFEAT")
 
 	# Reset, doi che do qua nut trong SandboxPanel, test chet o SANDBOX

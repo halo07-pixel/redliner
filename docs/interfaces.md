@@ -373,3 +373,8 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `ArenaDirector.RAID_THEME`, `RAID_LOSE_RADIUS`: vào `Mode.RAID` đổi sang map Hỗn Chiến, thoát thì trả lại theme trước đó.
 - Capsule thân và hurtbox trong `boss.tscn` là `resource_local_to_scene` (mỗi Boss một bản).
 - `Boss` bước lên bậc cao tối đa `STEP_UP_HEIGHT` khi ở `State.CHASE`.
+
+## Khoảnh khắc kết trận (`feature/finisher`, CỘNG THÊM)
+- `CinematicCamera.watch_defeat(member: Boss)`: Boss phụ Hỗn Chiến gục thì slow-mo + zoom.
+- `CameraRig.fov_punch`, `punch_fov(amount, time)`: kênh giật FOV của impact frame, không ghi đè `fov_zoom`.
+- `MatchOverlay.VICTORY_DELAY`, `DEFEAT_DELAY`: `is_open()` chỉ đúng sau độ trễ.
