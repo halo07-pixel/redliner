@@ -1,9 +1,9 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Đợt 3/3 Boss hợp thể: Hư Không Khôi (2026-12-25, `feature/void-boss`, CHỜ CHƠI THỬ, chưa gộp)
+## Đợt 3/3 Boss hợp thể: Hư Không Khôi (2026-12-25, `feature/void-boss`, đã gộp `main` 2026-12-25 sau khi chơi thử: ổn)
 - Hết chuỗi hợp thể thì Hư Không Khôi ra sân (chưa tính thắng): 1800 máu, cỡ 2.3, model của Băng Vệ, thân tím có viền hư không, vùng báo đòn/sóng/vùng để lại màu đỏ. Hạ nó mới thắng.
 - 6 chiêu (file riêng `data/boss/void_*.tres`): quét, lao + quét, dậm có sóng, quạt 5 đạn, bổ từ trên cao, và **hút**: 2 s kéo người chơi (4 m/s, trong 18 m, chậm hơn đi bộ 5 m/s) rồi nổ bán kính 5,75 m.
 - Gục sau khi hợp thể: nút "Đấu lại Hư Không Khôi", vào thẳng Boss này (sân tím, không chạy lại chuỗi). Thắng rồi "Đấu lại" thì chơi lại từ 3 Boss.
