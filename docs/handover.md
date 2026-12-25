@@ -3,6 +3,16 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: `feature/raid-map` (map Hỗn Chiến 75 m) đã gộp `main` 2026-12-25; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đợt 3/3 Boss hợp thể: Hư Không Khôi (2026-12-25, `feature/void-boss`, CHỜ CHƠI THỬ, chưa gộp)
+- Hết chuỗi hợp thể thì Hư Không Khôi ra sân (chưa tính thắng): 1800 máu, cỡ 2.3, model của Băng Vệ, thân tím có viền hư không, vùng báo đòn/sóng/vùng để lại màu đỏ. Hạ nó mới thắng.
+- 6 chiêu (file riêng `data/boss/void_*.tres`): quét, lao + quét, dậm có sóng, quạt 5 đạn, bổ từ trên cao, và **hút**: 2 s kéo người chơi (4 m/s, trong 18 m, chậm hơn đi bộ 5 m/s) rồi nổ bán kính 5,75 m.
+- Gục sau khi hợp thể: nút "Đấu lại Hư Không Khôi", vào thẳng Boss này (sân tím, không chạy lại chuỗi). Thắng rồi "Đấu lại" thì chơi lại từ 3 Boss.
+- Giảm độ tím của sân (`VoidShift.STONE_BLEND` 0.8 -> 0.55) để Boss tím không chìm vào nền.
+- Số máu, sát thương, lực hút là ước lượng, chưa cân bằng bằng chơi thật. Chưa kiểm: cảm giác chơi, FPS.
+- Kiểm: 214 script broken 0, audio 0 unknown, 84/84 test qua, 0 SCRIPT ERROR. `void_boss_test` bắt được 12 lỗi cố ý. Ảnh Forward+ (Vulkan phần mềm).
+- Đổi test (do đổi luật thắng): `fusion_test`, `boss_raid_test` trước đây "chuỗi xong = thắng", nay "chuỗi xong = Hư Không Khôi ra sân, hạ nó mới thắng".
+- Lỗi phát hiện khi chụp ảnh và đã sửa: viền hư không chỉ hiện khi Boss đang báo đòn (test cũ quá yếu).
+
 ## Đợt 2/3 Boss hợp thể: chuỗi hợp thể (2026-12-25, `feature/fusion-sequence`, đã gộp `main` 2026-12-25)
 - Xác Boss Hỗn Chiến nằm lại. Con thứ 3 gục: 1,6 s sau cả 3 phân rã (1,4 s), hạt bay vào tâm thành lõi hư không, sân ngả tím trong 4 s (chỉ đổi màu). Tổng 7 s rồi mới tính thắng.
 - Trong chuỗi: người chơi bất tử, đạn/vùng Boss bị dọn, đồng hồ trận dừng; kết thúc hồi đầy máu và mana. `Enter` bỏ qua (không dùng `Space` vì là phím nhảy).

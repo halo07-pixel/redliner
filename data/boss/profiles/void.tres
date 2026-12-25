@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BossProfile" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_profile.gd" id="1_profile"]
+[ext_resource type="PackedScene" path="res://assets/characters/boss_frost.glb" id="2_model"]
+[ext_resource type="Resource" path="res://data/boss/void_sweep.tres" id="a0"]
+[ext_resource type="Resource" path="res://data/boss/void_lunge.tres" id="a1"]
+[ext_resource type="Resource" path="res://data/boss/void_slam.tres" id="a2"]
+[ext_resource type="Resource" path="res://data/boss/void_fan.tres" id="a3"]
+[ext_resource type="Resource" path="res://data/boss/void_dive.tres" id="a4"]
+[ext_resource type="Resource" path="res://data/boss/void_pull.tres" id="a5"]
+
+[resource]
+script = ExtResource("1_profile")
+id = &"void_sovereign"
+display_name = "Hư Không Khôi"
+max_health = 1800.0
+model_scale = 2.3
+chase_speed = 4.0
+enraged_speed_multiplier = 1.35
+enrage_fraction = 0.5
+poise_max = 140.0
+body_color = Color(0.24, 0.12, 0.4, 1)
+joint_color = Color(0.55, 0.22, 0.95, 1)
+eye_color = Color(0.92, 0.65, 1, 1)
+glow_color = Color(0.72, 0.3, 1, 1)
+telegraph_color = Color(1, 0.12, 0.08, 1)
+model_scene = ExtResource("2_model")
+override_colors = true
+attacks = Array[Resource]([ExtResource("a0"), ExtResource("a1"), ExtResource("a2"), ExtResource("a3"), ExtResource("a4"), ExtResource("a5")])

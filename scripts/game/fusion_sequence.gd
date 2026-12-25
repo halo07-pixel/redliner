@@ -1,7 +1,7 @@
 class_name FusionSequence
 extends Node
 ## Hỗn Chiến, cả 3 Boss đã gục: xác phân rã cùng lúc, bay vào tâm thành lõi hư không, sân ngả tím.
-## Chỉ lo hình; ArenaDirector quyết định trạng thái trận. Đợt 2/3: lõi chờ Boss hợp thể.
+## Chỉ lo hình; ArenaDirector quyết định trạng thái trận. Lõi nhường chỗ cho Boss hợp thể.
 
 signal finished
 
@@ -80,12 +80,27 @@ func cancel() -> void:
 	_scales.clear()
 
 
+## Boss hợp thể đã ra sân: bỏ lõi và hạt, giữ tông tím.
+func remove_core() -> void:
+	if is_instance_valid(_fx):
+		_fx.queue_free()
+	_fx = null
+	_core = null
+	_motes.clear()
+	_corpses = []
+	_scales.clear()
+
+
+## Đấu lại từ lúc hợp thể: đổi sang tím ngay, không chạy lại chuỗi.
+func tint_now(shift: VoidShift) -> void:
+	cancel()
+	_shift = shift
+	_shift.apply(1.0)
+
+
 func _process(delta: float) -> void:
 	if running:
 		advance(delta)
-	elif is_instance_valid(_core):
-		elapsed += delta
-		_pulse_core(1.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:

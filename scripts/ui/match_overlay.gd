@@ -117,6 +117,8 @@ func _fill_result(victory: bool) -> bool:
 	var has_next := victory and is_boss_rush and director.has_next_boss()
 	if _next_boss_btn:
 		_next_boss_btn.visible = has_next
+	if _rematch_btn:
+		_rematch_btn.text = "Đấu lại Hư Không Khôi" if not victory and director.void_phase else "Đấu lại"
 	if victory and is_boss_rush and not has_next and director.boss_profiles.size() > 1:
 		_title_label.text = "HOÀN THÀNH BOSS RUSH"
 	else:
@@ -140,7 +142,7 @@ func _remaining_health_text() -> String:
 			alive += 1
 			# ceili: Boss còn sống không bao giờ hiện 0%.
 			lines.append("%s còn %d%% máu" % [member.display_name, ceili(member.health.fraction() * 100.0)])
-	if director.mode == ArenaDirector.Mode.RAID:
+	if director.mode == ArenaDirector.Mode.RAID and not director.void_phase:
 		var total := director.boss_profiles.size()
 		lines.append("Đã hạ %d/%d" % [total - alive, total])
 	return "\n".join(lines)
@@ -165,7 +167,7 @@ func _on_next_boss_pressed() -> void:
 func _on_rematch_pressed() -> void:
 	_set_shown(false)
 	if director:
-		director.reset_encounter()
+		director.retry()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

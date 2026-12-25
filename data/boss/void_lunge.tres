@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_a"]
+[ext_resource type="Resource" path="res://data/boss/void_sweep.tres" id="2_next"]
+
+[resource]
+script = ExtResource("1_a")
+id = &"void_lunge"
+clip = &"lunge"
+weight = 2.4
+min_range = 4.6
+max_range = 13.0
+hit_times = PackedFloat32Array(0.85)
+active = 0.5
+recover = 0.9
+turn_until = 0.6
+damage = 34.0
+knockback = 10.0
+hit_offset = Vector3(0, 1.1, -1.8)
+hit_box_size = Vector3(2.2, 2.2, 3)
+telegraph = 2
+telegraph_offset = Vector3(0, 0, -0.5)
+telegraph_length = 8.0
+telegraph_width = 2.4
+dash_speed = 14.0
+follow_up = ExtResource("2_next")

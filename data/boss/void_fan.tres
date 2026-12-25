@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BossAttack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/boss_attack.gd" id="1_a"]
+
+[resource]
+script = ExtResource("1_a")
+id = &"void_fan"
+clip = &"cast_frost"
+weight = 2.6
+min_range = 4.6
+max_range = 30.0
+anti_air = true
+guard_bypass = true
+hit_times = PackedFloat32Array(0.65)
+active = 0.25
+recover = 0.9
+turn_until = 0.55
+damage = 16.0
+knockback = 5.0
+telegraph = 2
+telegraph_offset = Vector3(0, 0, -0.5)
+telegraph_length = 14.0
+telegraph_width = 4.6
+projectile_count = 5
+projectile_speed = 16.0
+projectile_spread_deg = 42.0
+projectile_radius = 0.36
+projectile_color = Color(0.75, 0.4, 1, 1)
+melee_enabled = false

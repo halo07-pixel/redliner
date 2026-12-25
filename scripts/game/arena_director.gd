@@ -21,6 +21,8 @@ const RAID_LOSE_RADIUS := 170.0
 ## Chỗ đứng đầu trận so với tâm sân; người chơi ở tâm.
 const RAID_SPAWNS: Array[Vector3] = [Vector3(0.0, 0.1, -15.0), Vector3(-14.0, 0.1, -6.0), Vector3(14.0, 0.1, -6.0)]
 const RAID_BAR_SPACING := 46.0
+const VOID_PROFILE: BossProfile = preload("res://data/boss/profiles/void.tres")
+const VOID_SPAWN_MIN_DIST := 12.0  ## Boss hợp thể không hiện sát người chơi
 
 @export var player: Node3D
 @export var boss: Boss
@@ -51,6 +53,7 @@ var _theme_before_raid: ArenaTheme
 var squad: BossSquad  ## khác null khi đang Hỗn Chiến; `boss` là thành viên đầu
 var fusion := FusionSequence.new()  ## chuỗi hợp thể khi cả 3 Boss Hỗn Chiến đã gục
 
+var void_phase := false  ## đã hợp thể, đang đấu Hư Không Khôi
 var _raid_extras: Array[Node] = []  ## Boss phụ, FX, âm thanh, thanh máu của chúng
 var _player_spawn: Transform3D
 var _boss_spawn: Transform3D
@@ -192,6 +195,7 @@ func apply_theme(theme: ArenaTheme) -> void:
 
 func reset_encounter() -> void:
 	fusion.cancel()
+	void_phase = false
 	_set_player_invulnerable(false)
 	if player:
 		var respawner := player.get_node_or_null("Respawner") as Respawner
@@ -326,7 +330,45 @@ func get_dummy() -> TrainingDummy:
 	return _dummy if is_instance_valid(_dummy) else null
 
 
-func _respawn_boss() -> void:
+## Đấu lại: đã hợp thể mà gục thì làm lại từ Hư Không Khôi, còn lại như reset thường.
+func retry() -> void:
+	var from_void := void_phase and state == MatchState.DEFEAT
+	reset_encounter()
+	if from_void:
+		fusion.tint_now(_capture_void_shift())
+		_start_void_boss()
+
+
+func _start_void_boss() -> void:
+	_clear_raid()  # xác, Boss phụ và thanh máu của đội
+	void_phase = true
+	_respawn_boss(VOID_PROFILE)
+	boss.global_position = _void_spawn()
+	boss.lose_radius = RAID_LOSE_RADIUS
+	boss.add_child(VoidTraits.new())
+
+
+## Tâm sân; người chơi đứng gần tâm thì lùi Boss ra phía bên kia.
+func _void_spawn() -> Vector3:
+	var at := arena_builder.center if arena_builder else Vector3.ZERO
+	at.y = RAID_SPAWNS[0].y
+	if not player:
+		return at
+	var away := at - player.global_position
+	away.y = 0.0
+	if away.length() >= VOID_SPAWN_MIN_DIST:
+		return at
+	var dir := away.normalized() if away.length() > 0.5 else Vector3.FORWARD
+	return Vector3(player.global_position.x, at.y, player.global_position.z) + dir * VOID_SPAWN_MIN_DIST
+
+
+func _capture_void_shift() -> VoidShift:
+	var shift := VoidShift.new()
+	shift.capture(lighting_rig, arena_builder)
+	return shift
+
+
+func _respawn_boss(profile_override: BossProfile = null) -> void:
 	if _boss_parent == null and get_parent():
 		_boss_parent = get_parent()
 	if is_instance_valid(boss):
@@ -342,7 +384,7 @@ func _respawn_boss() -> void:
 	fresh.name = "Boss"
 	_boss_parent.add_child(fresh)
 	fresh.global_transform = _boss_spawn
-	var prof := current_profile()
+	var prof := profile_override if profile_override else current_profile()
 	if prof:
 		fresh.apply_profile(prof)
 	fresh.set_ai_enabled(boss_ai_enabled)
@@ -790,16 +832,15 @@ func _begin_fusion() -> void:
 		return  # nhiều con gục cùng khung hình
 	_set_player_invulnerable(true)
 	_clear_attacks()
-	var shift := VoidShift.new()
-	shift.capture(lighting_rig, arena_builder)
 	var center := arena_builder.center if arena_builder else Vector3.ZERO
-	fusion.start(squad.present(), center, shift)
+	fusion.start(squad.present(), center, _capture_void_shift())
 
 
 func _on_fusion_finished() -> void:
 	_set_player_invulnerable(false)
 	heal_player_and_reset_cooldowns()
-	_declare_victory()
+	fusion.remove_core()
+	_start_void_boss()
 
 
 func _set_player_invulnerable(value: bool) -> void:

@@ -91,6 +91,7 @@ var _overlay: StandardMaterial3D
 var _flash_overlay: StandardMaterial3D
 var _chill_overlay: StandardMaterial3D
 var _glow_amount: float = 0.0
+var base_overlay: Material  ## lớp phủ khi không lóe/không báo đòn (viền của Boss hợp thể)
 var flash_amount: float = 0.0:
 	set(value):
 		flash_amount = value
@@ -164,7 +165,7 @@ func _ready() -> void:
 	_chill_overlay.albedo_color = Color(0.45, 0.88, 1.0, 0.28)
 	_telegraph = Telegraph.new()
 	add_child(_telegraph)
-	_telegraph.set_color(glow_color)
+	_telegraph.set_color(danger_color())
 	_sphere_shape = SphereShape3D.new()
 	_box_shape = BoxShape3D.new()
 	_bind_model()
@@ -215,7 +216,7 @@ func apply_profile(p: BossProfile) -> void:
 	if _overlay:
 		_overlay.albedo_color = Color(glow_color.r, glow_color.g, glow_color.b, _overlay.albedo_color.a)
 	if _telegraph:
-		_telegraph.set_color(glow_color)
+		_telegraph.set_color(danger_color())
 	var target_scene: PackedScene = p.model_scene
 	var target_path := target_scene.resource_path if target_scene != null else DEFAULT_MODEL_PATH
 	if target_scene == null and _current_model_path != "" and _current_model_path != DEFAULT_MODEL_PATH:
@@ -233,6 +234,11 @@ func apply_profile(p: BossProfile) -> void:
 		_apply_material_colors(p)
 	_play(&"idle")
 	profile_applied.emit(p)
+
+
+## Màu của thứ gây sát thương trên sàn (vùng báo, sóng, vùng để lại).
+func danger_color() -> Color:
+	return profile.telegraph_color if profile and profile.telegraph_color.a > 0.0 else glow_color
 
 
 func _physics_process(delta: float) -> void:
@@ -765,7 +771,7 @@ func _spawn_shockwave(spd: float, dmg: float) -> void:
 		return
 	var hz := BossHazard.new()
 	p.add_child(hz)
-	hz.setup_shockwave(self, global_position, dmg, spd, 22.0, glow_color)
+	hz.setup_shockwave(self, global_position, dmg, spd, 22.0, danger_color())
 	_track_hazard(hz)
 
 
@@ -1260,6 +1266,8 @@ func _refresh_overlay() -> void:
 		overlay = _overlay
 	elif _chill_left > 0.0 and _chill_overlay:
 		overlay = _chill_overlay
+	else:
+		overlay = base_overlay
 	for mesh in _meshes:
 		mesh.material_overlay = overlay
 

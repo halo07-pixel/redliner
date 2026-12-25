@@ -205,7 +205,7 @@ func _leave_field(boss: Boss) -> void:
 	boss.get_parent().add_child(field)
 	var at := boss.global_position
 	at.y = boss._ground_height(at)
-	field.setup_chill_field(boss, at, FROST_FIELD_RADIUS, FROST_FIELD_TIME, boss.glow_color)
+	field.setup_chill_field(boss, at, FROST_FIELD_RADIUS, FROST_FIELD_TIME, boss.danger_color())
 	boss._track_hazard(field)
 
 

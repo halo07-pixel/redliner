@@ -5,7 +5,7 @@ extends RefCounted
 
 const HUE := 0.76  # tím
 const STONE_MIN_SATURATION := 0.45
-const STONE_BLEND := 0.8  # phần màu đá ngả tím; giữ lại một chút màu gốc
+const STONE_BLEND := 0.55  # phần màu đá ngả tím; cao hơn thì Boss tím chìm vào nền
 const GLOW_SATURATION := 0.7
 
 var _entries: Array = []  # [đối tượng, thuộc tính hoặc tham số shader, màu gốc, màu đích]

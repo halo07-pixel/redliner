@@ -173,7 +173,9 @@ func _run() -> void:
 			_check(is_instance_valid(team[0]) and team[0].model.scale.length() > 0.5
 				and team[1].squad.living().size() == 2, "xac nam lai, con 2 con danh tiep")
 	_director.fusion.skip()
-	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha het thi thang")
+	_check(_director.state == ArenaDirector.MatchState.FIGHTING and _director.void_phase, "ha het thi hop the, chua thang")
+	_director.boss.health.take_damage(99999.0, _player)
+	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha Boss hop the thi thang")
 
 	# Chơi lại: xác cũ được dọn, không vướng tham chiếu cũ.
 	await _wait(600)

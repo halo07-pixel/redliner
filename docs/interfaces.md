@@ -384,3 +384,11 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `VoidShift` (`RefCounted`): `capture(rig, built_root)`, `apply(weight)`, `restore()`.
 - `Boss.keep_corpse`: true thì xác không tự tan (Hỗn Chiến).
 - Hỗn Chiến: hạ cả 3 thì `state` giữ `FIGHTING` cho tới khi chuỗi xong mới thành `VICTORY`.
+
+## Hư Không Khôi (`feature/void-boss`, CỘNG THÊM)
+- `BossProfile.telegraph_color`: màu vùng báo/sóng/vùng để lại; alpha 0 = theo `glow_color`. `Boss.danger_color()`.
+- `Boss.base_overlay: Material`: lớp phủ khi thân không lóe/không báo đòn.
+- `VoidTraits` (con của Boss): `pulling`, `PULL_ID`, `PULL_SPEED`, `PULL_RADIUS`, `PULL_STOP`. Kéo Player bằng `move_and_collide`, không đổi `Player` hay mask/layer.
+- `ArenaDirector`: `VOID_PROFILE`, `void_phase`, `retry()` (nút "Đấu lại" gọi thay `reset_encounter()`; `reset_encounter()` vẫn làm lại từ đầu).
+- `FusionSequence.remove_core()`, `tint_now(shift)`.
+- **Đổi hành vi** so với `feature/fusion-sequence`: chuỗi xong không còn thành `VICTORY`; `state` giữ `FIGHTING` tới khi Boss hợp thể gục.

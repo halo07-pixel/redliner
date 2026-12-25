@@ -41,6 +41,11 @@ func _kill_all() -> Array[Boss]:
 	return team
 
 
+func _in_void() -> bool:
+	return _director.state == ArenaDirector.MatchState.FIGHTING and _director.void_phase \
+		and _director.boss.profile == ArenaDirector.VOID_PROFILE
+
+
 func _press(key: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key
@@ -89,14 +94,17 @@ func _run() -> void:
 	await _wait(0.3 + FusionSequence.DISSOLVE_TIME * 0.5)
 	var scales := range(team.size()).map(func(i: int) -> float: return team[i].model.scale.x / full[i])
 	_check(scales.all(func(s: float) -> bool: return s < 0.9 and s > 0.0) and absf(scales[0] - scales[2]) < 0.01, "ca 3 cung phan ra (%s)" % [scales])
-	await _wait(FusionSequence.TOTAL_TIME - FusionSequence.GATHER_DELAY - FusionSequence.DISSOLVE_TIME * 0.5 + 0.3)
-	_check(not _director.fusion.running and _director.state == ArenaDirector.MatchState.VICTORY, "het chuoi thi thang")
+	await _wait(FusionSequence.TOTAL_TIME - FusionSequence.GATHER_DELAY - FusionSequence.DISSOLVE_TIME * 0.5 - 0.2)
+	_check(_director.fusion.running and _director.elapsed_time - time < 0.1, "thoi gian tran khong tinh doan hop the")
+	await _wait(0.5)
+	_check(not _director.fusion.running and _in_void(), "het chuoi thi Boss hop the ra san")
 	_check(_is_purple(_sky()) and _is_purple(_floor_color()), "troi va san nga tim (%s, %s)" % [_sky(), _floor_color()])
 	_check(is_equal_approx(_health.current, _health.max_health) and is_equal_approx(_mana.current, _mana.max_mana), "hoi day mau va mana")
 	_check(not _health.invulnerable, "het bat tu")
-	_check(_director.elapsed_time - time < 0.1, "thoi gian tran khong tinh doan hop the")
+	_director.boss.health.take_damage(99999.0, _director.player)
+	_check(_director.state == ArenaDirector.MatchState.VICTORY, "ha Boss hop the thi thang")
 	await _wait(MatchOverlay.VICTORY_DELAY + 0.2)
-	_check(_overlay.is_open(), "bang thang hien sau hop the")
+	_check(_overlay.is_open(), "bang thang hien")
 
 	await _fresh()
 	_check(_sky().is_equal_approx(sky) and _floor_color().is_equal_approx(floor_color), "reset tra mau goc (%s)" % _sky())
@@ -107,7 +115,7 @@ func _run() -> void:
 	_press(KEY_SPACE)
 	_check(_director.fusion.running, "Space khong bo qua")
 	_press(KEY_ENTER)
-	_check(not _director.fusion.running and _director.state == ArenaDirector.MatchState.VICTORY, "Enter bo qua")
+	_check(not _director.fusion.running and _in_void(), "Enter bo qua")
 	_check(_is_purple(_sky()), "bo qua van ra san tim")
 
 	# Reset giữa chừng: không thắng muộn, hết bất tử, màu gốc.

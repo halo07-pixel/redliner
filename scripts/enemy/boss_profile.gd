@@ -24,6 +24,8 @@ enum TraitKind { NONE, IRON_COLOSSUS, FROST_DOMAIN, SKY_SERAPH }
 @export var eye_color: Color = Color(1.0, 0.25, 0.1)
 @export var glow_color: Color = Color(1.0, 0.18, 0.08)
 @export var preferred_theme: ArenaTheme
+## Màu vùng báo đòn; alpha 0 = theo `glow_color`.
+@export var telegraph_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 @export var model_scene: PackedScene
 @export var override_colors: bool = false
 
