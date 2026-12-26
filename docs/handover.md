@@ -3,7 +3,7 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Đại kiếm, bước 1: dáng đứng / chạy / lướt (2026-12-26, `feature/melee-greatsword`, CHƯA gộp `main`)
+## Đại kiếm, bước 1: dáng đứng / chạy / lướt (2026-12-26, `feature/melee-greatsword`, đã gộp `main` 2026-12-26)
 - "Đại kiếm" nằm sẵn trong ba lô (`T`, Shift+click để mặc vào tay phải). Mặc vào: thủ thế thấp, chạy kéo kiếm, `Q` là lướt (không bấm hướng: né lùi). Tháo ra thì như cũ.
 - Lướt chỉ thay hình ảnh của lăn: quãng đường, khung né, stamina, capsule, signal `rolled` giữ nguyên.
 - Cầm đại kiếm: không ngắm; đang chạy thì quay theo hướng chạy kể cả khi khóa mục tiêu; không phát `hit_react` (sẽ làm tay rời chuôi).
