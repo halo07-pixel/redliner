@@ -407,3 +407,6 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `ItemData.two_handed_heavy: bool` (mặc định false): mặc ở `hand_right` thì đổi bộ dáng.
 - `Player.on_equipment_changed(slot, item)` và `PlayerAnimation.on_equipment_changed(slot, item)`: nối từ `Inventory.equipment_changed`.
 - `PlayerAnimation.greatsword_library: AnimationLibrary` (clip `idle`, `run`, `dash`, `backstep`, thêm vào AnimationPlayer dưới tên `gs`). Trống thì bỏ qua.
+- (bước 2, chỉ thêm) `PlayerCombat`: signal `greatsword_swung(step)`, `swing_cancelled`; hàm `is_swinging()`, `cancel_swing()`, `on_ragdoll_started()`, `on_equipment_changed()`. Với đại kiếm, `attacked`/`combo_attacked` phát lúc lưỡi kiếm quét tới, không phải lúc bấm.
+- `Player`: `can_melee()`, `begin_melee_swing(lock_time, step_time, step_speed)`, `cancel_melee_swing()`.
+- `PlayerAnimation`: `on_greatsword_swung(step)`, `on_swing_cancelled()`.

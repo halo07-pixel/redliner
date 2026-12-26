@@ -35,7 +35,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Tab | Menu: bật/tắt Mini game RUNE & RUNE toàn Z, âm lượng, bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
-"Đại kiếm" (trong ba lô, mặc vào tay phải): đổi dáng đứng/chạy, `Q` thành lướt; chưa đánh được.
+"Đại kiếm" (trong ba lô, mặc vào tay phải): đổi dáng đứng/chạy, `Q` thành lướt; chuột trái đánh combo 3 đòn (chém chéo, chém chéo, bổ kết).
 
 Ba lô mặc sẵn ở ô "Lưng" và gậy mặc sẵn ở "Tay phải" (đều tháo ra được); đèn pin và mũ nằm trong ba lô (mũ cộng 20 mana tối đa khi mặc). Mỗi món khai báo `equip_slots` trong `data/items/*.tres` để biết mặc được vào ô nào. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.
 

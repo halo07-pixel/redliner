@@ -3,6 +3,14 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đại kiếm, bước 2: combo 3 đòn (2026-12-26, `feature/melee-combo`, CHƯA gộp `main`)
+- Chuột trái: chém chéo phải, chém chéo trái, bổ kết. Chạm sau 0,30 / 0,30 / 0,49 s; sát thương 18 / 18 / 36; stamina 20 / 20 / 25 (ước lượng, chưa cân bằng).
+- Đang đánh thì khóa chân và bước tới nhẹ; bấm sớm thì nối đòn; `Q` (lướt) hủy đòn bất cứ lúc nào; tháo kiếm, ngã, mở túi cũng hủy.
+- Áp dụng với mọi mục tiêu có Hurtbox (đã test Boss sắt). CHƯA có tụ lực, riposte, Nộ, parry, kỹ năng; đòn bổ xuống khi đang rơi vẫn dùng dáng cũ.
+- Clip `attack1-3` cũng do `tools/bake_greatsword.gd` sinh; xương `Socket_HandRight` xoay bù để cổ tay đổi góc mà lưỡi kiếm không xoay.
+- Đổi test: `greatsword_test` từ "kiếm tạm chưa đánh được" sang "đại kiếm là vũ khí chính" (vì nay có `damage = 18`).
+- CHƯA chơi thử bằng tay, CHƯA đo FPS.
+
 ## Đại kiếm, bước 1: dáng đứng / chạy / lướt (2026-12-26, `feature/melee-greatsword`, đã gộp `main` 2026-12-26)
 - "Đại kiếm" nằm sẵn trong ba lô (`T`, Shift+click để mặc vào tay phải). Mặc vào: thủ thế thấp, chạy kéo kiếm, `Q` là lướt (không bấm hướng: né lùi). Tháo ra thì như cũ.
 - Lướt chỉ thay hình ảnh của lăn: quãng đường, khung né, stamina, capsule, signal `rolled` giữ nguyên.

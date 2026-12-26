@@ -54,7 +54,7 @@ func _run() -> void:
 	await _frames(30)
 	_check(_state() == &"HeavyIdle", "mặc kiếm: HeavyIdle, đang %s" % _state())
 	_check(absf(_hands_gap() - 0.17) < 0.03, "đứng: hai tay cùng trên chuôi (cách %.3f)" % _hands_gap())
-	_check(_player.get_node("Loadout").main_weapon() == null, "kiếm tạm chưa đánh được")
+	_check(_player.get_node("Loadout").main_weapon() == sword, "đại kiếm là vũ khí chính")
 
 	Input.action_press("move_forward")
 	await _frames(40)

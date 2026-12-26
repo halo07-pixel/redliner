@@ -17,6 +17,8 @@ var roll_l := 0.0
 
 var sk: Skeleton3D
 var player_anim: AnimationPlayer
+var _wrist_state := {}  # góc cầm/xoay khuỷu khung trước, để đòn chém không giật
+var stats := {"tip": 9.0, "wrist": 0.0}
 
 
 func id(n: String) -> int:
@@ -92,6 +94,54 @@ func best_roll(right: bool, p: Dictionary) -> float:
 	return best
 
 
+## Đòn chém: mỗi khung chọn góc cầm quanh chuôi + độ xoay khuỷu ít gập cổ tay nhất. `home` = 1 ép về góc
+## cầm chuẩn (đầu/cuối clip). Xương socket tay phải được xoay bù nên lưỡi kiếm không xoay theo cổ tay.
+func hold_free(right: bool, grip: Vector3, sb: Basis, pole: Vector3, home: float) -> void:
+	var side := "_L" if right else "_R"
+	var sock := "Socket_HandRight" if right else "Socket_HandLeft"
+	var rel := sk.get_bone_global_rest(id("Hand" + side)).affine_inverse() * sk.get_bone_global_rest(id(sock))
+	var base: float = roll_r if right else roll_l
+	var last: float = _wrist_state.get(side, base)
+	var last_sw: float = _wrist_state.get(side + "sw", 0.0)
+	var axis := (grip - gpos("UpperArm" + side)).normalized()
+	var torso := [gpos("Hips"), gpos("Chest"), gpos("Neck"), gpos("Head")]
+	var best := base
+	var best_sw := 0.0
+	var cost := INF
+	for j in range(-5, 6):
+		var sw := j * 0.2
+		for i in 72:
+			var a := TAU * i / 72.0
+			_solve(side, rel, Basis(sb.y, a) * sb, grip, pole.rotated(axis, sw))
+			var c := wrist_bend(side) + 0.22 * absf(angle_difference(last, a)) + 0.6 * absf(sw - last_sw) + 0.15 * absf(sw)
+			var elbow := gpos("LowerArm" + side)
+			for n in 3:
+				c += 8.0 * maxf(0.17 - elbow.distance_to(Geometry3D.get_closest_point_to_segment(elbow, torso[n], torso[n + 1])), 0.0)
+			if c < cost:
+				cost = c
+				best = a
+				best_sw = sw
+	best = lerp_angle(best, base, home)
+	best_sw = lerpf(best_sw, 0.0, home)
+	_wrist_state[side] = best
+	_wrist_state[side + "sw"] = best_sw
+	_solve(side, rel, Basis(sb.y, best) * sb, grip, pole.rotated(axis, best_sw))
+	stats.wrist = maxf(stats.wrist, rad_to_deg(wrist_bend(side)))
+	if right:
+		var blade := Basis(sb.y, roll_r) * sb
+		set_global_basis(sock, blade)
+
+
+func wrist_bend(side: String) -> float:
+	return (gpos("Hand" + side) - gpos("LowerArm" + side)).angle_to(gpos("Middle1" + side) - gpos("Hand" + side))
+
+
+func _solve(side: String, rel: Transform3D, sb: Basis, grip: Vector3, pole: Vector3) -> void:
+	var hb := Transform3D(sb, grip) * rel.affine_inverse()
+	ik("UpperArm" + side, "LowerArm" + side, "Hand" + side, hb.origin, pole)
+	set_global_basis("Hand" + side, hb.basis.orthonormalized())
+
+
 func foot(side: String, pos: Vector3, pitch: float, pole: Vector3) -> void:
 	ik("UpperLeg" + side, "LowerLeg" + side, "Foot" + side, pos, pole)
 	set_global_basis("Foot" + side, Basis(Vector3.RIGHT, pitch) * sk.get_bone_global_rest(id("Foot" + side)).basis)
@@ -109,6 +159,22 @@ func fingers() -> void:
 
 
 func apply(p: Dictionary) -> void:
+	_apply_body(p)
+	var dir: Vector3 = p.dir.normalized()
+	hold(true, p.grip, dir, p.rpole, roll_r)
+	hold(false, p.grip - dir * GRIP_GAP, dir, p.lpole, roll_l)
+	_apply_head()
+
+
+func apply_attack(p: Dictionary) -> void:
+	_apply_body(p)
+	var sb := Basis(p.q as Quaternion)
+	hold_free(true, p.grip, sb, p.rpole, p.home)
+	hold_free(false, p.grip - sb.y * GRIP_GAP, sb, p.lpole, p.home)
+	_apply_head()
+
+
+func _apply_body(p: Dictionary) -> void:
 	sk.reset_bone_poses()
 	sk.set_bone_pose_position(id("Hips"), sk.get_bone_rest(id("Hips")).origin + p.hips)
 	twist("Hips", p.hyaw)
@@ -119,9 +185,9 @@ func apply(p: Dictionary) -> void:
 	aim("Chest", "Neck", Vector3(0.02, 1, p.lean))
 	twist("Chest", p.cyaw * 0.55)
 	fingers()
-	var dir: Vector3 = p.dir.normalized()
-	hold(true, p.grip, dir, p.rpole, roll_r)
-	hold(false, p.grip - dir * GRIP_GAP, dir, p.lpole, roll_l)
+
+
+func _apply_head() -> void:
 	aim("Neck", "Head", Vector3(0, 1, -0.05))
 	set_global_basis("Head", Basis(Vector3.RIGHT, -0.06) * sk.get_bone_global_rest(id("Head")).basis)
 
@@ -214,8 +280,116 @@ static func sample(keys: Array, t: float) -> Dictionary:
 	return out
 
 
+# ---------------------------------------------------------------- đòn chém
+static func dq(dir: Vector3, flat: Vector3) -> Quaternion:
+	var y := dir.normalized()
+	var z := (flat - y * flat.dot(y)).normalized()
+	return Basis(y.cross(z), y, z).get_rotation_quaternion()
+
+
+## Khóa đòn chém: [thời điểm, dáng, nội suy vào khóa: 0 mượt, 1 tăng tốc, 2 đều].
+func ak(hy: float, hz: float, hyaw: float, lean: float, cyaw: float, front: Vector3, grip: Vector3,
+		q: Quaternion, rpole := Vector3(0.7, 0.1, 0.7), lpole := Vector3(-0.8, -0.5, -0.2)) -> Dictionary:
+	var p := key(hy, hz, hyaw, lean, cyaw, Vector3(0.3, 0.09, 0.42), 0.0, front, 0.0, grip, Vector3.BACK)
+	p.q = q
+	p.rpole = rpole
+	p.lpole = lpole
+	return p
+
+
+func stance_attack() -> Dictionary:
+	var p := stance()
+	p.q = dq(p.dir, FLAT)
+	return p
+
+
+func slash_right_follow() -> Dictionary:  # hết nhát 1: kiếm bên trái, thấp
+	return ak(-0.36, -0.14, 2, -0.6, 32, Vector3(-0.22, 0.09, -0.62), Vector3(-0.16, 0.86, -0.34),
+		dq(Vector3(-0.86, -0.34, -0.36), Vector3(0.3, -0.9, 0.2)), Vector3(0.6, -0.8, -0.2), Vector3(-0.8, -0.4, 0.4))
+
+
+func slash_left_follow() -> Dictionary:  # hết nhát 2: kiếm bên phải, thấp
+	return ak(-0.36, -0.14, -30, -0.6, -40, Vector3(-0.22, 0.09, -0.62), Vector3(0.38, 0.94, -0.24),
+		dq(Vector3(0.9, -0.22, -0.2), Vector3(0.1, 0.95, -0.2)), Vector3(0.8, -0.4, 0.4), Vector3(-0.6, -0.8, -0.2))
+
+
+## Nhát 1: chéo từ vai phải xuống trái. Kiếm quét qua phía trước ở 0,30-0,44 s.
+func attack1_keys() -> Array:
+	var f := Vector3(-0.2, 0.09, -0.42)
+	var wind := ak(-0.3, 0.06, -36, -0.3, -46, Vector3(-0.2, 0.14, -0.5), Vector3(0.34, 1.42, 0.02),
+		dq(Vector3(0.4, 0.55, 0.73), Vector3(0.8, -0.1, -0.45)), Vector3(1, -0.4, 0.2), Vector3(-0.6, -0.8, -0.3))
+	var mid := ak(-0.34, -0.06, -22, -0.45, -22, Vector3(-0.22, 0.13, -0.58), Vector3(0.24, 1.28, -0.36),
+		dq(Vector3(0.78, 0.36, -0.5), Vector3(-0.4, 0.9, 0.0)), Vector3(1, -0.5, 0.2), Vector3(-0.7, -0.7, -0.2))
+	var hit := ak(-0.38, -0.14, -10, -0.7, 6, Vector3(-0.22, 0.09, -0.62), Vector3(0.04, 1.08, -0.52),
+		dq(Vector3(-0.1, 0.0, -1.0), Vector3(-0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2))
+	return [[0.0, stance_attack(), 0], [0.2, wind, 0], [0.3, mid, 1], [0.37, hit, 2],
+		[0.46, slash_right_follow(), 2], [0.62, slash_right_follow(), 0], [0.95, stance_attack(), 0]]
+
+
+## Nhát 2: nối từ cuối nhát 1, chéo từ trái sang phải.
+func attack2_keys() -> Array:
+	var wind := ak(-0.3, -0.08, 6, -0.4, 36, Vector3(-0.22, 0.09, -0.62), Vector3(-0.18, 1.34, -0.18),
+		dq(Vector3(-0.75, 0.48, 0.45), Vector3(0.3, -0.4, 0.85)), Vector3(0.5, -0.9, 0.0), Vector3(-1, -0.4, 0.2))
+	var mid := ak(-0.34, -0.12, -2, -0.55, 18, Vector3(-0.22, 0.09, -0.62), Vector3(-0.1, 1.24, -0.44),
+		dq(Vector3(-0.8, 0.22, -0.56), Vector3(0.3, 0.95, 0.0)), Vector3(0.7, -0.7, 0.0), Vector3(-1, -0.4, 0.2))
+	var hit := ak(-0.38, -0.16, -18, -0.7, -10, Vector3(-0.22, 0.09, -0.62), Vector3(0.1, 1.08, -0.52),
+		dq(Vector3(0.05, 0.0, -1.0), Vector3(0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2))
+	return [[0.0, slash_right_follow(), 0], [0.2, wind, 0], [0.29, mid, 1], [0.36, hit, 2],
+		[0.46, slash_left_follow(), 2], [0.62, slash_left_follow(), 0], [0.95, stance_attack(), 0]]
+
+
+static func pitch_dir(deg: float, side: float) -> Vector3:
+	return Vector3(side, sin(deg_to_rad(deg)), cos(deg_to_rad(deg))).normalized()
+
+
+## Đòn kết: bổ từ trên đầu, chạm đất ở ~0,54 s rồi khựng.
+func attack3_keys() -> Array:
+	var x := Vector3(1, 0.3, 0)
+	var step := Vector3(-0.2, 0.09, -0.68)
+	var lift := ak(-0.24, 0.0, -28, -0.15, -20, Vector3(-0.22, 0.13, -0.6), Vector3(0.28, 1.46, -0.14),
+		dq(pitch_dir(30, 0.2), x), Vector3(1, -0.3, 0.2), Vector3(-0.6, -0.8, -0.3))
+	var top := ak(-0.14, 0.06, -24, 0.14, -18, Vector3(-0.2, 0.2, -0.5), Vector3(0.13, 1.74, 0.02),
+		dq(pitch_dir(14, 0.1), x), Vector3(1, -0.1, -0.3), Vector3(-1, -0.1, -0.3))
+	var over := ak(-0.18, -0.08, -16, -0.15, -6, Vector3(-0.2, 0.18, -0.6), Vector3(0.1, 1.72, -0.24),
+		dq(pitch_dir(100, 0.05), x), Vector3(1, -0.3, 0), Vector3(-1, -0.3, 0))
+	var hit := ak(-0.44, -0.2, -8, -0.92, 6, step, Vector3(0.06, 0.84, -0.55),
+		dq(pitch_dir(209, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
+	var sink := ak(-0.48, -0.2, -8, -0.98, 6, step, Vector3(0.06, 0.81, -0.55),
+		dq(pitch_dir(209, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
+	var drag := ak(-0.36, -0.02, -24, -0.55, -22, Vector3(-0.2, 0.09, -0.56), Vector3(0.34, 0.92, -0.2),
+		dq(Vector3(0.9, -0.42, -0.1), Vector3(0, 1, 0)), Vector3(0.6, 0, 0.8), Vector3(-0.8, -0.6, -0.4))
+	return [[0.0, slash_left_follow(), 0], [0.18, lift, 0], [0.34, top, 0], [0.45, over, 1], [0.52, hit, 2],
+		[0.62, sink, 0], [0.85, sink, 0], [1.14, drag, 0], [1.42, stance_attack(), 0]]
+
+
+func attack_pose(keys: Array, t: float) -> Dictionary:
+	var i := 0
+	while i < keys.size() - 2 and t > keys[i + 1][0]:
+		i += 1
+	var w := clampf((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), 0.0, 1.0)
+	var mode: int = keys[i + 1][2]
+	w = smooth(w) if mode == 0 else (w * w if mode == 1 else w)
+	var out := {}
+	for n in keys[i][1]:
+		var a = keys[i][1][n]
+		var b = keys[i + 1][1][n]
+		out[n] = (a as Quaternion).slerp(b, w) if n == "q" else lerp(a, b, w)
+	# không cho mũi kiếm chui xuống đất khi nội suy
+	var dir := Basis(out.q as Quaternion).y
+	var low: float = (0.04 - out.grip.y) / 1.6
+	if dir.y < low:
+		var flat_part := Vector3(dir.x, 0, dir.z).normalized() * sqrt(1.0 - low * low)
+		out.q = Quaternion(dir, (flat_part + Vector3(0, low, 0)).normalized()) * (out.q as Quaternion)
+	stats.tip = minf(stats.tip, out.grip.y + Basis(out.q as Quaternion).y.y * 1.6)
+	var length: float = keys[-1][0]
+	out.home = 1.0 - smooth((length - t) / 0.3) if t > length - 0.3 else 0.0
+	if keys == attack1_keys():
+		out.home = maxf(out.home, 1.0 - smooth(t / 0.18))
+	return out
+
+
 # ---------------------------------------------------------------- bake
-func bake(length: float, loop: bool, pose: Callable) -> Animation:
+func bake(length: float, loop: bool, pose: Callable, attack := false) -> Animation:
 	var src := player_anim.get_animation(&"idle")
 	var prefix := ""
 	for t in src.get_track_count():
@@ -229,14 +403,17 @@ func bake(length: float, loop: bool, pose: Callable) -> Animation:
 	anim.track_set_path(hips_track, NodePath(prefix + ":Hips"))
 	for i in sk.get_bone_count():
 		var bone := sk.get_bone_name(i)
-		if bone.begins_with("Socket_"):
+		if bone.begins_with("Socket_") and bone != "Socket_HandRight":
 			continue
 		tracks[i] = anim.add_track(Animation.TYPE_ROTATION_3D)
 		anim.track_set_path(tracks[i], NodePath(prefix + ":" + bone))
 	var frames := roundi(length * BAKE_FPS)
 	for f in frames + (0 if loop else 1):
 		var time := length * f / frames
-		apply(pose.call(time))
+		if attack:
+			apply_attack(pose.call(time))
+		else:
+			apply(pose.call(time))
 		anim.position_track_insert_key(hips_track, time, sk.get_bone_pose_position(id("Hips")))
 		for i in tracks:
 			anim.rotation_track_insert_key(tracks[i], time, sk.get_bone_pose_rotation(i))
@@ -271,6 +448,14 @@ func _run() -> void:
 	lib.add_animation(&"run", bake(RUN_T, true, func(t: float) -> Dictionary: return run(t / RUN_T)))
 	lib.add_animation(&"dash", bake(0.75, false, func(t: float) -> Dictionary: return sample(dash_keys(), t)))
 	lib.add_animation(&"backstep", bake(0.75, false, func(t: float) -> Dictionary: return sample(back_keys(), t)))
+	var attacks := [attack1_keys(), attack2_keys(), attack3_keys()]
+	for n in attacks.size():
+		var keys: Array = attacks[n]
+		stats = {"tip": 9.0, "wrist": 0.0}
+		_wrist_state.clear()
+		lib.add_animation(StringName("attack%d" % (n + 1)),
+				bake(keys[-1][0], false, func(t: float) -> Dictionary: return attack_pose(keys, t), true))
+		print("attack%d tip_min=%.2f wrist_max=%.0f" % [n + 1, stats.tip, stats.wrist])
 	var err := ResourceSaver.save(lib, OUT)
 	print("bake: ", OUT, " err=", err, " roll_r=", roll_r, " roll_l=", roll_l)
 	quit(0 if err == OK else 1)

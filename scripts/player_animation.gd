@@ -62,6 +62,7 @@ const HIT_CLIP: StringName = &"hit_react"
 const ROLL_CLIP: StringName = &"roll"
 const HEAVY_LIB: StringName = &"gs"
 const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove"]
+const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
 const HEAVY_RUN_SPEED := 5.0  # tốc độ (m/s) clip gs/run khớp bước chân
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = [
@@ -272,7 +273,12 @@ func _build_tree() -> void:
 		root.connect_node(&"RollShot", 1, &"roll_clip")
 		last = &"RollShot"
 	if _has_heavy:
-		for entry: Array in [["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]]:
+		# đòn chém đứng trước lướt/né lùi để lướt đè lên khi hủy đòn
+		var entries: Array = []
+		for i in HEAVY_ATTACKS.size():
+			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i]])
+		entries.append_array([["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
+		for entry: Array in entries:
 			var shot := AnimationNodeOneShot.new()
 			shot.fadein_time = 0.05
 			shot.fadeout_time = 0.2
@@ -619,6 +625,27 @@ func _on_item_unequipped(socket: StringName) -> void:
 		_grip_target[socket] = 0.0
 
 
+## Nối với `greatsword_swung` của PlayerCombat: clip toàn thân, đòn sau hòa đè lên đòn trước.
+func on_greatsword_swung(step: int) -> void:
+	if not _has_heavy or _tree == null or not _tree.active or _down:
+		return
+	for i in HEAVY_ATTACKS.size():
+		var shot := "parameters/Slash%dShot/request" % (i + 1)
+		if i == step:
+			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		elif bool(_tree.get("parameters/Slash%dShot/active" % (i + 1))):
+			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+## Nối với `swing_cancelled` của PlayerCombat.
+func on_swing_cancelled() -> void:
+	if not _has_heavy or _tree == null:
+		return
+	for i in HEAVY_ATTACKS.size():
+		if bool(_tree.get("parameters/Slash%dShot/active" % (i + 1))):
+			_tree.set("parameters/Slash%dShot/request" % (i + 1), AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+
 ## Nối với `equipment_changed` của Inventory.
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
@@ -683,7 +710,7 @@ func on_damaged(amount: float, _source: Node) -> void:
 
 ## Nối với signal `attacked` của PlayerCombat: phát đòn đánh kế tiếp (A rồi B luân phiên).
 func on_attacked() -> void:
-	if not _has_attack or _tree == null or not _tree.active or _down:
+	if not _has_attack or _heavy or _tree == null or not _tree.active or _down:
 		return
 	var clip := ATTACK_CLIPS[_attack_index % ATTACK_CLIPS.size()]
 	_attack_index += 1

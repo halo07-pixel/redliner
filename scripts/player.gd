@@ -143,6 +143,9 @@ var _knockback_stun_left: float = 0.0
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _heavy_weapon: bool = false  # đang cầm đại kiếm
+var _melee_lock_left: float = 0.0
+var _melee_step_left: float = 0.0
+var _melee_step_speed: float = 0.0
 var _roll_direction: Vector3 = Vector3.ZERO
 var _roll_flip: float = 1.0  # +1 lăn tới trước, -1 né lùi
 var _roll_invulnerable: bool = false
@@ -353,6 +356,10 @@ func _process_normal(delta: float) -> void:
 	if _action_just_pressed("roll") and (is_on_floor() or _coyote_left > 0.0) and _try_roll():
 		return
 
+	if _melee_lock_left > 0.0:
+		_process_melee_swing(delta)
+		return
+
 	var want_crouch := _action_pressed("crouch") and is_on_floor()
 	if not want_crouch and (_crouching or _stand_forced_crouch) and not _can_stand_up():
 		want_crouch = true
@@ -539,6 +546,35 @@ func _apply_capsule_shape(base_height: float) -> void:
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
 		_heavy_weapon = item != null and item.two_handed_heavy
+
+
+## Đại kiếm chỉ vung được khi đang đứng trên mặt đất ở trạng thái thường.
+func can_melee() -> bool:
+	return _state == State.NORMAL and is_on_floor() and not _plunging
+
+
+## Khóa chân trong lúc vung (không đi, nhảy, ngồi, xoay), bước tới theo hướng mặt `step_time` giây. Vẫn lăn được.
+func begin_melee_swing(lock_time: float, step_time: float, step_speed: float) -> void:
+	_melee_lock_left = lock_time
+	_melee_step_left = step_time
+	_melee_step_speed = step_speed
+	_set_crouching(false)
+	_set_sprinting(false)
+
+
+func cancel_melee_swing() -> void:
+	_melee_lock_left = 0.0
+
+
+func _process_melee_swing(delta: float) -> void:
+	_melee_lock_left -= delta
+	_melee_step_left -= delta
+	var forward := -_body.global_basis.z
+	var target := Vector2(forward.x, forward.z).normalized() * (_melee_step_speed if _melee_step_left > 0.0 else 0.0)
+	var rate := knockback_drag if _knockback_stun_left > 0.0 else deceleration
+	var horiz := Vector2(velocity.x, velocity.z).move_toward(target, rate * delta)
+	velocity.x = horiz.x
+	velocity.z = horiz.y
 
 
 ## Nối với signal `target_changed` của LockOn.

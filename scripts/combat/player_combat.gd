@@ -8,6 +8,10 @@ signal attacked
 signal combo_attacked(step: int, is_heavy: bool, is_riposte: bool)
 signal heavy_smashed(origin: Vector3, dir: Vector3, power: float)
 signal riposte_landed(origin: Vector3, dir: Vector3)
+## Đại kiếm: bắt đầu vung đòn thứ `step` (0, 1, 2); `attacked`/`combo_attacked` phát sau, đúng lúc lưỡi kiếm quét tới.
+signal greatsword_swung(step: int)
+## Đòn đại kiếm đang vung bị bỏ ngang (lướt, ngã, tháo kiếm...).
+signal swing_cancelled
 
 const COMBO_WINDOW := 0.78
 const CHARGE_HOLD_TIME := 0.28
@@ -23,6 +27,20 @@ const RIPOSTE_KNOCKBACK := 14.0
 const RIPOSTE_POISE := 45.0
 const PLUNGE_RADIUS := 4.4
 const DEBRIS_SWEEP_RADIUS := 4.0
+# Đại kiếm (item.two_handed_heavy), theo đòn: chém chéo phải, chém chéo trái, bổ kết. Thời gian tính từ lúc bấm (s),
+# khớp clip gs/attack1-3 trong tools/bake_greatsword.gd.
+const GS_CONTACT: Array[float] = [0.30, 0.30, 0.49]  # lúc bật hitbox
+const GS_ACTIVE: Array[float] = [0.14, 0.14, 0.14]
+const GS_CHAIN: Array[float] = [0.55, 0.55, 1.05]  # sớm nhất được ra đòn kế
+const GS_LOCK: Array[float] = [0.62, 0.62, 1.05]  # hết khóa chân
+const GS_DAMAGE_MULT: Array[float] = [1.0, 1.0, 2.0]
+const GS_KNOCKBACK: Array[float] = [6.0, 6.0, 12.0]
+const GS_POISE: Array[float] = [8.0, 8.0, 30.0]
+const GS_HITBOX_SCALE: Array[float] = [1.35, 1.35, 1.5]
+const GS_STAMINA: Array[float] = [20.0, 20.0, 25.0]
+const GS_STEP_TIME: Array[float] = [0.3, 0.3, 0.45]  # bước tới trong lúc lấy đà
+const GS_STEP_SPEED: Array[float] = [2.0, 2.0, 1.4]
+const GS_WINDOW := 0.4  # sau GS_CHAIN còn bấm nối được trong bao lâu
 
 @export var player: Node3D
 @export var barrier: Barrier
@@ -56,6 +74,11 @@ var _hold_active: bool = false
 var _hold_time: float = 0.0
 var _hitbox_base_scale: Vector3 = Vector3.ONE
 var _pending_bonus_poise: float = 0.0
+var _active_total: float = 0.25
+var _gs_time: float = -1.0  # < 0: không vung đại kiếm
+var _gs_step: int = 0
+var _gs_hit_done: bool = false
+var _gs_queued: bool = false
 
 
 func _ready() -> void:
@@ -75,6 +98,7 @@ func _ready() -> void:
 func set_blocked(value: bool) -> void:
 	blocked = value
 	if value:
+		cancel_swing()
 		_hold_active = false
 		_hold_time = 0.0
 
@@ -114,6 +138,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if player and player.has_method(&"can_air_plunge") and bool(player.call(&"can_air_plunge")):
 			try_air_plunge()
 			return
+		if _greatsword() != null:
+			try_attack()  # đại kiếm: ra đòn ngay khi bấm, chưa có tụ lực / riposte
+			return
 		if barrier and barrier.has_riposte_window():
 			try_riposte()
 			return
@@ -133,6 +160,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func try_attack() -> bool:
 	if blocked or _casting or _spell_selected or _flying:
 		return false
+	if _greatsword() != null:
+		return _try_greatsword()
 	if barrier and barrier.consume_riposte():
 		return _execute_riposte()
 	if _cooldown_left > 0.0:
@@ -169,6 +198,8 @@ func try_attack() -> bool:
 
 
 func try_heavy_smash() -> bool:
+	if _greatsword() != null:
+		return false
 	if blocked or _casting or _spell_selected or _flying or _cooldown_left > 0.0:
 		return false
 	if health and health.is_dead:
@@ -193,6 +224,8 @@ func try_heavy_smash() -> bool:
 
 
 func try_riposte() -> bool:
+	if _greatsword() != null:
+		return false
 	if blocked or _casting or _spell_selected or _flying:
 		return false
 	if barrier == null or not barrier.consume_riposte():
@@ -218,6 +251,111 @@ func _execute_riposte() -> bool:
 	combo_attacked.emit(2, true, true)
 	riposte_landed.emit(origin, dir)
 	return true
+
+
+func is_swinging() -> bool:
+	return _gs_time >= 0.0 and _gs_time < GS_LOCK[_gs_step]
+
+
+## Nối với `rolled`, `knocked_down` của Player; cũng gọi khi ngã ragdoll, bay, đổi đồ, mở túi.
+func cancel_swing() -> void:
+	if _gs_time < 0.0:
+		return
+	_gs_time = -1.0
+	_gs_queued = false
+	if _active_left > 0.0:
+		_end_swing_window()
+	if player and player.has_method(&"cancel_melee_swing"):
+		player.call(&"cancel_melee_swing")
+	swing_cancelled.emit()
+
+
+func on_ragdoll_started(_velocity: Vector3) -> void:
+	cancel_swing()
+
+
+## Nối với `equipment_changed` của Inventory.
+func on_equipment_changed(slot: StringName, _item: ItemData) -> void:
+	if slot == &"hand_right":
+		cancel_swing()
+
+
+func _greatsword() -> ItemData:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	return item if item != null and item.two_handed_heavy else null
+
+
+func _try_greatsword() -> bool:
+	if hitbox == null or (health and health.is_dead):
+		return false
+	if player and player.has_method(&"can_melee") and not bool(player.call(&"can_melee")):
+		return false
+	var step := 0
+	if _gs_time >= 0.0:
+		if _gs_time < GS_CHAIN[_gs_step]:
+			_gs_queued = true  # bấm sớm: nối ngay khi tới lượt
+			return false
+		step = (_gs_step + 1) % GS_CONTACT.size()
+	return _start_swing(step)
+
+
+func _start_swing(step: int) -> bool:
+	if stamina and not stamina.try_use(GS_STAMINA[step]):
+		_gs_queued = false
+		return false
+	if _active_left > 0.0:
+		_end_swing_window()
+	_gs_step = step
+	_gs_time = 0.0
+	_gs_hit_done = false
+	_gs_queued = false
+	if body:
+		body.rotation.y = _yaw
+	if player and player.has_method(&"begin_melee_swing"):
+		player.call(&"begin_melee_swing", GS_LOCK[step], GS_STEP_TIME[step], GS_STEP_SPEED[step])
+	greatsword_swung.emit(step)
+	return true
+
+
+func _process_greatsword(delta: float) -> void:
+	if _gs_time < 0.0:
+		return
+	var item := _greatsword()
+	if item == null or (health and health.is_dead) or _flying:
+		cancel_swing()
+		return
+	_gs_time += delta
+	if not _gs_hit_done and _gs_time >= GS_CONTACT[_gs_step]:
+		_gs_hit_done = true
+		_land_swing(item, _gs_step)
+	if _gs_queued and _gs_time >= GS_CHAIN[_gs_step]:
+		_start_swing((_gs_step + 1) % GS_CONTACT.size())
+	elif _gs_time >= GS_CHAIN[_gs_step] + GS_WINDOW:
+		_gs_time = -1.0
+
+
+func _land_swing(item: ItemData, step: int) -> void:
+	var finisher := step == GS_CONTACT.size() - 1
+	_pending_bonus_poise = GS_POISE[step]
+	_activate_swing(loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * GS_DAMAGE_MULT[step],
+			GS_KNOCKBACK[step], 2.0 if finisher else 0.0, GS_HITBOX_SCALE[step], 0.0, false, GS_ACTIVE[step])
+	attacked.emit()
+	combo_attacked.emit(step, finisher, false)
+	if finisher:
+		var dir := _attack_forward()
+		var origin := _attack_origin(dir)
+		_sweep_debris_and_projectiles(origin, dir, DEBRIS_SWEEP_RADIUS, 22.0, 22.0, false)
+		heavy_smashed.emit(origin, dir, 1.0)
+
+
+func _end_swing_window() -> void:
+	_active_left = 0.0
+	hitbox.deactivate()
+	hitbox.scale = _hitbox_base_scale
+	hitbox.knockback_up = 0.0
+	_pending_bonus_poise = 0.0
+	if swing:
+		swing.visible = false
 
 
 func try_air_plunge() -> bool:
@@ -268,12 +406,13 @@ func _on_player_plunge_landed(world_pos: Vector3, fall_speed: float) -> void:
 	heavy_smashed.emit(world_pos, Vector3.UP, clampf(fall_speed / 24.0, 0.9, 1.35))
 
 
-func _activate_swing(dmg: float, kb: float, kb_up: float, hb_scale: float, cd: float) -> void:
+func _activate_swing(dmg: float, kb: float, kb_up: float, hb_scale: float, cd: float, face_camera := true,
+		duration := -1.0) -> void:
 	hitbox.damage = dmg
 	hitbox.knockback = kb
 	hitbox.knockback_up = kb_up
 	hitbox.scale = _hitbox_base_scale * hb_scale
-	if body:
+	if body and face_camera:
 		body.rotation.y = _yaw
 	hitbox.activate()
 	if swing:
@@ -285,7 +424,8 @@ func _activate_swing(dmg: float, kb: float, kb_up: float, hb_scale: float, cd: f
 		swing.set_instance_shader_parameter(&"trail", swing_trails[variant % swing_trails.size()])
 	_swing_count += 1
 	_cooldown_left = cd
-	_active_left = active_time
+	_active_total = duration if duration > 0.0 else active_time
+	_active_left = _active_total
 
 
 func _on_hitbox_hit_landed(hb: Hurtbox) -> void:
@@ -364,14 +504,10 @@ func _physics_process(delta: float) -> void:
 	if _active_left > 0.0:
 		_active_left -= delta
 		if swing:
-			swing.set_instance_shader_parameter(&"progress", 1.0 - maxf(_active_left, 0.0) / active_time)
+			swing.set_instance_shader_parameter(&"progress", 1.0 - maxf(_active_left, 0.0) / _active_total)
 		if _active_left <= 0.0:
-			hitbox.deactivate()
-			hitbox.scale = _hitbox_base_scale
-			hitbox.knockback_up = 0.0
-			_pending_bonus_poise = 0.0
-			if swing:
-				swing.visible = false
+			_end_swing_window()
+	_process_greatsword(delta)
 
 
 func _on_yaw_changed(yaw: float) -> void:
