@@ -3,6 +3,14 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đại kiếm, bước 1: dáng đứng / chạy / lướt (2026-12-26, `feature/melee-greatsword`, CHƯA gộp `main`)
+- "Đại kiếm" nằm sẵn trong ba lô (`T`, Shift+click để mặc vào tay phải). Mặc vào: thủ thế thấp, chạy kéo kiếm, `Q` là lướt (không bấm hướng: né lùi). Tháo ra thì như cũ.
+- Lướt chỉ thay hình ảnh của lăn: quãng đường, khung né, stamina, capsule, signal `rolled` giữ nguyên.
+- Cầm đại kiếm: không ngắm; đang chạy thì quay theo hướng chạy kể cả khi khóa mục tiêu; không phát `hit_react` (sẽ làm tay rời chuôi).
+- CHƯA có: đòn đánh (kiếm `damage = 0`), Nộ, parry, kỹ năng; model kiếm là khối hộp tạm; nhảy/ngồi/bay/ngã vẫn dùng dáng cũ; dư ảnh lướt không có kiếm.
+- Clip sinh bằng `tools/bake_greatsword.gd` -> `data/anim/greatsword.tres`; sửa dáng thì sửa script rồi bake lại, không sửa tay file `.tres`.
+- CHƯA chơi thử bằng tay, CHƯA đo FPS.
+
 ## Sửa Boss đứng chết ở rìa sân (2026-12-26, `feature/boss-rim-stuck`, đã gộp `main`)
 - Lỗi: `BossAI.steer_around_obstacles`, khi lan can + đá vụn chặn cả 3 tia, luôn bẻ +78° (có lúc thẳng vào tường). Đây là nguyên nhân chính `map1_m1_1a_test` trượt (trước sửa 4/12 lần).
 - Sửa: thử ±78°, ±110°, chỉ rẽ sang hướng thoáng, không có thì đi thẳng. Chữ ký, va chạm, ngưỡng test giữ nguyên. Dùng chung cho mọi Boss.

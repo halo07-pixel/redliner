@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/item_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/items/greatsword.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"greatsword"
+display_name = "Đại kiếm"
+scene = ExtResource("2_scene")
+socket = &"hand_right"
+description = "Kiếm hai tay (bản tạm, chưa đánh được). Mặc ở tay phải: thủ thế thấp, chạy kéo kiếm, Q là lướt."
+equip_slots = Array[StringName]([&"hand_right"])
+two_handed_heavy = true
+color = Color(0.45, 0.47, 0.52, 1)

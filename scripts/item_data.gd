@@ -12,6 +12,8 @@ extends Resource
 @export var scene: PackedScene
 ## Gậy/vũ khí phép: mặc ở tay thì niệm phép được (xem Loadout.can_cast).
 @export var enables_casting: bool = false
+## Đại kiếm hai tay: mặc ở tay phải thì đổi bộ dáng đứng/chạy, lăn thành lướt (xem Animator, Player).
+@export var two_handed_heavy: bool = false
 ## Chỉ số cộng/nhân khi MẶC món này ở bất kỳ ô trang bị nào (xem Loadout.stat).
 @export var modifiers: Array[StatModifier] = []
 ## Màu nhận diện, hiện thành vạch ở đáy ô đồ (khi chưa có icon).

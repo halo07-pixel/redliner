@@ -142,6 +142,7 @@ var _jump_buffer_left: float = 0.0
 var _knockback_stun_left: float = 0.0
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
+var _heavy_weapon: bool = false  # đang cầm đại kiếm
 var _roll_direction: Vector3 = Vector3.ZERO
 var _roll_flip: float = 1.0  # +1 lăn tới trước, -1 né lùi
 var _roll_invulnerable: bool = false
@@ -358,7 +359,7 @@ func _process_normal(delta: float) -> void:
 	else:
 		_stand_forced_crouch = false
 	_set_crouching(want_crouch)
-	_set_aiming(_action_pressed("aim") and not _crouching)
+	_set_aiming(_action_pressed("aim") and not _crouching and not _heavy_weapon)
 
 	if _jump_buffer_left > 0.0 and _coyote_left > 0.0 and not _crouching and not _casting and _can_stand_up():
 		velocity.y = jump_velocity
@@ -398,7 +399,7 @@ func _process_normal(delta: float) -> void:
 
 	if _cast_face_lock:
 		pass  # đang bắn phép: giữ nguyên hướng mặt
-	elif _aiming or _locked or _casting:
+	elif _aiming or _casting or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001)):
 		# Ngắm / khóa mục tiêu / nạp phép: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif direction.length_squared() > 0.0001:
@@ -531,6 +532,13 @@ func _apply_capsule_shape(base_height: float) -> void:
 	# Call down: đổi độ cao điểm bám của camera.
 	var camera_height := crouch_camera_height if (_crouching or _state == State.ROLL) else standing_camera_height
 	_camera_rig.set_follow_height(camera_height * _build_scale.y)
+
+
+## Nối với `equipment_changed` của Inventory. Cầm đại kiếm thì không ngắm, và khi đang chạy luôn quay theo hướng
+## chạy kể cả lúc khóa mục tiêu (bộ dáng chỉ có chạy tới).
+func on_equipment_changed(slot: StringName, item: ItemData) -> void:
+	if slot == &"hand_right":
+		_heavy_weapon = item != null and item.two_handed_heavy
 
 
 ## Nối với signal `target_changed` của LockOn.

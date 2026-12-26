@@ -13,6 +13,8 @@ extends Node
 ## Khi có món đồ gắn vào tay thì tay nắm lại quanh nó.
 @export var attachments: AttachmentPoints
 @export var grip_smoothing: float = 12.0
+## Clip đại kiếm (idle, run, dash, backstep), bake bằng tools/bake_greatsword.gd. Trống thì bỏ qua.
+@export var greatsword_library: AnimationLibrary
 ## Thời gian (giây) lớp tư thế phép hòa vào / ra khỏi animation đi bộ.
 @export var spell_blend_time: float = 0.2
 ## Tốc độ (m/s) mà từng clip khớp với bước chân.
@@ -58,6 +60,9 @@ const ATTACK_CLIPS: Array[StringName] = [&"attack_a", &"attack_b"]
 const HIT_CLIP: StringName = &"hit_react"
 ## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
 const ROLL_CLIP: StringName = &"roll"
+const HEAVY_LIB: StringName = &"gs"
+const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove"]
+const HEAVY_RUN_SPEED := 5.0  # tốc độ (m/s) clip gs/run khớp bước chân
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = [
 	"Spine", "Chest", "Neck", "Head",
@@ -93,6 +98,8 @@ var _spell_target: float = 0.0
 var _has_attack: bool = false
 var _has_roll: bool = false
 var _has_hit: bool = false
+var _has_heavy: bool = false
+var _heavy: bool = false  # đang cầm đại kiếm
 var _squash: float = 0.0  # 0 = bình thường, dương = ép (thấp và bè), âm = giãn
 var _squash_velocity: float = 0.0
 var _squash_applied: float = 0.0
@@ -152,6 +159,10 @@ func _ready() -> void:
 	else:
 		push_warning("Thiếu animation lăn: roll (bỏ qua clip lăn)")
 
+	_has_heavy = greatsword_library != null
+	if _has_heavy and not _anim_player.has_animation_library(HEAVY_LIB):
+		_anim_player.add_animation_library(HEAVY_LIB, greatsword_library)
+
 	# Signal up: player báo trạng thái, animator chỉ lắng nghe.
 	character.connect(&"crouch_changed", _on_crouch_changed)
 	character.connect(&"knocked_down", _on_knocked_down)
@@ -185,23 +196,29 @@ func _build_tree() -> void:
 	machine.add_node(&"GetUp", _clip(&"get_up"), Vector2(250, 400))
 	machine.add_node(&"GetUpBack", _clip(&"get_up_back"), Vector2(500, 400))
 
+	var ground_states: Array[StringName] = GROUND_STATES.duplicate()
+	if _has_heavy:
+		machine.add_node(&"HeavyIdle", _clip(&"gs/idle"), Vector2(0, -130))
+		machine.add_node(&"HeavyMove", _with_time_scale(_clip(&"gs/run")), Vector2(250, -130))
+		ground_states.append_array(HEAVY_STATES)
+
 	# Mặt đất: chuyển qua lại giữa mọi trạng thái
-	for src in GROUND_STATES:
-		for dst in GROUND_STATES:
+	for src in ground_states:
+		for dst in ground_states:
 			if src != dst:
 				_link(machine, src, dst, 0.2)
 	# Rời mặt đất (bật nhảy hoặc rơi)
-	for ground in GROUND_STATES + [&"Land"]:
+	for ground in ground_states + [&"Land"]:
 		_link(machine, ground, &"JumpStart", 0.08)
 		_link(machine, ground, &"Air", 0.15)
 	# Chuỗi nhảy: tự chuyển sang Air khi hết đoạn bật lên
 	_link(machine, &"JumpStart", &"Air", 0.12, true)
 	_link(machine, &"JumpStart", &"Land", 0.05)
 	_link(machine, &"Air", &"Land", 0.05)
-	for ground in GROUND_STATES:
+	for ground in ground_states:
 		_link(machine, &"Land", ground, 0.2)
 	# Ngã: từ bất kỳ trạng thái nào, rồi đứng dậy và về Idle
-	for source in GROUND_STATES + [&"JumpStart", &"Air", &"Land"]:
+	for source in ground_states + [&"JumpStart", &"Air", &"Land"]:
 		_link(machine, source, &"Fall", 0.1)
 	_link(machine, &"Fall", &"GetUp", 0.15)
 	_link(machine, &"GetUp", &"Idle", 0.2, true)
@@ -254,6 +271,18 @@ func _build_tree() -> void:
 		root.connect_node(&"RollShot", 0, last)
 		root.connect_node(&"RollShot", 1, &"roll_clip")
 		last = &"RollShot"
+	if _has_heavy:
+		for entry: Array in [["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]]:
+			var shot := AnimationNodeOneShot.new()
+			shot.fadein_time = 0.05
+			shot.fadeout_time = 0.2
+			var shot_name := StringName(entry[0] + "Shot")
+			var clip_node := StringName(entry[0] + "_clip")
+			root.add_node(clip_node, _clip(entry[1]), Vector2(x_roll(), 400))
+			root.add_node(shot_name, shot, Vector2(x_roll() + 150.0, 400))
+			root.connect_node(shot_name, 0, last)
+			root.connect_node(shot_name, 1, clip_node)
+			last = shot_name
 	root.add_node(&"MasterTimeScale", AnimationNodeTimeScale.new(), Vector2(x_roll() + 300.0, 0))
 	root.connect_node(&"MasterTimeScale", 0, last)
 	root.connect_node(&"output", 0, &"MasterTimeScale")
@@ -502,7 +531,9 @@ func _update_state(speed: float, delta: float) -> void:
 		_turn_dir = 0
 
 	var wanted: StringName
-	if _turn_dir != 0:
+	if _heavy and not _crouching:
+		wanted = &"HeavyMove" if speed > move_threshold else &"HeavyIdle"
+	elif _turn_dir != 0:
 		wanted = &"TurnL" if _turn_dir > 0 else &"TurnR"
 	elif speed > move_threshold:
 		wanted = &"CrouchMove" if _crouching else &"Move"
@@ -530,6 +561,8 @@ func _update_locomotion(speed: float) -> void:
 	if speed > 0.01:
 		move_scale = speed / clampf(speed, min_ref, run_reference_speed)
 	_tree.set("parameters/States/Move/TimeScale/scale", move_scale)
+	if _has_heavy:
+		_tree.set("parameters/States/HeavyMove/TimeScale/scale", clampf(speed / HEAVY_RUN_SPEED, 0.6, 2.0))
 	_tree.set("parameters/States/CrouchMove/TimeScale/scale",
 		maxf(speed, 0.1) / crouch_reference_speed)
 
@@ -546,6 +579,8 @@ func _update_lean(speed: float, delta: float) -> void:
 	var target_pitch := 0.22 if (_roll_left > 0.0 and _roll_backward) else (
 		-lean_forward * clampf(speed / 8.0, 0.0, 1.0)
 		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0)
+	if _heavy and on_floor or _heavy and _roll_left > 0.0:
+		target_pitch = 0.0  # clip đại kiếm đã có độ chúi người
 	var target_roll := clampf(_yaw_rate * lean_turn, -0.2, 0.2) if on_floor else 0.0
 	if _flying:
 		var local := pivot.global_basis.inverse() * character.velocity
@@ -584,6 +619,12 @@ func _on_item_unequipped(socket: StringName) -> void:
 		_grip_target[socket] = 0.0
 
 
+## Nối với `equipment_changed` của Inventory.
+func on_equipment_changed(slot: StringName, item: ItemData) -> void:
+	if slot == &"hand_right":
+		_heavy = _has_heavy and item != null and item.two_handed_heavy
+
+
 ## Nối với signal `phase_changed` của SpellCaster.
 func on_spell_phase(phase: int, _level: int) -> void:
 	if not _has_spell or _spell_playback == null or _tree == null or not _tree.active:
@@ -613,6 +654,10 @@ func on_rolled() -> void:
 	_roll_backward = roll_flip != null and float(roll_flip) < 0.0
 	var clip_len := _anim_player.get_animation(ROLL_CLIP).length if _has_roll else 0.55
 	_roll_left = clip_len
+	if _heavy:
+		var shot := "BackstepShot" if _roll_backward else "DashShot"
+		_tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		return
 	if squash_enabled:
 		_squash = maxf(_squash, squash_roll)
 	if _roll_backward:
@@ -631,7 +676,7 @@ func on_landed(fall_speed: float) -> void:
 
 ## Nối với signal `damaged` của Health người chơi: giật ngửa thân trên (không phát khi đang lăn).
 func on_damaged(amount: float, _source: Node) -> void:
-	if not _has_hit or _tree == null or not _tree.active or _down or _roll_left > 0.0 or amount <= 0.0:
+	if not _has_hit or _tree == null or not _tree.active or _down or _roll_left > 0.0 or _heavy or amount <= 0.0:
 		return
 	_tree.set("parameters/HitShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 

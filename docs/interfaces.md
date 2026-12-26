@@ -402,3 +402,8 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `MatchLog` (node trong `world.tscn`): chỉ nghe `ArenaDirector.state_changed`, `Health.damaged`, `Mana.changed`.
 - Sụp Đổ: `VoidSkills.COLLAPSE` (`data/boss/void_collapse.tres`, không nằm trong `BossProfile.attacks`), `VoidSkills.collapse_due`; `VoidTraits.PULL_IDS`.
 - `Boss` để lại vùng băng theo `danger_color()` (Băng Vệ không đổi màu).
+
+## Đại kiếm (2026-12-26, chỉ thêm)
+- `ItemData.two_handed_heavy: bool` (mặc định false): mặc ở `hand_right` thì đổi bộ dáng.
+- `Player.on_equipment_changed(slot, item)` và `PlayerAnimation.on_equipment_changed(slot, item)`: nối từ `Inventory.equipment_changed`.
+- `PlayerAnimation.greatsword_library: AnimationLibrary` (clip `idle`, `run`, `dash`, `backstep`, thêm vào AnimationPlayer dưới tên `gs`). Trống thì bỏ qua.
