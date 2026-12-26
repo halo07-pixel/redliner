@@ -3,6 +3,15 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Chiêu riêng Hư Không Khôi, đợt 1-2 + log trận (2026-12-26, `feature/void-skills`, CHƯA gộp, chờ chơi thử)
+- **Vết Nứt:** dậm (1 khe), lao (2), bổ (3) để lại khe; 2 s sau nổ, r = 3 m, 22 sát thương, tối đa 6. Nhảy cao hơn 3 m thì thoát.
+- **Tàn Ảnh** (từ 50% máu): quét/lao/dậm/bổ được lặp lại sau 1,2 s tại chỗ cũ, 60% sát thương. Mỗi lúc chỉ một loại vùng chờ nổ; đòn có cả hai thì luân phiên.
+- **Hình:** 3 mảnh tinh thể quay quanh, lõi ở ngực, xoáy hạt khi hút, cột phun, bóng tàn ảnh.
+- **Log trận:** mỗi trận thắng/thua thêm 1 dòng vào `user://match_log.csv` (Windows: `%APPDATA%\Godot\app_userdata\<tên game>\`). Chơi lại giữa chừng không ghi.
+- Kiểm: 220 script broken 0, audio 0 unknown, 85/86 test qua. `map1_m1_1a_test` trượt (Băng Vệ r=50 kẹt 42,6%): chập chờn có sẵn, chạy 3 lần mỗi bên thì nhánh và `main` đều trượt 2/3. Kiểm ngược: `void_skills_test` bắt 15/15 lỗi cố ý; `match_log_test` 7/7. Ảnh Forward+ (Vulkan phần mềm).
+- Số sát thương, thời gian trễ là ước lượng. CHƯA chơi thử, CHƯA đo FPS. Mảnh tinh thể còn phẳng, xoáy hút trong ảnh tĩnh giống chấm rời: cần xem chuyển động.
+- Đợt 3 (Sụp Đổ) chưa duyệt.
+
 ## Đợt 3/3 Boss hợp thể: Hư Không Khôi (2026-12-25, `feature/void-boss`, đã gộp `main` 2026-12-25 sau khi chơi thử: ổn)
 - Hết chuỗi hợp thể thì Hư Không Khôi ra sân (chưa tính thắng): 1800 máu, cỡ 2.3, model của Băng Vệ, thân tím có viền hư không, vùng báo đòn/sóng/vùng để lại màu đỏ. Hạ nó mới thắng.
 - 6 chiêu (file riêng `data/boss/void_*.tres`): quét, lao + quét, dậm có sóng, quạt 5 đạn, bổ từ trên cao, và **hút**: 2 s kéo người chơi (4 m/s, trong 18 m, chậm hơn đi bộ 5 m/s) rồi nổ bán kính 5,75 m.
