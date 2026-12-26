@@ -166,7 +166,12 @@ static func steer_around_obstacles(origin: Vector3, desired_dir: Vector3,
 		return right_dir.rotated(Vector3.UP, deg_to_rad(-28.0))
 	if not hit_left:
 		return left_dir.rotated(Vector3.UP, deg_to_rad(28.0))
-	return dir.rotated(Vector3.UP, deg_to_rad(78.0))
+	# Cả ba tia đều chặn (vd. góc lan can + đá vụn): chỉ rẽ sang hướng đã dò là thoáng, không bẻ mù vào tường.
+	for degrees: float in [78.0, -78.0, 110.0, -110.0]:
+		var candidate := dir.rotated(Vector3.UP, deg_to_rad(degrees))
+		if not _ray_blocked(space, probe_origin, candidate * probe_dist, exclude_rids):
+			return candidate
+	return dir
 
 
 static func _ray_blocked(space: PhysicsDirectSpaceState3D, from: Vector3, delta_vec: Vector3,

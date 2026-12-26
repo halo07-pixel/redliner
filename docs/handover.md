@@ -3,6 +3,12 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Sửa Boss đứng chết ở rìa sân (2026-12-26, `feature/boss-rim-stuck`, đã gộp `main`)
+- Lỗi: `BossAI.steer_around_obstacles`, khi lan can + đá vụn chặn cả 3 tia, luôn bẻ +78° (có lúc thẳng vào tường). Đây là nguyên nhân chính `map1_m1_1a_test` trượt (trước sửa 4/12 lần).
+- Sửa: thử ±78°, ±110°, chỉ rẽ sang hướng thoáng, không có thì đi thẳng. Chữ ký, va chạm, ngưỡng test giữ nguyên. Dùng chung cho mọi Boss.
+- Kiểm: 87/87 test qua, `boss_steer_test` mới (code cũ trượt 2 ca). Đo bản sửa: trượt 2/24, Thiết Khôi kẹt cao nhất 13%. CHƯA chơi thử.
+- CÒN MỞ: Băng Vệ (r=60) thỉnh thoảng không vào tầm 14 m trong 15 s (2/24; có trước khi sửa), chưa điều tra.
+
 ## Đợt 3: Sụp Đổ + sửa hình (2026-12-26, `feature/void-skills`, đã gộp `main`; đợt 3 chưa có phản hồi chơi thật)
 - Phản hồi đợt 1-2: 2 s đủ né khe, tàn ảnh đọc kịp.
 - **Sụp Đổ** (một lần khi Hư Không Khôi xuống dưới 50% máu): hút 2 s, nổ (30), 3 sóng cách nhau 1 s (sóng đầu 22,5, sau 20), rồi 3 vùng băng đỏ quanh Boss; sân tối 0,4 s rồi sáng lại; Boss hồi chiêu 3 s. Bị choáng trước khi nổ thì tung lại. Trúng hết vẫn còn sống (đầy máu); vùng băng tính thêm.
