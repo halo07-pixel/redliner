@@ -4,6 +4,7 @@ extends Node
 ## Sát thương và vùng báo đỏ của cú nổ cuối do chiêu `void_pull` lo; ở đây chỉ kéo người chơi.
 
 const PULL_ID := &"void_pull"
+const PULL_IDS: Array[StringName] = [PULL_ID, &"void_collapse"]
 const PULL_SPEED := 4.0  # thấp hơn đi bộ (5): chạy hoặc lăn thì thoát
 const PULL_RADIUS := 18.0
 const PULL_STOP := 1.5  # không kéo lồng vào thân Boss
@@ -50,7 +51,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	pulling = _boss._state == Boss.State.ATTACK and _boss._attack != null and _boss._attack.id == PULL_ID \
+	pulling = _boss._state == Boss.State.ATTACK and _boss._attack != null and _boss._attack.id in PULL_IDS \
 			and _boss._attack_time < _boss._attack.hit_times[0]
 	_ring.visible = pulling
 	if not pulling:

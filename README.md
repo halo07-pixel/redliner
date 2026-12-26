@@ -9,7 +9,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 
 - **Boss Rush** (mặc định): đấu lần lượt Thiết Khôi, Băng Vệ, Thiên Khôi.
 - **Sandbox** (`F1` mở bảng): gọi Boss/bia tập, đổi giai đoạn, đổi đấu trường.
-- **Hỗn Chiến** (`F1` → "Hỗn Chiến (3 Boss)"): cả 3 Boss cùng lúc trên map riêng bán kính 75 m (`data/world/raid_field.tres`). Hạ cả 3 thì xác hợp thể ở tâm, sân ngả tím (`Enter` bỏ qua) và **Hư Không Khôi** ra sân; gục lúc này thì đấu lại từ nó. Hư Không Khôi để lại khe nứt nổ sau 2 s; dưới 50% máu có tàn ảnh lặp lại đòn.
+- **Hỗn Chiến** (`F1` → "Hỗn Chiến (3 Boss)"): cả 3 Boss cùng lúc trên map riêng bán kính 75 m (`data/world/raid_field.tres`). Hạ cả 3 thì xác hợp thể ở tâm, sân ngả tím (`Enter` bỏ qua) và **Hư Không Khôi** ra sân; gục lúc này thì đấu lại từ nó. Hư Không Khôi để lại khe nứt nổ sau 2 s; dưới 50% máu có tàn ảnh lặp lại đòn và tung Sụp Đổ một lần (chạy ngược lực hút, rồi nhảy qua 3 sóng).
 - Log trận: mỗi trận thắng/thua ghi một dòng vào `user://match_log.csv`.
 - Hết trận: bảng kết quả hiện sau 1,5 s (thắng) / 1 s (thua); bảng thua ghi % máu Boss còn lại.
 - Bị đánh: viền màn hình đỏ theo sát thương kèm cung chỉ hướng đòn; "Giảm nháy màn hình" trong menu `Tab` làm dịu.

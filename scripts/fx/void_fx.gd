@@ -17,6 +17,10 @@ const MOTE_PERIOD := 0.9
 const MOTE_TURNS := 1.5
 const SPIKE_HEIGHT := 4.0
 const GHOST_ALPHA := 0.4
+const SHARD_SIZE := Vector2(0.34, 1.5)  ## bán kính, chiều cao
+const SHARD_GLOW := 0.7
+const DIM_EXPOSURE := 0.6
+const DIM_TIME := 0.4
 
 var shards: Array[MeshInstance3D] = []
 var core: MeshInstance3D
@@ -25,30 +29,29 @@ var motes: Array[MeshInstance3D] = []
 var _boss: Boss
 var _traits: VoidTraits
 var _time := 0.0
+var _env: Environment
+var _exposure := 1.0
+var _dim: Tween
 
 
 func setup(boss: Boss, traits: VoidTraits, skills: VoidSkills) -> void:
 	_boss = boss
 	_traits = traits
 	skills.zone_opened.connect(_on_zone_opened)
+	boss.attack_struck.connect(_on_attack_struck)
 	boss.defeated.connect(func() -> void: visible = false)
 
 
 func _ready() -> void:
 	top_level = true
-	var shard := PrismMesh.new()
-	shard.size = Vector3(0.35, 0.9, 0.22)
 	for color in SHARD_COLORS:
-		shards.append(_mesh(shard, color.lerp(_boss.glow_color, VOID_MIX), 1.0))
+		shards.append(_crystal(color.lerp(_boss.glow_color, VOID_MIX)))
 	var ball := SphereMesh.new()
 	ball.radius = 0.2
 	ball.height = 0.4
 	core = _mesh(ball, _boss.glow_color.lightened(0.6), 1.0)
-	var mote := SphereMesh.new()
-	mote.radius = 0.12
-	mote.height = 0.24
-	mote.radial_segments = 6
-	mote.rings = 3
+	var mote := BoxMesh.new()
+	mote.size = Vector3(0.09, 0.09, 1.3)  # vệt dài theo hướng bay
 	for i in MOTE_COUNT:
 		motes.append(_mesh(mote, _boss.glow_color.lightened(0.25), 0.9))
 
@@ -70,10 +73,63 @@ func _process(delta: float) -> void:
 		if not _traits.pulling:
 			continue
 		var t := fmod(_time / MOTE_PERIOD + float(i) / motes.size(), 1.0)
-		var r := lerpf(VoidTraits.PULL_RADIUS * 0.7, 0.6, t * t)
-		var a := TAU * (float(i % 6) / 6.0 + t * MOTE_TURNS)
-		motes[i].global_position = at + Vector3(cos(a) * r, 0.3 + 1.8 * t, sin(a) * r)
+		var arm := float(i % 6) / 6.0
+		motes[i].look_at_from_position(at + _swirl(arm, t), at + _swirl(arm, t + 0.04))
 
+
+static func _swirl(arm: float, t: float) -> Vector3:
+	var r := lerpf(VoidTraits.PULL_RADIUS * 0.7, 0.6, t * t)
+	var a := TAU * (arm + t * MOTE_TURNS)
+	return Vector3(cos(a) * r, 0.3 + 1.8 * t, sin(a) * r)
+
+
+## Tinh thể hai đầu nhọn, có đổ bóng để thấy mặt cắt, kèm lõi tự sáng.
+func _crystal(color: Color) -> MeshInstance3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = 0.4
+	mat.roughness = 0.2
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = SHARD_GLOW
+	var root_node := MeshInstance3D.new()
+	for side: float in [1.0, -1.0]:
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0 if side > 0.0 else SHARD_SIZE.x
+		cone.bottom_radius = SHARD_SIZE.x if side > 0.0 else 0.0
+		cone.height = SHARD_SIZE.y * 0.5
+		cone.radial_segments = 5
+		cone.rings = 1
+		var half := MeshInstance3D.new()
+		half.mesh = cone
+		half.material_override = mat
+		half.position.y = side * SHARD_SIZE.y * 0.25
+		root_node.add_child(half)
+	add_child(root_node)
+	return root_node
+
+
+## Sụp Đổ nổ: sân tối đi rồi sáng lại (chuyển chậm, không phải chớp).
+func _on_attack_struck(attack: BossAttack) -> void:
+	if attack.id != VoidSkills.COLLAPSE.id:
+		return
+	var world := get_viewport().find_world_3d().environment
+	if world == null:
+		return
+	if _dim:
+		_dim.kill()
+		_env.tonemap_exposure = _exposure
+	_env = world
+	_exposure = _env.tonemap_exposure
+	_dim = create_tween()
+	_dim.tween_property(_env, "tonemap_exposure", _exposure * DIM_EXPOSURE, DIM_TIME)
+	_dim.tween_interval(DIM_TIME)
+	_dim.tween_property(_env, "tonemap_exposure", _exposure, DIM_TIME * 2.0)
+
+
+func _exit_tree() -> void:
+	if _env:
+		_env.tonemap_exposure = _exposure
 
 func _mesh(mesh: Mesh, color: Color, alpha: float) -> MeshInstance3D:
 	var mat := StandardMaterial3D.new()

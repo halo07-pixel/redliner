@@ -1,6 +1,6 @@
 class_name VoidSkills
 extends Node
-## Chiêu nổ trễ của Hư Không Khôi (con của VoidTraits): Vết Nứt và Tàn Ảnh.
+## Chiêu riêng của Hư Không Khôi (con của VoidTraits): Vết Nứt, Tàn Ảnh và tuyệt chiêu Sụp Đổ.
 ## Nghe `Boss.attack_struck`. Mỗi lúc chỉ một loại vùng trễ được chờ nổ (khe HOẶC tàn ảnh).
 
 signal zone_opened(zone: VoidZone)
@@ -20,6 +20,18 @@ const ECHO_PHASE := 2
 const ECHO_DELAY := 1.2
 const ECHO_DAMAGE_SCALE := 0.6
 
+## Sụp Đổ: một lần khi sang giai đoạn 2. Hút (VoidTraits), nổ, 3 sóng rồi để lại vùng băng.
+const COLLAPSE: BossAttack = preload("res://data/boss/void_collapse.tres")
+const EXTRA_RINGS := 2
+const RING_GAP := 1.0  ## đủ để nhảy, đáp rồi nhảy tiếp
+const RING_DAMAGE := 20.0
+const FIELD_COUNT := 3
+const FIELD_DISTANCE := 9.0
+
+var collapse_due := false
+
+var _rings_left := 0
+var _ring_timer := 0.0
 var _boss: Boss
 var _zones: Array[VoidZone] = []
 var _echo_turn := true  ## giai đoạn 2: đòn vừa để khe vừa lặp được thì luân phiên
@@ -29,6 +41,40 @@ func setup(boss: Boss) -> void:
 	_boss = boss
 	boss.attack_struck.connect(_on_attack_struck)
 	boss.defeated.connect(clear)
+	boss.phase_changed.connect(_on_phase_changed)
+
+
+## Chờ Boss rảnh mới tung; bị choáng ngắt giữa chừng thì tung lại cho tới khi nổ.
+func _physics_process(delta: float) -> void:
+	if _rings_left > 0:
+		_ring_timer -= delta
+		if _ring_timer <= 0.0:
+			_next_ring()
+	if not collapse_due or not _boss.ai_enabled or _boss._state != Boss.State.CHASE:
+		return
+	var target := get_tree().get_first_node_in_group(&"player") as Node3D
+	if target:
+		clear()
+		var flat := target.global_position - _boss.global_position
+		flat.y = 0.0
+		_boss._start_attack(COLLAPSE, target, flat)
+
+
+func _on_phase_changed(phase: int) -> void:
+	collapse_due = phase >= ECHO_PHASE
+
+
+func _next_ring() -> void:
+	if _boss._state == Boss.State.DEAD:
+		_rings_left = 0
+		return
+	_rings_left -= 1
+	_ring_timer = RING_GAP
+	_boss._spawn_shockwave(COLLAPSE.shockwave_speed, RING_DAMAGE)
+	if _rings_left == 0:
+		for i in FIELD_COUNT:
+			var offset := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / FIELD_COUNT) * FIELD_DISTANCE
+			_boss._spawn_chill_field(_on_floor(_boss.global_position + offset))
 
 
 func pending(kind: VoidZone.Kind) -> int:
@@ -40,6 +86,7 @@ func pending(kind: VoidZone.Kind) -> int:
 
 
 func clear() -> void:
+	_rings_left = 0
 	for zone in _zones:
 		if is_instance_valid(zone):
 			zone.queue_free()
@@ -48,6 +95,10 @@ func clear() -> void:
 
 func _on_attack_struck(attack: BossAttack) -> void:
 	_zones = _zones.filter(func(z) -> bool: return is_instance_valid(z))
+	if attack.id == COLLAPSE.id:
+		collapse_due = false
+		_rings_left = EXTRA_RINGS  # sóng đầu do Boss thả (shockwave_speed)
+		_ring_timer = RING_GAP
 	var rifts := RIFT_SPOTS.has(attack.id)
 	var echo := _boss._phase >= ECHO_PHASE and attack.id in ECHO_IDS
 	if echo and rifts:

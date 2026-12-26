@@ -3,6 +3,12 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đợt 3: Sụp Đổ + sửa hình (2026-12-26, `feature/void-skills`, CHƯA gộp, chờ chơi thử)
+- Phản hồi đợt 1-2: 2 s đủ né khe, tàn ảnh đọc kịp.
+- **Sụp Đổ** (một lần khi Hư Không Khôi xuống dưới 50% máu): hút 2 s, nổ (30), 3 sóng cách nhau 1 s (sóng đầu 22,5, sau 20), rồi 3 vùng băng đỏ quanh Boss; sân tối 0,4 s rồi sáng lại; Boss hồi chiêu 3 s. Bị choáng trước khi nổ thì tung lại. Trúng hết vẫn còn sống (đầy máu); vùng băng tính thêm.
+- **Hình:** mảnh tinh thể thành khối hai đầu nhọn có đổ bóng; xoáy hút thành vệt dài.
+- Kiểm: 220 script broken 0, audio 0 unknown, 86/86 test qua (`map1_m1_1a_test` lần này qua, vẫn chập chờn); kiểm ngược đợt 3: 11/11 lỗi cố ý bị bắt. Ảnh Forward+ (Vulkan phần mềm). CHƯA chơi thử đợt 3, CHƯA đo FPS.
+
 ## Chiêu riêng Hư Không Khôi, đợt 1-2 + log trận (2026-12-26, `feature/void-skills`, CHƯA gộp, chờ chơi thử)
 - **Vết Nứt:** dậm (1 khe), lao (2), bổ (3) để lại khe; 2 s sau nổ, r = 3 m, 22 sát thương, tối đa 6. Nhảy cao hơn 3 m thì thoát.
 - **Tàn Ảnh** (từ 50% máu): quét/lao/dậm/bổ được lặp lại sau 1,2 s tại chỗ cũ, 60% sát thương. Mỗi lúc chỉ một loại vùng chờ nổ; đòn có cả hai thì luân phiên.

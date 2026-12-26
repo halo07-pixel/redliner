@@ -784,7 +784,7 @@ func _spawn_chill_field(at: Vector3) -> void:
 		return
 	var hz := BossHazard.new()
 	p.add_child(hz)
-	hz.setup_chill_field(self, at, 5.8, 6.5, glow_color)
+	hz.setup_chill_field(self, at, 5.8, 6.5, danger_color())
 	_track_hazard(hz)
 
 

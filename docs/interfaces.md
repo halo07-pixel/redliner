@@ -400,3 +400,5 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `VoidFx`: `setup(boss, traits, skills)`. `VoidTraits.skills`, `VoidTraits.fx`.
 - `BossFX.snapshot_ghost(skeleton, color, alpha) -> Skeleton3D` (static; vật liệu ở meta `material`).
 - `MatchLog` (node trong `world.tscn`): chỉ nghe `ArenaDirector.state_changed`, `Health.damaged`, `Mana.changed`.
+- Sụp Đổ: `VoidSkills.COLLAPSE` (`data/boss/void_collapse.tres`, không nằm trong `BossProfile.attacks`), `VoidSkills.collapse_due`; `VoidTraits.PULL_IDS`.
+- `Boss` để lại vùng băng theo `danger_color()` (Băng Vệ không đổi màu).

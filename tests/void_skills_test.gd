@@ -196,6 +196,51 @@ func _run() -> void:
 	_boss.set_ai_enabled(false)
 	_boss._state = Boss.State.CHASE
 
+	# Sụp Đổ: sang giai đoạn 2 thì tung đúng một lần: hút, nổ, 3 sóng, 3 vùng băng, sân tối rồi sáng.
+	var skills := _traits.skills
+	await _fresh()
+	await _strike(&"void_slam")
+	_boss._state = Boss.State.CHASE
+	_boss.phase_changed.emit(2)
+	await _wait(5)
+	_check(skills.collapse_due and (_boss._attack == null or _boss._attack.id != &"void_collapse"), "AI tat thi chua tung")
+	_player.global_position = Vector3(0.0, 0.1, 12.0)
+	_boss.set_ai_enabled(true)
+	_boss._state = Boss.State.CHASE
+	await _wait(3)
+	_check(_boss._state == Boss.State.ATTACK and _boss._attack.id == &"void_collapse", "sang giai doan 2 thi tung")
+	_check(_traits.pulling and _zones(VoidZone.Kind.RIFT).is_empty() and _zones(VoidZone.Kind.ECHO).is_empty(), "hut, don vung cu")
+	_boss.trigger_stagger(0.3)
+	await _wait(30)
+	_check(skills.collapse_due and _boss._attack.id == &"void_collapse" and _boss._state == Boss.State.ATTACK, "bi ngat thi tung lai")
+	var env := root.find_world_3d().environment
+	var exposure := env.tonemap_exposure
+	_struck.clear()
+	var rings := {}
+	var fields := {}
+	var darkest := exposure
+	for i in 420:
+		_health.reset()
+		_player.global_position = FAR
+		await physics_frame
+		darkest = minf(darkest, env.tonemap_exposure)
+		for n in get_nodes_in_group(&"boss_hazard"):
+			if n is BossHazard and n.kind == BossHazard.Kind.SHOCKWAVE_RING:
+				rings[n.get_instance_id()] = i
+			elif n is BossHazard and n.kind == BossHazard.Kind.CHILL_FIELD:
+				fields[n.get_instance_id()] = n.color
+		if _struck.has(&"void_collapse") and _boss._state != Boss.State.ATTACK:
+			break
+	_boss.set_ai_enabled(false)
+	_boss._state = Boss.State.CHASE
+	_check(rings.size() == 3, "3 song (%d)" % rings.size())
+	_check(fields.size() == VoidSkills.FIELD_COUNT and fields.values().all(func(c: Color) -> bool: return c.is_equal_approx(_boss.danger_color())),
+		"3 vung bang do (%d)" % fields.size())
+	_check(darkest < exposure * 0.8 and is_equal_approx(env.tonemap_exposure, exposure), "toi roi sang lai (%.2f)" % darkest)
+	_check(not skills.collapse_due, "chi mot lan")
+	var total := VoidSkills.COLLAPSE.damage * 1.75 + VoidSkills.RING_DAMAGE * VoidSkills.EXTRA_RINGS
+	_check(total < _health.max_health, "trung het van song (%.0f)" % total)
+
 	# Boss gục hoặc chơi lại: vùng chờ biến mất.
 	await _fresh()
 	await _strike(&"void_slam")
