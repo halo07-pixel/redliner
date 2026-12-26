@@ -1,4 +1,4 @@
-[gd_scene load_steps=84 format=3]
+[gd_scene load_steps=85 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -70,6 +70,7 @@
 [ext_resource type="Script" path="res://scripts/spell/elemental_spell_fx.gd" id="73_elementalfx"]
 [ext_resource type="Script" path="res://scripts/spell/elemental_cast_rig.gd" id="75_elementalcast"]
 [ext_resource type="Script" path="res://scripts/combat/kinetic_grasp.gd" id="77_kinetic"]
+[ext_resource type="Script" path="res://scripts/fx/greatsword_fx.gd" id="92_gsfx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -209,7 +210,14 @@ flight = NodePath("../Flight")
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
 
-[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "kinetic")]
+[node name="GreatswordFx" type="Node" parent="." node_paths=PackedStringArray("combat", "animator", "hitbox", "model")]
+script = ExtResource("92_gsfx")
+combat = NodePath("../Combat")
+animator = NodePath("../Animator")
+hitbox = NodePath("../Body/Hitbox")
+model = NodePath("../Body/Model")
+
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "kinetic", "greatsword_fx")]
 script = ExtResource("65_combataudio")
 player = NodePath("..")
 combat = NodePath("../Combat")
@@ -220,6 +228,7 @@ barrage_rig = NodePath("../Body/BarrageRig")
 elemental = NodePath("../ElementalArsenal")
 barrier = NodePath("../Barrier")
 kinetic = NodePath("../KineticGrasp")
+greatsword_fx = NodePath("../GreatswordFx")
 
 [node name="IdleBreathingRig" type="Node" parent="." node_paths=PackedStringArray("model", "animator", "character")]
 script = ExtResource("74_breathrig")

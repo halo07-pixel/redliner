@@ -17,10 +17,12 @@ const SFX_DB := -4.0
 @export var elemental: ElementalArsenal
 @export var barrier: Barrier
 @export var kinetic: KineticGrasp
+@export var greatsword_fx: GreatswordFX
 
 var _pool: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _swing: AudioStreamWAV
+var _heavy_swings: Array[AudioStreamWAV] = []
 var _impacts: Array[AudioStreamWAV] = []
 var _roll: AudioStreamWAV
 var _land: AudioStreamWAV
@@ -45,6 +47,8 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 	_swing = SoundSynth.make_swing_whoosh()
+	for step in 3:
+		_heavy_swings.append(SoundSynth.make_heavy_swing(step))
 	for tier in [ImpactTier.Level.LIGHT, ImpactTier.Level.MEDIUM, ImpactTier.Level.HEAVY]:
 		_impacts.append(SoundSynth.make_impact(tier))
 	_roll = SoundSynth.make_roll_whoosh()
@@ -74,7 +78,10 @@ func _ready() -> void:
 
 func _connect_signals() -> void:
 	if combat:
-		combat.attacked.connect(func() -> void: _play(_swing, -3.0))
+		combat.attacked.connect(_on_attacked)
+	if greatsword_fx:
+		greatsword_fx.whoosh.connect(func(step: int) -> void: _play(_heavy_swings[step], -1.0))
+	if combat:
 		combat.heavy_smashed.connect(func(_o: Vector3, _d: Vector3, _p: float) -> void: _play(_plunge_slam, -1.5))
 		combat.riposte_landed.connect(func(_o: Vector3, _d: Vector3) -> void: _play(_parry, -0.5))
 	if melee_hitbox:
@@ -118,6 +125,12 @@ func _connect_signals() -> void:
 func _on_spell_phase_changed(phase: int, _level: int) -> void:
 	if phase == SpellCaster.Phase.CAST:
 		_play(_charge, -5.0)
+
+
+func _on_attacked() -> void:
+	var item: ItemData = combat.loadout.main_weapon() if combat.loadout else null
+	if item == null or not item.two_handed_heavy:  # đại kiếm có tiếng vung riêng, phát sớm hơn
+		_play(_swing, -3.0)
 
 
 func _play_impact(damage: float) -> void:

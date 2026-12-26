@@ -3,6 +3,14 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đại kiếm, bước 3: vệt chém nặng (2026-12-27, `feature/melee-slash-weight`, CHƯA push, CHƯA gộp)
+- Vệt chém dựng theo lưỡi kiếm thật (`scripts/fx/greatsword_fx.gd`), bỏ vòng cung ngang cho đại kiếm. Tiếng vung riêng từng đòn, phát trước lúc chạm 0,05 s. Đòn kết trúng khựng 0,14 s.
+- Đòn 1-2 dùng hộp quét 3,6 x 1,6 x 2,0 (trước là cầu); đòn kết giữ cầu. Mask/layer không đổi.
+- Đòn kết: nứt đất, đẩy đá vụn, tiếng nổ dời từ 0,49 s sang 0,55 s (lúc kiếm chạm đất), đặt tại mũi kiếm.
+- KHÔNG thêm rung: `arena_director` đã rung 0,06 và tạo hố ở mọi cú nện đất (đề xuất ban đầu ghi nhầm là chưa có).
+- Kiểm: compile 226 lỗi 0, audio 0 unknown, 90/90 test qua; `greatsword_fx_test` kiểm ngược 8/8. Ảnh Forward+ (llvmpipe). CHƯA chơi tay, CHƯA đo FPS, CHƯA nghe âm thanh.
+- Còn mở: tụ lực, riposte, Nộ, parry, kỹ năng (chờ duyệt phương án).
+
 ## Đại kiếm, bước 2: combo 3 đòn (2026-12-26, `feature/melee-combo`, CHƯA gộp `main`)
 - Chuột trái: chém chéo phải, chém chéo trái, bổ kết. Chạm sau 0,30 / 0,30 / 0,49 s; sát thương 18 / 18 / 36; stamina 20 / 20 / 25 (ước lượng, chưa cân bằng).
 - Đang đánh thì khóa chân và bước tới nhẹ; bấm sớm thì nối đòn; `Q` (lướt) hủy đòn bất cứ lúc nào; tháo kiếm, ngã, mở túi cũng hủy.

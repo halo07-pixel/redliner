@@ -441,6 +441,10 @@ func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
 	_tree.set("parameters/MasterTimeScale/scale", _hit_stop_scale)
 
 
+func is_hit_stopped() -> bool:
+	return _hit_stop_left > 0.0
+
+
 func _update_hit_stop(delta: float) -> void:
 	if _hit_stop_left <= 0.0:
 		return

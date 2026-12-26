@@ -36,11 +36,16 @@ const GS_LOCK: Array[float] = [0.62, 0.62, 1.05]  # hết khóa chân
 const GS_DAMAGE_MULT: Array[float] = [1.0, 1.0, 2.0]
 const GS_KNOCKBACK: Array[float] = [6.0, 6.0, 12.0]
 const GS_POISE: Array[float] = [8.0, 8.0, 30.0]
-const GS_HITBOX_SCALE: Array[float] = [1.35, 1.35, 1.5]
+const GS_HITBOX_SCALE: Array[float] = [1.0, 1.0, 1.5]
 const GS_STAMINA: Array[float] = [20.0, 20.0, 25.0]
 const GS_STEP_TIME: Array[float] = [0.3, 0.3, 0.45]  # bước tới trong lúc lấy đà
 const GS_STEP_SPEED: Array[float] = [2.0, 2.0, 1.4]
 const GS_WINDOW := 0.4  # sau GS_CHAIN còn bấm nối được trong bao lâu
+# Đòn 1-2 quét ngang: hộp rộng thay cho quả cầu (lưỡi kiếm quét tới ±1,8 m, tầm trước ~2,2 m).
+const GS_SWEEP_SIZE := Vector3(3.6, 1.6, 2.0)
+const GS_SWEEP_OFFSET := Vector3(0.0, 0.0, -0.1)  # so với gốc Hitbox
+const GS_SLAM_TIME := 0.55  # đòn kết: lúc lưỡi kiếm chạm đất (nứt đất, bụi, tiếng nổ)
+const GS_SLAM_REACH := 1.9  # m trước mặt, chỗ mũi kiếm chạm đất
 
 @export var player: Node3D
 @export var barrier: Barrier
@@ -79,6 +84,10 @@ var _gs_time: float = -1.0  # < 0: không vung đại kiếm
 var _gs_step: int = 0
 var _gs_hit_done: bool = false
 var _gs_queued: bool = false
+var _gs_slammed: bool = false
+var _hit_shape: CollisionShape3D
+var _base_shape: Shape3D
+var _base_shape_pos: Vector3
 
 
 func _ready() -> void:
@@ -88,6 +97,10 @@ func _ready() -> void:
 		swing.visible = false
 	if hitbox:
 		_hitbox_base_scale = hitbox.scale
+		_hit_shape = hitbox.get_node_or_null("Shape") as CollisionShape3D
+		if _hit_shape:
+			_base_shape = _hit_shape.shape
+			_base_shape_pos = _hit_shape.position
 		if not hitbox.hit_landed.is_connected(_on_hitbox_hit_landed):
 			hitbox.hit_landed.connect(_on_hitbox_hit_landed)
 	if player and player.has_signal(&"plunge_landed"):
@@ -309,6 +322,7 @@ func _start_swing(step: int) -> bool:
 	_gs_time = 0.0
 	_gs_hit_done = false
 	_gs_queued = false
+	_gs_slammed = false
 	if body:
 		body.rotation.y = _yaw
 	if player and player.has_method(&"begin_melee_swing"):
@@ -328,6 +342,9 @@ func _process_greatsword(delta: float) -> void:
 	if not _gs_hit_done and _gs_time >= GS_CONTACT[_gs_step]:
 		_gs_hit_done = true
 		_land_swing(item, _gs_step)
+	if _gs_step == GS_CONTACT.size() - 1 and not _gs_slammed and _gs_time >= GS_SLAM_TIME:
+		_gs_slammed = true
+		_slam_ground()
 	if _gs_queued and _gs_time >= GS_CHAIN[_gs_step]:
 		_start_swing((_gs_step + 1) % GS_CONTACT.size())
 	elif _gs_time >= GS_CHAIN[_gs_step] + GS_WINDOW:
@@ -337,15 +354,22 @@ func _process_greatsword(delta: float) -> void:
 func _land_swing(item: ItemData, step: int) -> void:
 	var finisher := step == GS_CONTACT.size() - 1
 	_pending_bonus_poise = GS_POISE[step]
+	if not finisher and _hit_shape:
+		var box := BoxShape3D.new()
+		box.size = GS_SWEEP_SIZE
+		_hit_shape.shape = box
+		_hit_shape.position = GS_SWEEP_OFFSET
 	_activate_swing(loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * GS_DAMAGE_MULT[step],
 			GS_KNOCKBACK[step], 2.0 if finisher else 0.0, GS_HITBOX_SCALE[step], 0.0, false, GS_ACTIVE[step])
 	attacked.emit()
 	combo_attacked.emit(step, finisher, false)
-	if finisher:
-		var dir := _attack_forward()
-		var origin := _attack_origin(dir)
-		_sweep_debris_and_projectiles(origin, dir, DEBRIS_SWEEP_RADIUS, 22.0, 22.0, false)
-		heavy_smashed.emit(origin, dir, 1.0)
+
+
+func _slam_ground() -> void:
+	var dir := _attack_forward()
+	var origin := _attack_origin(dir) + dir * (GS_SLAM_REACH - 1.4)
+	_sweep_debris_and_projectiles(origin, dir, DEBRIS_SWEEP_RADIUS, 22.0, 22.0, false)
+	heavy_smashed.emit(origin, dir, 1.0)
 
 
 func _end_swing_window() -> void:
@@ -353,6 +377,9 @@ func _end_swing_window() -> void:
 	hitbox.deactivate()
 	hitbox.scale = _hitbox_base_scale
 	hitbox.knockback_up = 0.0
+	if _hit_shape:
+		_hit_shape.shape = _base_shape
+		_hit_shape.position = _base_shape_pos
 	_pending_bonus_poise = 0.0
 	if swing:
 		swing.visible = false
@@ -415,7 +442,7 @@ func _activate_swing(dmg: float, kb: float, kb_up: float, hb_scale: float, cd: f
 	if body and face_camera:
 		body.rotation.y = _yaw
 	hitbox.activate()
-	if swing:
+	if swing and _greatsword() == null:  # đại kiếm có vệt riêng theo lưỡi (GreatswordFX)
 		swing.visible = true
 		swing.set_instance_shader_parameter(&"progress", 0.0)
 		var variant := _swing_count % swing_tints.size()

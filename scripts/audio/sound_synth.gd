@@ -59,6 +59,27 @@ static func make_swing_whoosh() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Tiếng vung đại kiếm theo đòn: rít trầm, nặng dần; đòn kết dài hơn.
+static func make_heavy_swing(step: int) -> AudioStreamWAV:
+	var index := clampi(step, 0, 2)
+	var length: float = [0.28, 0.30, 0.42][index]
+	var pitch: float = [1.0, 0.86, 0.72][index]
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 110 + index
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(sin(t * PI), 1.6)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.03 + 0.14 * sin(t * PI)) * pitch
+		phase += TAU * lerpf(130.0, 48.0, t) * pitch / MIX_RATE
+		samples[i] = (lp * 2.0 + sin(phase) * 0.45) * env
+	return _make_wav(samples)
+
+
 ## Tiếng trúng đòn theo ImpactTier.Level (LIGHT / MEDIUM / HEAVY).
 static func make_impact(tier: int) -> AudioStreamWAV:
 	var level := clampi(tier, ImpactTier.Level.LIGHT, ImpactTier.Level.HEAVY)

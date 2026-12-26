@@ -410,3 +410,5 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - (bước 2, chỉ thêm) `PlayerCombat`: signal `greatsword_swung(step)`, `swing_cancelled`; hàm `is_swinging()`, `cancel_swing()`, `on_ragdoll_started()`, `on_equipment_changed()`. Với đại kiếm, `attacked`/`combo_attacked` phát lúc lưỡi kiếm quét tới, không phải lúc bấm.
 - `Player`: `can_melee()`, `begin_melee_swing(lock_time, step_time, step_speed)`, `cancel_melee_swing()`.
 - `PlayerAnimation`: `on_greatsword_swung(step)`, `on_swing_cancelled()`.
+- (bước 3, chỉ thêm) `GreatswordFX`: signal `whoosh(step)`, `trail_point_count()`. `PlayerAnimation.is_hit_stopped()`. `CombatAudio.greatsword_fx`, `SoundSynth.make_heavy_swing(step)`.
+- Với đại kiếm, `heavy_smashed` của đòn kết phát lúc lưỡi kiếm chạm đất (`GS_SLAM_TIME`), sau `combo_attacked`.
