@@ -393,7 +393,7 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `FusionSequence.remove_core()`, `tint_now(shift)`.
 - **Đổi hành vi** so với `feature/fusion-sequence`: chuỗi xong không còn thành `VICTORY`; `state` giữ `FIGHTING` tới khi Boss hợp thể gục.
 
-## Chiêu riêng Hư Không Khôi và log trận (`feature/void-skills`, CỘNG THÊM)
+## Chiêu riêng Hư Không Khôi và log trận (đã gộp `main`, CỘNG THÊM)
 - `Boss`: thêm `signal attack_struck(attack: BossAttack)`, phát đúng lúc đòn đánh ra.
 - `VoidZone` (`Node3D`, group `boss_hazard`): `signal erupted`, `enum Kind { RIFT, ECHO }`, `contains(point) -> bool`.
 - `VoidSkills` (con của `VoidTraits`): `signal zone_opened(zone: VoidZone)`, `setup(boss)`, `pending(kind) -> int`, `clear()`.
