@@ -3,6 +3,7 @@ extends Control
 ## Menu tối giản (Tab): bảng phím và độ nhạy chuột. Mở menu thì game tạm dừng.
 
 signal sensitivity_changed(value: float)
+signal shake_scale_changed(value: float)
 ## Bật/tắt chế độ gõ RUNE cho phép 1-5 (nối tới SpellCaster.set_rune_enabled).
 signal rune_enabled_changed(enabled: bool)
 ## Bật/tắt chế độ RUNE toàn Z (nối tới SpellCaster.set_all_z).
@@ -95,6 +96,17 @@ func _build() -> void:
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.value_changed.connect(_on_sensitivity_changed)
 	box.add_child(slider)
+
+	var shake_label := Label.new()
+	shake_label.text = "Độ rung camera"
+	box.add_child(shake_label)
+	var shake_slider := HSlider.new()
+	shake_slider.max_value = 1.0
+	shake_slider.step = 0.05
+	shake_slider.value = 1.0
+	shake_slider.focus_mode = Control.FOCUS_NONE
+	shake_slider.value_changed.connect(shake_scale_changed.emit)
+	box.add_child(shake_slider)
 
 	_set_bus_volume(&"SFX", sfx_volume)
 	_set_bus_volume(&"Music", music_volume)

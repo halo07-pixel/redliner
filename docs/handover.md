@@ -3,6 +3,14 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Đại kiếm, bước 4: tăng tốc đợt 1 (2026-12-27, `feature/greatsword-boost`, CHƯA push, CHƯA gộp)
+- Cầm đại kiếm thì không bay. `Q`: lướt bứt ~6 m / 0,35 s (khung né giữ nguyên thời lượng). Giữ `Shift` trong/ngay sau lướt (0,25 s): chạy bứt 11,5 m/s, 15 thể lực/s; buông thì phanh.
+- Camera: tụt 0,8 m, FOV +12 và rung 0,05 lúc lướt; chạy bứt FOV +10, hạ 0,25 m, không rung. Thanh "Độ rung camera" trong menu Tab (không lưu qua lần chạy).
+- TẠM ĐỂ TEST: `max_stamina = 999` trong `player.tscn` (trả về 100 trước khi cân bằng).
+- Đổi test: `greatsword_test` quãng lướt 3-6 m -> 5-7,5 m (lướt nay dài hơn). `greatsword_boost_test` mới.
+- CHƯA làm: đợt 2 (tia lửa, bụi, âm thanh, dư ảnh có kiếm và bỏ màu xanh, dáng chạy bứt), đợt 3 (chém đà), nhảy chém. **Thiên Khôi hiện gần như không đánh được bằng đại kiếm** (không bay).
+- CHƯA chơi tay, CHƯA đo FPS.
+
 ## Đại kiếm, bước 3: vệt chém nặng (2026-12-27, `feature/melee-slash-weight`, CHƯA push, CHƯA gộp)
 - Vệt chém dựng theo lưỡi kiếm thật (`scripts/fx/greatsword_fx.gd`), bỏ vòng cung ngang cho đại kiếm. Tiếng vung riêng từng đòn, phát trước lúc chạm 0,05 s. Đòn kết trúng khựng 0,14 s.
 - Đòn 1-2 dùng hộp quét 3,6 x 1,6 x 2,0 (trước là cầu); đòn kết giữ cầu. Mask/layer không đổi.

@@ -59,6 +59,15 @@ const DASH_STREAK_SCALE := 2.2
 const DASH_AFTERIMAGES := 4
 const DASH_AFTERIMAGE_INTERVAL := 0.06
 const DASH_SHAKE := Vector2(0.04, 0.2)
+## Đại kiếm: lướt bứt và chạy bứt (không rung liên tục khi chạy, tránh chóng mặt).
+const BOOST_FOV := 12.0
+const BOOST_SHAKE := Vector2(0.05, 0.15)
+const BOOST_KICK := 0.8  # camera tụt lại (m)
+const BOOST_KICK_TIME := 0.3
+const FOV_RUSH := 10.0
+const RUSH_CAMERA_DROP := 0.25  # camera hạ thấp (m) khi chạy bứt
+const RUSH_DROP_TIME := 0.25
+const BRAKE_SHAKE := Vector2(0.02, 0.15)
 const FOV_IN_TIME := 0.2
 const FOV_OUT_TIME := 0.35
 
@@ -76,6 +85,8 @@ var _impact_sparks: GPUParticles3D
 var hit_gate := FeedbackGate.new(HIT_FEEDBACK_COALESCE_WINDOW)
 var _ghost_material: StandardMaterial3D
 var _sprinting: bool = false
+var _rushing: bool = false
+var _kick_tween: Tween
 var _flight_level: int = 0
 
 
@@ -93,6 +104,9 @@ func _ready() -> void:
 		player.connect(&"roll_ended", _on_roll_ended)
 	if player.has_signal(&"sprint_changed"):
 		player.connect(&"sprint_changed", _on_sprint_changed)
+	if player.has_signal(&"rush_changed"):
+		player.connect(&"rush_changed", _on_rush_changed)
+		player.connect(&"rush_braked", _on_rush_braked)
 	if player.has_signal(&"flight_speed_changed"):
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
@@ -248,10 +262,14 @@ func _on_rolled() -> void:
 	get_tree().create_timer(0.8).timeout.connect(_stop_roll_trails)
 	if AFTERIMAGE_ENABLED:
 		_play_afterimages()
+	var boost: bool = player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
 	if SHAKE_ENABLED and camera_rig:
-		camera_rig.shake(SHAKE_ROLL.x, SHAKE_ROLL.y)
+		var shake := BOOST_SHAKE if boost else SHAKE_ROLL
+		camera_rig.shake(shake.x, shake.y)
+	if boost and camera_rig:
+		_kick_camera()
 	if FOV_ENABLED and camera_rig:
-		camera_rig.boost_fov(FOV_ROLL, FOV_IN_TIME)
+		camera_rig.boost_fov(BOOST_FOV if boost else FOV_ROLL, FOV_IN_TIME)
 		get_tree().create_timer(0.55).timeout.connect(_restore_fov)
 
 
@@ -353,10 +371,7 @@ func on_boss_damaged(amount: float, _source: Node) -> void:
 func _on_sprint_changed(is_sprinting: bool) -> void:
 	_sprinting = is_sprinting
 	if FOV_ENABLED and camera_rig:
-		if is_sprinting:
-			camera_rig.boost_fov(FOV_SPRINT, FOV_IN_TIME)
-		else:
-			camera_rig.boost_fov(0.0, FOV_OUT_TIME)
+		camera_rig.boost_fov(_motion_fov(), FOV_IN_TIME if is_sprinting else FOV_OUT_TIME)
 
 
 ## 0 = bay thường, 1 = bay nhanh, 2 = đang lướt (vệt gió đậm hơn), 3 = tăng tốc (giữ Q sau cú lướt).
@@ -377,7 +392,35 @@ func _on_flight_speed_changed(level: int) -> void:
 
 ## FOV cộng thêm đúng với trạng thái đang di chuyển.
 func _motion_fov() -> float:
+	if _rushing:
+		return FOV_RUSH
 	return FOV_SPRINT if _sprinting else 0.0
+
+
+func _kick_camera() -> void:
+	if _kick_tween:
+		_kick_tween.kill()
+	camera_rig.back_offset = BOOST_KICK
+	_kick_tween = create_tween()
+	_kick_tween.tween_property(camera_rig, "back_offset", 0.0, BOOST_KICK_TIME) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _on_rush_changed(is_rushing: bool) -> void:
+	_rushing = is_rushing
+	if camera_rig:
+		var tween := create_tween()
+		tween.tween_property(camera_rig, "height_drop", RUSH_CAMERA_DROP if is_rushing else 0.0, RUSH_DROP_TIME)
+		if FOV_ENABLED:
+			camera_rig.boost_fov(_motion_fov(), FOV_IN_TIME if is_rushing else FOV_OUT_TIME)
+	if is_rushing:
+		_stop_roll_trails()  # vệt gió của cú lướt không kéo sang chạy bứt: thành vạch che người
+
+
+func _on_rush_braked() -> void:
+	_play_dust(player.global_position)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(BRAKE_SHAKE.x, BRAKE_SHAKE.y)
 
 
 func _on_damaged(amount: float, _source: Node) -> void:

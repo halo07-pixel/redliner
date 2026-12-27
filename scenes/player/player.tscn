@@ -361,6 +361,7 @@ script = ExtResource("30_toast")
 
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("26_stamina")
+max_stamina = 999.0
 
 [node name="Mana" type="Node" parent="." node_paths=PackedStringArray("loadout")]
 script = ExtResource("34_mana")
@@ -580,6 +581,7 @@ body = NodePath("../Body")
 [connection signal="opened" from="UI/InventoryUI" to="KineticGrasp" method="set_blocked"]
 [connection signal="aim_changed" from="." to="CameraRig" method="set_aiming"]
 [connection signal="sensitivity_changed" from="UI/PauseMenu" to="CameraRig" method="set_sensitivity"]
+[connection signal="shake_scale_changed" from="UI/PauseMenu" to="CameraRig" method="set_shake_scale"]
 [connection signal="rune_enabled_changed" from="UI/PauseMenu" to="Spell" method="set_rune_enabled"]
 [connection signal="all_z_changed" from="UI/PauseMenu" to="Spell" method="set_all_z"]
 [connection signal="selected_slot_changed" from="Spell" to="Combat" method="set_spell_selected"]
@@ -598,6 +600,7 @@ body = NodePath("../Body")
 [connection signal="equipment_changed" from="Inventory" to="." method="on_equipment_changed"]
 [connection signal="equipment_changed" from="Inventory" to="Animator" method="on_equipment_changed"]
 [connection signal="rolled" from="." to="Animator" method="on_rolled"]
+[connection signal="rush_changed" from="." to="Animator" method="on_rush_changed"]
 [connection signal="landed" from="." to="Animator" method="on_landed"]
 [connection signal="damaged" from="Health" to="Animator" method="on_damaged"]
 [connection signal="hit_landed" from="Body/Hitbox" to="MeleeFX" method="on_hit_landed"]

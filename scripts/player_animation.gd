@@ -572,7 +572,7 @@ func _update_locomotion(speed: float) -> void:
 		move_scale = speed / clampf(speed, min_ref, run_reference_speed)
 	_tree.set("parameters/States/Move/TimeScale/scale", move_scale)
 	if _has_heavy:
-		_tree.set("parameters/States/HeavyMove/TimeScale/scale", clampf(speed / HEAVY_RUN_SPEED, 0.6, 2.0))
+		_tree.set("parameters/States/HeavyMove/TimeScale/scale", clampf(speed / HEAVY_RUN_SPEED, 0.6, 2.3))
 	_tree.set("parameters/States/CrouchMove/TimeScale/scale",
 		maxf(speed, 0.1) / crouch_reference_speed)
 
@@ -695,6 +695,14 @@ func on_rolled() -> void:
 		_playback.travel(&"CrouchIdle")
 	elif _has_roll:
 		_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `rush_changed` của Player: vào chạy bứt thì bỏ phần thu chân của clip lướt.
+func on_rush_changed(is_rushing: bool) -> void:
+	if not is_rushing or _tree == null or not _has_heavy:
+		return
+	if bool(_tree.get("parameters/DashShot/active")):
+		_tree.set("parameters/DashShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 
 ## Nối với signal `landed` của Player: ép xuống theo tốc độ rơi, lò xo sẽ bật lại có overshoot.

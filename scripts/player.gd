@@ -23,6 +23,9 @@ signal invulnerable_changed(is_invulnerable: bool)
 signal flight_changed(is_flying: bool)
 ## Mức hiệu ứng tốc độ khi bay: 0 = thường, 1 = bay nhanh, 2 = đang lướt, 3 = tăng tốc (giữ Q sau cú lướt).
 signal flight_speed_changed(level: int)
+## Đại kiếm: chạy bứt (giữ sprint ngay sau cú lướt). `rush_braked` = tự buông khi đang lao nhanh.
+signal rush_changed(is_rushing: bool)
+signal rush_braked
 signal plunge_started
 signal plunge_landed(world_pos: Vector3, fall_speed: float)
 signal flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: float)
@@ -47,6 +50,14 @@ signal flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: f
 @export var roll_height: float = 0.95
 @export_range(0.0, 1.0) var roll_invulnerable_start: float = 0.05
 @export_range(0.0, 1.0) var roll_invulnerable_end: float = 0.6
+## Đại kiếm (không bay được): lướt bứt xa và gắt hơn cú lăn, rồi giữ sprint để chạy bứt.
+@export var boost_roll_duration: float = 0.35
+@export var boost_roll_speed: float = 16.6  # ~6 m
+@export var rush_speed: float = 11.5
+@export var rush_acceleration: float = 40.0
+@export var rush_stamina_per_second: float = 15.0
+## Sau cú lướt còn chừng này giây để bấm sprint mà vào chạy bứt.
+@export var rush_window: float = 0.25
 @export var acceleration: float = 14.0
 @export var deceleration: float = 30.0
 @export var air_acceleration: float = 5.0
@@ -136,6 +147,10 @@ var _auto_recover: bool = true
 var _crouching: bool = false
 var _stand_forced_crouch: bool = false
 var _sprinting: bool = false
+var _rushing: bool = false
+var _rush_window_left: float = 0.0
+var _roll_time: float = 0.55
+var _roll_base_speed: float = 7.0
 var _was_on_floor: bool = true
 var _coyote_left: float = 0.0
 var _jump_buffer_left: float = 0.0
@@ -387,8 +402,12 @@ func _process_normal(delta: float) -> void:
 	elif _action_pressed("sprint") and (_stamina == null or _stamina.current > 0.0):
 		speed = sprint_speed
 		if _stamina and direction.length_squared() > 0.0001:
-			_stamina.drain(sprint_stamina_per_second * delta)
-	_set_sprinting(speed == sprint_speed and direction.length_squared() > 0.0001)
+			_stamina.drain((rush_stamina_per_second if _rushing else sprint_stamina_per_second) * delta)
+	var moving_fast := speed == sprint_speed and direction.length_squared() > 0.0001
+	_update_rush(moving_fast, delta)
+	if _rushing:
+		speed = rush_speed
+	_set_sprinting(moving_fast)
 	var target := direction * speed
 
 	var horiz := Vector2(velocity.x, velocity.z)
@@ -398,6 +417,8 @@ func _process_normal(delta: float) -> void:
 		rate = knockback_drag
 	elif is_on_floor():
 		rate = acceleration if target_horiz.length_squared() > 0.0001 else deceleration
+		if _rushing:
+			rate = rush_acceleration
 	else:
 		rate = air_acceleration if target_horiz.length_squared() > 0.0001 else air_deceleration
 	horiz = horiz.move_toward(target_horiz, rate * delta)
@@ -503,7 +524,35 @@ func _track_landing(fall_speed: float) -> void:
 	_was_on_floor = on_floor
 
 
+func is_heavy_weapon() -> bool:
+	return _heavy_weapon
+
+
+func is_rushing() -> bool:
+	return _rushing
+
+
+func _update_rush(moving_fast: bool, delta: float) -> void:
+	var can_start := _heavy_weapon and _rush_window_left > 0.0 and is_on_floor()
+	_rush_window_left = maxf(_rush_window_left - delta, 0.0)
+	if not moving_fast:
+		if _rushing and Vector2(velocity.x, velocity.z).length() > sprint_speed:
+			rush_braked.emit()
+		_set_rushing(false)
+	elif can_start:
+		_set_rushing(true)
+
+
+func _set_rushing(value: bool) -> void:
+	if value == _rushing:
+		return
+	_rushing = value
+	rush_changed.emit(_rushing)
+
+
 func _set_sprinting(value: bool) -> void:
+	if not value:
+		_set_rushing(false)
 	if value == _sprinting:
 		return
 	_sprinting = value
@@ -546,6 +595,11 @@ func _apply_capsule_shape(base_height: float) -> void:
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
 		_heavy_weapon = item != null and item.two_handed_heavy
+		if not _heavy_weapon:
+			_rush_window_left = 0.0
+			_set_rushing(false)
+		elif _state == State.FLY and _flight:
+			_flight.stop(FlightController.Reason.INTERRUPTED)
 
 
 ## Đại kiếm chỉ vung được khi đang đứng trên mặt đất ở trạng thái thường.
@@ -604,7 +658,9 @@ func _try_roll() -> bool:
 	if not backward:
 		_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
 	_state = State.ROLL
-	_state_timer = roll_duration
+	_roll_time = boost_roll_duration if _heavy_weapon else roll_duration
+	_roll_base_speed = boost_roll_speed if _heavy_weapon else roll_speed
+	_state_timer = _roll_time
 	_apply_capsule_shape(roll_height)
 	rolled.emit()
 	return true
@@ -612,12 +668,14 @@ func _try_roll() -> bool:
 
 func _process_roll(delta: float) -> void:
 	_state_timer = maxf(_state_timer - delta, 0.0)
-	var t := 1.0 - _state_timer / roll_duration
+	var t := 1.0 - _state_timer / _roll_time
 	# Bứt nhanh lúc đầu rồi chậm dần (quãng đường tổng gần như cũ).
-	var speed := roll_speed * (1.7 * pow(1.0 - t, 1.5) + 0.35)
+	var speed := _roll_base_speed * (1.7 * pow(1.0 - t, 1.5) + 0.35)
 	velocity.x = _roll_direction.x * speed
 	velocity.z = _roll_direction.z * speed
-	var invulnerable := t >= roll_invulnerable_start and t <= roll_invulnerable_end
+	# khung né tính bằng giây theo cú lăn thường, nên lướt bứt ngắn hơn vẫn né được lâu như cũ
+	var age := (_roll_time - _state_timer) / roll_duration
+	var invulnerable := age >= roll_invulnerable_start and age <= roll_invulnerable_end
 	if invulnerable != _roll_invulnerable:
 		_roll_invulnerable = invulnerable
 		invulnerable_changed.emit(invulnerable)
@@ -633,6 +691,7 @@ func _end_roll() -> void:
 		_roll_invulnerable = false
 		invulnerable_changed.emit(false)
 	_state = State.NORMAL
+	_rush_window_left = rush_window if _heavy_weapon else 0.0
 	if not _can_stand_up():
 		_stand_forced_crouch = true
 		_set_crouching(true)
@@ -647,14 +706,14 @@ func is_flying() -> bool:
 
 
 func _try_double_space_flight() -> bool:
-	if _flight == null or _crouching or _casting or not _can_stand_up():
+	if _flight == null or _heavy_weapon or _crouching or _casting or not _can_stand_up():
 		return false
 	return _flight.try_takeoff()
 
 
 ## Nối với `started` của FlightController.
 func begin_flight(_duration: float = 0.0) -> void:
-	if _state != State.NORMAL:
+	if _state != State.NORMAL or _heavy_weapon:
 		_flight.stop(FlightController.Reason.INTERRUPTED)
 		return
 	_set_crouching(false)

@@ -73,7 +73,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	await _frames(40)
 	var dist := _player.global_position.distance_to(from)
-	_check(dist > 3.0 and dist < 6.0, "lướt đi khoảng như lăn (%.2f m)" % dist)
+	_check(dist > 5.0 and dist < 7.5, "lướt bứt đi ~6 m + trớn (%.2f m)" % dist)
 	_check(not health.invulnerable, "hết lướt thì hết khung né")
 
 	# Né lùi (không bấm hướng)

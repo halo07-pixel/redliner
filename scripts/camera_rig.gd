@@ -69,6 +69,8 @@ var fov_speed: float = 0.0
 var fly_roll_deg: float = 0.0
 ## Camera bị bỏ lại: mét lùi thêm, cộng vào độ dài tay đòn nhưng tách khỏi mức zoom của con lăn.
 var back_offset: float = 0.0
+## Camera hạ thấp thêm (m), dùng khi chạy bứt.
+var height_drop: float = 0.0
 ## Rung nhẹ liên tục 0..1 (không tắt dần như trauma); FlightFx đặt khi tăng tốc.
 var rumble: float = 0.0
 ## Độ dài tay đòn do con lăn chọn; độ dài thật = cái này + back_offset.
@@ -215,6 +217,11 @@ func _update_shake(delta: float) -> void:
 	_camera.fov = FlightFeel.total_fov(_base_fov, fov_boost, fov_zoom + fov_punch + AIM_FOV_OFFSET * _aim_weight, fov_speed, SHAKE_FOV_PUNCH * power)
 
 
+## Thanh chỉnh độ rung trong menu Tab (0 = tắt rung).
+func set_shake_scale(value: float) -> void:
+	shake_scale = clampf(value, 0.0, 1.0)
+
+
 func set_sensitivity(value: float) -> void:
 	mouse_sensitivity = value
 
@@ -244,7 +251,7 @@ func _process(delta: float) -> void:
 	var target := get_parent() as Node3D
 	if target:
 		var target_pos := target.get_global_transform_interpolated().origin if target.is_inside_tree() else target.global_position
-		global_position = target_pos + Vector3(0.0, follow_height, 0.0)
+		global_position = target_pos + Vector3(0.0, follow_height - height_drop, 0.0)
 	if _is_locked():
 		var lock_pos := lock_point_of(_lock_target)
 		if _lock_target.is_inside_tree():
