@@ -723,16 +723,33 @@ func _trigger_impact_frame(pos: Vector3, dur: float, invert: bool) -> void:
 		_play_combat_sfx(&"play_impact_frame")
 
 
+## Cú bổ kết đại kiếm là đòn vật lý: impact frame + hố đất + bụi, không chớp nổ phép.
+const SWORD_SLAM_FRAME := 0.07
+const SWORD_SLAM_CRATER := Color(0.42, 0.38, 0.33)
+const SPELL_SLAM_CRATER := Color(1.0, 0.76, 0.35)
+
+
+func _is_sword_slam(dir: Vector3) -> bool:
+	if dir == Vector3.UP or player == null:  # đáp từ trên không giữ hiệu ứng cũ
+		return false
+	var combat := player.get_node_or_null("Combat") as PlayerCombat
+	var item: ItemData = combat.loadout.main_weapon() if combat and combat.loadout else null
+	return item != null and item.two_handed_heavy
+
+
 func _on_combat_heavy_smashed(origin: Vector3, dir: Vector3, power: float) -> void:
+	var sword := _is_sword_slam(dir)
 	var floor_pos := Vector3(origin.x, 0.0, origin.z)
 	if ground_physics:
-		ground_physics.spawn_crater(floor_pos, 3.2 * power, clampf(power, 0.7, 1.3), Color(1.0, 0.76, 0.35), int(absf(origin.x * 13.0 + origin.z * 7.0)) + 11)
+		ground_physics.spawn_crater(floor_pos, 3.2 * power, clampf(power, 0.7, 1.3),
+				SWORD_SLAM_CRATER if sword else SPELL_SLAM_CRATER, int(absf(origin.x * 13.0 + origin.z * 7.0)) + 11)
 		ground_physics.blast_nearby_debris(origin, 5.2, 22.0)
 	if impact_burst:
-		impact_burst.spawn_starburst(origin + Vector3.UP * 0.4, Color(1.0, 0.85, 0.35), Color.WHITE, 2.4 * power, 53)
+		if not sword:
+			impact_burst.spawn_starburst(origin + Vector3.UP * 0.4, Color(1.0, 0.85, 0.35), Color.WHITE, 2.4 * power, 53)
 		impact_burst.spawn_ground_smoke(floor_pos, 3.4 * power)
 	if dir == Vector3.UP or power >= 0.9:
-		_trigger_impact_frame(origin, 0.052, true)
+		_trigger_impact_frame(origin, SWORD_SLAM_FRAME if sword else 0.052, true)
 	if player and player.get_node_or_null("CameraRig"):
 		(player.get_node("CameraRig") as CameraRig).shake(0.06 * power, 0.26)
 

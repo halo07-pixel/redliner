@@ -9,7 +9,10 @@
 - Đòn kết: nứt đất, đẩy đá vụn, tiếng nổ dời từ 0,49 s sang 0,55 s (lúc kiếm chạm đất), đặt tại mũi kiếm.
 - KHÔNG thêm rung: `arena_director` đã rung 0,06 và tạo hố ở mọi cú nện đất (đề xuất ban đầu ghi nhầm là chưa có).
 - Kiểm: compile 226 lỗi 0, audio 0 unknown, 90/90 test qua; `greatsword_fx_test` kiểm ngược 8/8. Ảnh Forward+ (llvmpipe). CHƯA chơi tay, CHƯA đo FPS, CHƯA nghe âm thanh.
-- Còn mở: tụ lực, riposte, Nộ, parry, kỹ năng (chờ duyệt phương án).
+- Sửa theo phản hồi: cú bổ kết đại kiếm bỏ chớp nổ hình sao, dùng impact frame 0,07 s + hố đất màu đá + bụi (gậy và đáp từ trên không giữ chớp nổ). `greatsword_slam_test` mới; 91/91 test, compile 227 lỗi 0.
+- Lỗi log `"material" is null` khi render llvmpipe có sẵn trên `main` (8 lần ở cả hai), chưa sửa.
+- Quyết định: nhân vật đại kiếm KHÔNG dùng phép; F không được dựng Thất Tinh Kết Giới hay dùng lại hiệu ứng phép (CHƯA làm: hiện F vẫn dựng kết giới). Tài liệu MD mới chỉ tạo khi được yêu cầu.
+- Còn mở: đỡ kiếm trên F, tụ lực, riposte, Nộ, kỹ năng (chờ duyệt phương án).
 
 ## Đại kiếm, bước 2: combo 3 đòn (2026-12-26, `feature/melee-combo`, CHƯA gộp `main`)
 - Chuột trái: chém chéo phải, chém chéo trái, bổ kết. Chạm sau 0,30 / 0,30 / 0,49 s; sát thương 18 / 18 / 36; stamina 20 / 20 / 25 (ước lượng, chưa cân bằng).
