@@ -3,7 +3,7 @@
 > Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Đại kiếm, bước 4: tăng tốc đợt 1 (2026-12-27, `feature/greatsword-boost`, CHƯA push, CHƯA gộp)
+## Đại kiếm, bước 4: tăng tốc đợt 1 (2026-12-27, `feature/greatsword-boost`, đã gộp `main` 2026-12-27)
 - Cầm đại kiếm thì không bay. `Q`: lướt bứt ~6 m / 0,35 s (khung né giữ nguyên thời lượng). Giữ `Shift` trong/ngay sau lướt (0,25 s): chạy bứt 11,5 m/s, 15 thể lực/s; buông thì phanh.
 - Camera: tụt 0,8 m, FOV +12 và rung 0,05 lúc lướt; chạy bứt FOV +10, hạ 0,25 m, không rung. Thanh "Độ rung camera" trong menu Tab (không lưu qua lần chạy).
 - TẠM ĐỂ TEST: `max_stamina = 999` trong `player.tscn` (trả về 100 trước khi cân bằng).
@@ -11,7 +11,7 @@
 - CHƯA làm: đợt 2 (tia lửa, bụi, âm thanh, dư ảnh có kiếm và bỏ màu xanh, dáng chạy bứt), đợt 3 (chém đà), nhảy chém. **Thiên Khôi hiện gần như không đánh được bằng đại kiếm** (không bay).
 - CHƯA chơi tay, CHƯA đo FPS.
 
-## Đại kiếm, bước 3: vệt chém nặng (2026-12-27, `feature/melee-slash-weight`, CHƯA push, CHƯA gộp)
+## Đại kiếm, bước 3: vệt chém nặng (2026-12-27, `feature/melee-slash-weight`, đã gộp `main` 2026-12-27)
 - Vệt chém dựng theo lưỡi kiếm thật (`scripts/fx/greatsword_fx.gd`), bỏ vòng cung ngang cho đại kiếm. Tiếng vung riêng từng đòn, phát trước lúc chạm 0,05 s. Đòn kết trúng khựng 0,14 s.
 - Đòn 1-2 dùng hộp quét 3,6 x 1,6 x 2,0 (trước là cầu); đòn kết giữ cầu. Mask/layer không đổi.
 - Đòn kết: nứt đất, đẩy đá vụn, tiếng nổ dời từ 0,49 s sang 0,55 s (lúc kiếm chạm đất), đặt tại mũi kiếm.
@@ -22,7 +22,7 @@
 - Quyết định: nhân vật đại kiếm KHÔNG dùng phép; F không được dựng Thất Tinh Kết Giới hay dùng lại hiệu ứng phép (CHƯA làm: hiện F vẫn dựng kết giới). Tài liệu MD mới chỉ tạo khi được yêu cầu.
 - Còn mở: đỡ kiếm trên F, tụ lực, riposte, Nộ, kỹ năng (chờ duyệt phương án).
 
-## Đại kiếm, bước 2: combo 3 đòn (2026-12-26, `feature/melee-combo`, CHƯA gộp `main`)
+## Đại kiếm, bước 2: combo 3 đòn (2026-12-26, `feature/melee-combo`, đã gộp `main` 2026-12-27)
 - Chuột trái: chém chéo phải, chém chéo trái, bổ kết. Chạm sau 0,30 / 0,30 / 0,49 s; sát thương 18 / 18 / 36; stamina 20 / 20 / 25 (ước lượng, chưa cân bằng).
 - Đang đánh thì khóa chân và bước tới nhẹ; bấm sớm thì nối đòn; `Q` (lướt) hủy đòn bất cứ lúc nào; tháo kiếm, ngã, mở túi cũng hủy.
 - Áp dụng với mọi mục tiêu có Hurtbox (đã test Boss sắt). CHƯA có tụ lực, riposte, Nộ, parry, kỹ năng; đòn bổ xuống khi đang rơi vẫn dùng dáng cũ.
