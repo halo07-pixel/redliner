@@ -1,7 +1,17 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-25. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Mới nhất: kế hoạch "Boss hợp thể" (3 đợt) đã xong và gộp `main` 2026-12-25; chưa có việc nào được duyệt tiếp; các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-27. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Đã duyệt: Đại kiếm đợt A (chưa làm). Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
+
+## Đại kiếm: kế hoạch 4 đợt (2026-12-27)
+| Đợt | Nội dung | Trạng thái |
+|---|---|---|
+| A | Nhảy chém, hạ Thiên Khôi, đỡ kiếm trên F, khoá E và ẩn ô phép | ĐÃ DUYỆT, chưa làm |
+| B | Tụ lực, chém đà | chưa duyệt |
+| C | Hiệu ứng lướt: bụi, tia lửa, âm thanh, dư ảnh xám có kiếm, dáng chạy bứt | chưa duyệt |
+| D | Nộ + 2 kỹ năng | chưa duyệt, cần A và B trước |
+
+Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
 
 ## Đại kiếm, bước 4: tăng tốc đợt 1 (2026-12-27, `feature/greatsword-boost`, đã gộp `main` 2026-12-27)
 - Cầm đại kiếm thì không bay. `Q`: lướt bứt ~6 m / 0,35 s (khung né giữ nguyên thời lượng). Giữ `Shift` trong/ngay sau lướt (0,25 s): chạy bứt 11,5 m/s, 15 thể lực/s; buông thì phanh.
