@@ -15,6 +15,7 @@ const STREAK_OFFSETS: Array[Vector3] = [
 
 const AFTERIMAGE_ENABLED := true
 const AFTERIMAGE_COLOR := Color(0.55, 0.75, 1.0, 0.3)
+const HEAVY_AFTERIMAGE_COLOR := Color(0.65, 0.67, 0.72, 0.35)
 const AFTERIMAGE_COUNT := 5
 const AFTERIMAGE_INTERVAL := 0.08
 const AFTERIMAGE_FADE := 0.35
@@ -65,6 +66,8 @@ const BOOST_SHAKE := Vector2(0.05, 0.15)
 const BOOST_KICK := 0.8  # camera tụt lại (m)
 const BOOST_KICK_TIME := 0.3
 const FOV_RUSH := 10.0
+const FOV_CHARGE_COMPRESS := -4.0
+const FOV_CHARGE_RELEASE := 6.0
 const RUSH_CAMERA_DROP := 0.25  # camera hạ thấp (m) khi chạy bứt
 const RUSH_DROP_TIME := 0.25
 const BRAKE_SHAKE := Vector2(0.02, 0.15)
@@ -84,6 +87,7 @@ var _impact_sparks: GPUParticles3D
 ## Gom tia lửa + rung khi trúng Boss dồn dập; công khai để test đếm `accepted` / `dropped`.
 var hit_gate := FeedbackGate.new(HIT_FEEDBACK_COALESCE_WINDOW)
 var _ghost_material: StandardMaterial3D
+var _heavy_ghost_material: StandardMaterial3D
 var _sprinting: bool = false
 var _rushing: bool = false
 var _kick_tween: Tween
@@ -107,6 +111,9 @@ func _ready() -> void:
 	if player.has_signal(&"rush_changed"):
 		player.connect(&"rush_changed", _on_rush_changed)
 		player.connect(&"rush_braked", _on_rush_braked)
+	var combat := player.get_node_or_null(^"Combat")
+	if combat and combat.has_signal(&"greatsword_charge_changed"):
+		combat.connect(&"greatsword_charge_changed", _on_gs_charge_changed)
 	if player.has_signal(&"flight_speed_changed"):
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
@@ -246,6 +253,7 @@ func _build_ghost() -> void:
 		return
 	_skeleton = player.find_child("Skeleton3D", true, false) as Skeleton3D
 	_ghost_material = _unshaded_material(AFTERIMAGE_COLOR)
+	_heavy_ghost_material = _unshaded_material(HEAVY_AFTERIMAGE_COLOR)
 
 
 # ---------------------------------------------------------------- signal
@@ -263,6 +271,8 @@ func _on_rolled() -> void:
 	if AFTERIMAGE_ENABLED:
 		_play_afterimages()
 	var boost: bool = player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
+	if boost:
+		_fire_burst(player.global_position + Vector3.UP * 0.15, 0.45, 0.65, 1.1)
 	if SHAKE_ENABLED and camera_rig:
 		var shake := BOOST_SHAKE if boost else SHAKE_ROLL
 		camera_rig.shake(shake.x, shake.y)
@@ -423,6 +433,16 @@ func _on_rush_braked() -> void:
 		camera_rig.shake(BRAKE_SHAKE.x, BRAKE_SHAKE.y)
 
 
+func _on_gs_charge_changed(active: bool) -> void:
+	if not FOV_ENABLED or camera_rig == null:
+		return
+	if active:
+		camera_rig.boost_fov(FOV_CHARGE_COMPRESS, 0.22)
+	else:
+		camera_rig.boost_fov(FOV_CHARGE_RELEASE, 0.12)
+		get_tree().create_timer(0.26).timeout.connect(_restore_fov)
+
+
 func _on_damaged(amount: float, _source: Node) -> void:
 	var health := player.get_node_or_null(^"Health") as Health
 	if health and health.last_damage_is_tick:
@@ -466,15 +486,18 @@ func _play_afterimages(count: int = AFTERIMAGE_COUNT, interval: float = AFTERIMA
 func _spawn_ghost(_at: Vector3) -> void:
 	if _skeleton == null or not is_instance_valid(_skeleton):
 		return
+	var is_heavy := player != null and player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
+	var base_mat := _heavy_ghost_material if is_heavy and _heavy_ghost_material else _ghost_material
 	var copy := _skeleton.duplicate(0) as Skeleton3D
 	for child in copy.get_children():
-		if not child is MeshInstance3D:
+		if not (child is MeshInstance3D or child is BoneAttachment3D):
 			copy.remove_child(child)
 			child.queue_free()
-	var mat := _ghost_material.duplicate() as StandardMaterial3D
-	for child in copy.get_children():
-		(child as MeshInstance3D).material_override = mat
-		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := base_mat.duplicate() as StandardMaterial3D
+	for mesh_node in copy.find_children("*", "MeshInstance3D", true, false):
+		var mi := mesh_node as MeshInstance3D
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	copy.top_level = true
 	add_child(copy)
 	copy.global_transform = _skeleton.global_transform

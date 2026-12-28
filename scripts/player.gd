@@ -28,6 +28,7 @@ signal rush_changed(is_rushing: bool)
 signal rush_braked
 signal plunge_started
 signal plunge_landed(world_pos: Vector3, fall_speed: float)
+signal jump_slash_started(target: Node3D)
 signal flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: float)
 
 @export var walk_speed: float = 5.0
@@ -102,6 +103,13 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 const DOUBLE_TAP_WINDOW := 0.25
 const PLUNGE_FALL_SPEED := 26.0
 const PLUNGE_MIN_HEIGHT := 1.35
+const JUMP_SLASH_MAX_HORIZ := 10.0
+const JUMP_SLASH_MAX_HEIGHT := 7.0
+const JUMP_SLASH_MIN_HEIGHT := 1.8
+const JUMP_SLASH_DURATION := 0.45
+const JUMP_SLASH_STRIKE_AT := 0.32
+const JUMP_SLASH_STAMINA := 25.0
+const JUMP_SLASH_STANDOFF := 1.5
 ## Va chạm tường khi bay Phong Thăng (FlightMotion.DASH_SPEED = 18.0 m/s):
 ## >= 10.5 trượt/nảy + bụi + rung; >= 13.0 bật nảy rõ & phá/mẻ công trình yếu.
 const FLIGHT_WALL_IMPACT_MIN := 10.5
@@ -121,6 +129,9 @@ const FLIGHT_WALL_PROP_MAX_DMG := 45.0
 @onready var _stamina := get_node_or_null("Stamina") as Stamina
 @onready var _flight := get_node_or_null("Flight") as FlightController
 @onready var _barrier := get_node_or_null("Barrier") as Barrier
+@onready var _sword_guard := get_node_or_null("SwordGuard") as SwordGuard
+@onready var _lock_on := get_node_or_null("LockOn") as LockOn
+@onready var _combat := get_node_or_null("Combat") as Node
 
 var _camera_yaw: float = 0.0
 var _camera_pitch: float = FlightMotion.REST_PITCH
@@ -158,9 +169,11 @@ var _knockback_stun_left: float = 0.0
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _heavy_weapon: bool = false  # đang cầm đại kiếm
+var _gs_charging: bool = false
 var _melee_lock_left: float = 0.0
 var _melee_step_left: float = 0.0
 var _melee_step_speed: float = 0.0
+var _melee_drag: float = -1.0
 var _roll_direction: Vector3 = Vector3.ZERO
 var _roll_flip: float = 1.0  # +1 lăn tới trước, -1 né lùi
 var _roll_invulnerable: bool = false
@@ -176,6 +189,12 @@ var _cast_speed: float = 1.5
 ## Đang bắn (cast_speed = 0): đứng yên và giữ hướng mặt để tia bắn đúng hướng đã chốt.
 var _cast_face_lock: bool = false
 var _plunging: bool = false
+var _guarding: bool = false
+var _jump_slash_left: float = 0.0
+var _jump_slash_used: bool = false
+var _jump_slash_struck: bool = false
+var _jump_slash_vel: Vector3 = Vector3.ZERO
+var _jump_slash_target: Node3D = null
 
 
 func _ready() -> void:
@@ -235,6 +254,7 @@ func _physics_process(delta: float) -> void:
 			_wall_hold_left = 0.0
 	if is_on_floor() and velocity.y <= 0.05:
 		_coyote_left = coyote_time
+		_jump_slash_used = false
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
 
@@ -249,7 +269,7 @@ func _physics_process(delta: float) -> void:
 		_jump_tap_left = maxf(_jump_tap_left - delta, 0.0)
 		_jump_buffer_left = maxf(_jump_buffer_left - delta, 0.0)
 
-	if _state != State.FLY and not is_on_floor():
+	if _state != State.FLY and _jump_slash_left <= 0.0 and not is_on_floor():
 		var grav_mult := fall_gravity_multiplier if velocity.y < 0.0 else 1.0
 		velocity.y -= _gravity * grav_mult * delta
 	if _plunging:
@@ -279,6 +299,8 @@ func _physics_process(delta: float) -> void:
 	_track_landing(fall_speed)
 	if _barrier:
 		_barrier.set_facing(-_body.global_basis.z)
+	if _sword_guard:
+		_sword_guard.set_facing(-_body.global_basis.z)
 
 
 ## Ngã sấp. auto_recover = true (bị đánh ngã): tự đứng dậy sau down_duration.
@@ -287,6 +309,7 @@ func knock_down(auto_recover: bool = true) -> void:
 	if _state != State.NORMAL:
 		return
 	_plunging = false
+	_jump_slash_left = 0.0
 	_set_crouching(false)
 	_set_aiming(false)
 	_set_sprinting(false)
@@ -300,6 +323,7 @@ func knock_down(auto_recover: bool = true) -> void:
 func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.INF,
 		duration_range: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	_plunging = false
+	_jump_slash_left = 0.0
 	var was_flying := _state == State.FLY
 	if was_flying and _flight:
 		_flight.stop(FlightController.Reason.INTERRUPTED)  # tắt bay trước, rồi mới ngã
@@ -368,14 +392,20 @@ func _follow_hips(hips: Vector3) -> void:
 
 
 func _process_normal(delta: float) -> void:
-	if _action_just_pressed("roll") and (is_on_floor() or _coyote_left > 0.0) and _try_roll():
+	if _jump_slash_left > 0.0:
+		_process_jump_slash(delta)
 		return
+	if _action_just_pressed("roll"):
+		if not is_on_floor() and _try_jump_slash():
+			return
+		if (is_on_floor() or _coyote_left > 0.0) and _try_roll():
+			return
 
 	if _melee_lock_left > 0.0:
 		_process_melee_swing(delta)
 		return
 
-	var want_crouch := _action_pressed("crouch") and is_on_floor()
+	var want_crouch := _action_pressed("crouch") and is_on_floor() and not _guarding
 	if not want_crouch and (_crouching or _stand_forced_crouch) and not _can_stand_up():
 		want_crouch = true
 	else:
@@ -383,7 +413,7 @@ func _process_normal(delta: float) -> void:
 	_set_crouching(want_crouch)
 	_set_aiming(_action_pressed("aim") and not _crouching and not _heavy_weapon)
 
-	if _jump_buffer_left > 0.0 and _coyote_left > 0.0 and not _crouching and not _casting and _can_stand_up():
+	if _jump_buffer_left > 0.0 and _coyote_left > 0.0 and not _crouching and not _casting and not _guarding and not _gs_charging and _can_stand_up():
 		velocity.y = jump_velocity
 		_jump_buffer_left = 0.0
 		_coyote_left = 0.0
@@ -393,7 +423,11 @@ func _process_normal(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
 	var speed := walk_speed
-	if _crouching:
+	if _gs_charging:
+		speed = 0.0
+	elif _guarding:
+		speed = SwordGuard.GUARD_MOVE_SPEED
+	elif _crouching:
 		speed = crouch_speed
 	elif _casting:
 		speed = _cast_speed
@@ -427,7 +461,7 @@ func _process_normal(delta: float) -> void:
 
 	if _cast_face_lock:
 		pass  # đang bắn phép: giữ nguyên hướng mặt
-	elif _aiming or _casting or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001)):
+	elif _aiming or _casting or _guarding or _gs_charging or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001)):
 		# Ngắm / khóa mục tiêu / nạp phép: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif direction.length_squared() > 0.0001:
@@ -470,8 +504,85 @@ func is_plunging() -> bool:
 	return _plunging
 
 
+func set_guarding(active: bool) -> void:
+	_guarding = active
+	if active:
+		_set_crouching(false)
+		_set_sprinting(false)
+
+
+func set_gs_charging(active: bool) -> void:
+	_gs_charging = active
+	if active:
+		_set_crouching(false)
+		_set_sprinting(false)
+
+
+func is_gs_charging() -> bool:
+	return _gs_charging
+
+
+func is_guarding() -> bool:
+	return _guarding
+
+
+func is_jump_slashing() -> bool:
+	return _jump_slash_left > 0.0
+
+
+func _try_jump_slash() -> bool:
+	if not _heavy_weapon or _jump_slash_used or _plunging or _guarding:
+		return false
+	if _lock_on == null or not is_instance_valid(_lock_on.target):
+		return false
+	var target_node := _lock_on.target
+	var raw_dy := target_node.global_position.y - global_position.y
+	if raw_dy < JUMP_SLASH_MIN_HEIGHT:
+		return false
+	var target_pos := CameraRig.lock_point_of(target_node)
+	var flat_delta := Vector3(target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z)
+	var dy := target_pos.y - global_position.y
+	if flat_delta.length() > JUMP_SLASH_MAX_HORIZ or dy > JUMP_SLASH_MAX_HEIGHT:
+		return false
+	if _stamina and not _stamina.try_use(JUMP_SLASH_STAMINA):
+		return false
+	var flat_dir := flat_delta.normalized() if flat_delta.length_squared() > 0.001 else -_body.global_basis.z
+	var dest := target_pos - flat_dir * JUMP_SLASH_STANDOFF
+	dest.y = maxf(target_pos.y - 0.6, global_position.y + 0.5)
+	_jump_slash_vel = (dest - global_position) / JUMP_SLASH_DURATION
+	_jump_slash_left = JUMP_SLASH_DURATION
+	_jump_slash_used = true
+	_jump_slash_struck = false
+	_jump_slash_target = target_node
+	_jump_tap_left = 0.0
+	_jump_buffer_left = 0.0
+	_coyote_left = 0.0
+	_set_crouching(false)
+	_set_sprinting(false)
+	if _body:
+		_body.rotation.y = atan2(-flat_dir.x, -flat_dir.z)
+	velocity = _jump_slash_vel
+	jump_slash_started.emit(target_node)
+	return true
+
+
+func _process_jump_slash(delta: float) -> void:
+	_jump_slash_left -= delta
+	velocity = _jump_slash_vel
+	var elapsed := JUMP_SLASH_DURATION - _jump_slash_left
+	if not _jump_slash_struck and elapsed >= JUMP_SLASH_STRIKE_AT:
+		_jump_slash_struck = true
+		if _combat and _combat.has_method(&"trigger_jump_slash"):
+			_combat.call(&"trigger_jump_slash", _jump_slash_target)
+	if _jump_slash_left <= 0.0:
+		_jump_slash_left = 0.0
+		velocity.x *= 0.25
+		velocity.z *= 0.25
+		velocity.y = 0.0
+
+
 func can_air_plunge() -> bool:
-	if _state == State.RAGDOLL or _state == State.DOWN or _state == State.GETTING_UP or _state == State.ROLL or _plunging:
+	if _state == State.RAGDOLL or _state == State.DOWN or _state == State.GETTING_UP or _state == State.ROLL or _plunging or _jump_slash_left > 0.0:
 		return false
 	if _state == State.FLY:
 		return true
@@ -597,6 +708,7 @@ func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 		_heavy_weapon = item != null and item.two_handed_heavy
 		if not _heavy_weapon:
 			_rush_window_left = 0.0
+			_jump_slash_left = 0.0
 			_set_rushing(false)
 		elif _state == State.FLY and _flight:
 			_flight.stop(FlightController.Reason.INTERRUPTED)
@@ -608,21 +720,37 @@ func can_melee() -> bool:
 
 
 ## Khóa chân trong lúc vung (không đi, nhảy, ngồi, xoay), bước tới theo hướng mặt `step_time` giây. Vẫn lăn được.
-func begin_melee_swing(lock_time: float, step_time: float, step_speed: float) -> void:
+## Nếu `drag >= 0.0` thì trượt giảm dần từ `step_speed` (dùng cho Chém đà).
+func begin_melee_swing(lock_time: float, step_time: float, step_speed: float, drag: float = -1.0) -> void:
 	_melee_lock_left = lock_time
 	_melee_step_left = step_time
 	_melee_step_speed = step_speed
+	_melee_drag = drag
+	if drag >= 0.0 and _body:
+		var fwd := -_body.global_basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() > 0.001:
+			fwd = fwd.normalized()
+			velocity.x = fwd.x * step_speed
+			velocity.z = fwd.z * step_speed
 	_set_crouching(false)
 	_set_sprinting(false)
 
 
 func cancel_melee_swing() -> void:
 	_melee_lock_left = 0.0
+	_melee_drag = -1.0
 
 
 func _process_melee_swing(delta: float) -> void:
 	_melee_lock_left -= delta
 	_melee_step_left -= delta
+	if _melee_drag >= 0.0:
+		var rate := knockback_drag if _knockback_stun_left > 0.0 else _melee_drag
+		var horiz := Vector2(velocity.x, velocity.z).move_toward(Vector2.ZERO, rate * delta)
+		velocity.x = horiz.x
+		velocity.z = horiz.y
+		return
 	var forward := -_body.global_basis.z
 	var target := Vector2(forward.x, forward.z).normalized() * (_melee_step_speed if _melee_step_left > 0.0 else 0.0)
 	var rate := knockback_drag if _knockback_stun_left > 0.0 else deceleration
@@ -863,10 +991,13 @@ func _handle_flight_wall_collisions(pre_vel: Vector3) -> void:
 func apply_hit(damage: float, impulse: Vector3, source: Node) -> void:
 	if _barrier and _barrier.knockback_blocked():
 		return  # kết giới đã chặn đòn này: không bị đẩy lùi
+	var sword_blocked := _sword_guard != null and _sword_guard.knockback_blocked()
+	if sword_blocked and _sword_guard.was_parried():
+		return  # parry kiếm: không bị đẩy lùi
 	if _state == State.RAGDOLL:
 		return
-	var kb := impulse
-	var is_heavy := damage >= heavy_knockdown_damage or kb.length() >= heavy_knockdown_impulse
+	var kb := impulse * (0.35 if sword_blocked else 1.0)
+	var is_heavy := (not sword_blocked) and (damage >= heavy_knockdown_damage or kb.length() >= heavy_knockdown_impulse)
 	if is_heavy and kb.y <= 0.05:
 		kb.y = heavy_knockback_lift
 	if is_heavy and (_health == null or not _health.is_dead):
@@ -896,6 +1027,9 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 	_takeoff_left = 0.0
 	_knockback_stun_left = 0.0
 	_plunging = false
+	_jump_slash_left = 0.0
+	_jump_slash_used = false
+	_guarding = false
 	_collision.disabled = false
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position

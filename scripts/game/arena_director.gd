@@ -211,6 +211,9 @@ func reset_encounter() -> void:
 		var kinetic := player.get_node_or_null("KineticGrasp") as KineticGrasp
 		if kinetic:
 			kinetic.clear_held()
+		var rage := player.get_node_or_null("Rage") as Rage
+		if rage:
+			rage.reset()
 		if player.has_method(&"reset_to_spawn"):
 			player.call(&"reset_to_spawn", _player_spawn)
 		var lock_on := player.get_node_or_null("LockOn") as LockOn
@@ -748,7 +751,9 @@ func _on_combat_heavy_smashed(origin: Vector3, dir: Vector3, power: float) -> vo
 		if not sword:
 			impact_burst.spawn_starburst(origin + Vector3.UP * 0.4, Color(1.0, 0.85, 0.35), Color.WHITE, 2.4 * power, 53)
 		impact_burst.spawn_ground_smoke(floor_pos, 3.4 * power)
-	if dir == Vector3.UP or power >= 0.9:
+	var combat := player.get_node_or_null("Combat") as PlayerCombat if player else null
+	var allow_impact := (not sword) or combat == null or combat.last_heavy_hit_enemy()
+	if allow_impact and (dir == Vector3.UP or power >= 0.9):
 		_trigger_impact_frame(origin, SWORD_SLAM_FRAME if sword else 0.052, true)
 	if player and player.get_node_or_null("CameraRig"):
 		(player.get_node("CameraRig") as CameraRig).shake(0.06 * power, 0.26)

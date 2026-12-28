@@ -35,7 +35,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Tab | Menu: bật/tắt Mini game RUNE & RUNE toàn Z, âm lượng, bảng phím và độ nhạy chuột (game tạm dừng) |
 | Chuột, con lăn | Xoay camera, zoom. Esc để thả chuột |
 
-"Đại kiếm" (trong ba lô, mặc vào tay phải): đổi dáng đứng/chạy, **không bay được**, `Q` thành lướt bứt (~6 m), giữ `Shift` ngay sau đó để chạy bứt (11,5 m/s); độ rung camera chỉnh trong menu `Tab`; chuột trái đánh combo 3 đòn (chém chéo, chém chéo, bổ kết).
+"Đại kiếm" (trong ba lô, mặc vào tay phải): đổi dáng đứng/chạy, **không bay được**, `Q` thành lướt bứt (~6 m), giữ `Shift` ngay sau đó để chạy bứt (11,5 m/s); độ rung camera chỉnh trong menu `Tab`; chuột trái đánh combo 3 đòn (chém chéo, chém chéo, bổ kết; stamina 16/16/22), giữ chuột trái (`>= 0,22 s`) để tụ lực bổ nặng (28 stamina), hoặc bấm chuột trái khi đang chạy bứt để chém đà trượt tới (20 stamina). Khi đang trên không và khóa mục tiêu trên cao (<= 10 m ngang, <= 7 m cao), `Q` phóng tới nhảy chém (tốn 25 thể lực, 1 lần/lần rời đất; trúng 2 nhát hạ Thiên Khôi 3 s). Giữ `F` để đỡ kiếm (0,2 s đầu parry mở riposte `Chuột trái`, giữ tiếp đỡ thường phía trước); khoá `E` và ẩn HUD phép khi cầm đại kiếm; đánh/đỡ tích **Nộ** (`0..100`) để dùng phím `1` (Chém Xoay, `40` Nộ) và `2` (Lao Đâm, `50` Nộ). Model `assets/items/greatsword.glb` dựng bằng `tools/build_greatsword.py`.
 
 Ba lô mặc sẵn ở ô "Lưng" và gậy mặc sẵn ở "Tay phải" (đều tháo ra được); đèn pin và mũ nằm trong ba lô (mũ cộng 20 mana tối đa khi mặc). Mỗi món khai báo `equip_slots` trong `data/items/*.tres` để biết mặc được vào ô nào. Màu phe và thân hình (`character_variant.gd`, mũ `hat.tscn`) chưa gắn phím, để dùng cho màn tùy biến nhân vật sau này.
 

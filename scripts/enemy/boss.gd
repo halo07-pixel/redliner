@@ -113,6 +113,7 @@ var _chill_left: float = 0.0
 var _last_attack: BossAttack
 var _repeat_count: int = 0
 var tactics := BossTactics.new()
+var sky_grounding := SkyGrounding.new()
 var squad: BossSquad  ## null khi đấu 1 Boss
 var keep_corpse := false  ## Hỗn Chiến: xác nằm lại chờ hợp thể, không tự tan
 
@@ -206,7 +207,9 @@ func apply_profile(p: BossProfile) -> void:
 	_support_cd = 0.0
 	_evade_cd = 0.0
 	tactics.reset()
+	sky_grounding.reset()
 	_aerial_mode = false
+	sky_grounding.reset()
 	_aerial_land_left = 0.0
 	_clear_chill()
 	_clear_boss_hazards()
@@ -254,6 +257,7 @@ func _physics_process(delta: float) -> void:
 	_support_cd = maxf(_support_cd - step_delta, 0.0)
 	_evade_cd = maxf(_evade_cd - step_delta, 0.0)
 	tactics.tick(step_delta)
+	sky_grounding.tick(step_delta)
 	if _chill_left > 0.0 and _state != State.DEAD:
 		_chill_left = maxf(_chill_left - step_delta, 0.0)
 		if _chill_left <= 0.0:
@@ -416,12 +420,14 @@ func _tick_chase(delta: float, target: Node3D, flat: Vector3, dist: float) -> vo
 func _tick_aerial(delta: float, target: Node3D, flat: Vector3, dist: float) -> void:
 	if target == null or dist > lose_radius:
 		_aerial_mode = false
+		sky_grounding.reset()
 		_state = State.IDLE
 		disengaged.emit()
 		return
 	if _chill_left > 0.0:
 		# Băng Ngục ép Thiên Khôi hạ độ cao.
 		_aerial_mode = false
+		sky_grounding.reset()
 		_aerial_land_left = 2.8
 		_state = State.CHASE
 		return
@@ -986,14 +992,31 @@ func filter_incoming_damage(amount: float, source: Node, from_hurtbox: Hurtbox) 
 
 
 func _on_hitbox_landed(hurt: Hurtbox) -> void:
-	if hurt and hurt.barrier and hurt.barrier.was_parried():
+	var has_sword_parry := hurt != null and hurt.sword_guard != null and hurt.sword_guard.was_parried()
+	var has_sword_block := hurt != null and hurt.sword_guard != null and hurt.sword_guard.knockback_blocked()
+	if (hurt and hurt.barrier and hurt.barrier.was_parried()) or has_sword_parry:
 		_blocked_streak += 1
-		add_poise_damage(60.0)
+		add_poise_damage(SwordGuard.PARRY_POISE_DAMAGE if has_sword_parry else 60.0)
 		apply_hit_stop(0.08, 0.05)
-	elif hurt and hurt.barrier and hurt.barrier.knockback_blocked():
+	elif (hurt and hurt.barrier and hurt.barrier.knockback_blocked()) or has_sword_block:
 		_blocked_streak += 1
 	else:
 		_blocked_streak = 0
+
+
+## Ghi nhận một nhát nhảy chém đại kiếm; đủ số nhát trên không thì ép Thiên Khôi hạ xuống đất.
+func register_jump_slash_hit() -> bool:
+	var is_sky_air := profile != null and profile.trait_kind == BossProfile.TraitKind.SKY_SERAPH \
+		and _aerial_mode and (_state == State.AERIAL or global_position.y >= 2.0)
+	var dur := sky_grounding.register_hit(is_sky_air)
+	if dur <= 0.0:
+		return false
+	_aerial_land_left = maxf(_aerial_land_left, dur)
+	if _state == State.AERIAL:
+		_state = State.CHASE
+	velocity.y = minf(velocity.y, -4.0)
+	tactical_cue.emit(&"grounded")
+	return true
 
 
 func _build_ai_context(target: Node3D, flat_dist: float) -> BossAI.Context:
@@ -1424,6 +1447,7 @@ func _on_damaged(amount: float, source: Node) -> void:
 func _on_died() -> void:
 	_state = State.DEAD
 	_aerial_mode = false
+	sky_grounding.reset()
 	_clear_chill()
 	_clear_boss_hazards()
 	guard_changed.emit(false)

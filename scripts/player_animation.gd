@@ -61,9 +61,10 @@ const HIT_CLIP: StringName = &"hit_react"
 ## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
 const ROLL_CLIP: StringName = &"roll"
 const HEAVY_LIB: StringName = &"gs"
-const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove"]
+const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush"]
 const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
 const HEAVY_RUN_SPEED := 5.0  # tốc độ (m/s) clip gs/run khớp bước chân
+const HEAVY_RUSH_SPEED := 11.5
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = [
 	"Spine", "Chest", "Neck", "Head",
@@ -101,6 +102,9 @@ var _has_roll: bool = false
 var _has_hit: bool = false
 var _has_heavy: bool = false
 var _heavy: bool = false  # đang cầm đại kiếm
+var _guarding: bool = false
+var _gs_charging: bool = false
+var _rushing: bool = false
 var _squash: float = 0.0  # 0 = bình thường, dương = ép (thấp và bè), âm = giãn
 var _squash_velocity: float = 0.0
 var _squash_applied: float = 0.0
@@ -201,6 +205,9 @@ func _build_tree() -> void:
 	if _has_heavy:
 		machine.add_node(&"HeavyIdle", _clip(&"gs/idle"), Vector2(0, -130))
 		machine.add_node(&"HeavyMove", _with_time_scale(_clip(&"gs/run")), Vector2(250, -130))
+		machine.add_node(&"HeavyGuard", _clip(&"gs/guard"), Vector2(500, -130))
+		machine.add_node(&"HeavyCharge", _clip(&"gs/charge_hold"), Vector2(750, -130))
+		machine.add_node(&"HeavyRush", _with_time_scale(_clip(&"gs/rush")), Vector2(500, -240))
 		ground_states.append_array(HEAVY_STATES)
 
 	# Mặt đất: chuyển qua lại giữa mọi trạng thái
@@ -277,7 +284,7 @@ func _build_tree() -> void:
 		var entries: Array = []
 		for i in HEAVY_ATTACKS.size():
 			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i]])
-		entries.append_array([["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
+		entries.append_array([["Spin", &"gs/spin"], ["Thrust", &"gs/thrust"], ["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
 		for entry: Array in entries:
 			var shot := AnimationNodeOneShot.new()
 			shot.fadein_time = 0.05
@@ -526,7 +533,7 @@ func _update_state(speed: float, delta: float) -> void:
 
 	if _land_time > 0.0:
 		_land_time -= delta
-		var moving_on := speed > move_threshold and _land_time < land_duration - land_min_duration
+		var moving_on := (speed > move_threshold and _land_time < land_duration - land_min_duration) or (_heavy and (_guarding or _gs_charging))
 		if _land_time > 0.0 and not moving_on:
 			return
 		_land_time = 0.0
@@ -541,7 +548,13 @@ func _update_state(speed: float, delta: float) -> void:
 		_turn_dir = 0
 
 	var wanted: StringName
-	if _heavy and not _crouching:
+	if _heavy and _gs_charging and not _crouching:
+		wanted = &"HeavyCharge"
+	elif _heavy and _guarding and not _crouching:
+		wanted = &"HeavyGuard"
+	elif _heavy and _rushing and not _crouching:
+		wanted = &"HeavyRush"
+	elif _heavy and not _crouching:
 		wanted = &"HeavyMove" if speed > move_threshold else &"HeavyIdle"
 	elif _turn_dir != 0:
 		wanted = &"TurnL" if _turn_dir > 0 else &"TurnR"
@@ -550,7 +563,9 @@ func _update_state(speed: float, delta: float) -> void:
 	else:
 		wanted = &"CrouchIdle" if _crouching else &"Idle"
 	if current != wanted:
-		_playback.travel(wanted)
+		var travel_path := _playback.get_travel_path()
+		if travel_path.is_empty() or travel_path[travel_path.size() - 1] != wanted:
+			_playback.travel(wanted)
 
 
 func _update_locomotion(speed: float) -> void:
@@ -573,6 +588,7 @@ func _update_locomotion(speed: float) -> void:
 	_tree.set("parameters/States/Move/TimeScale/scale", move_scale)
 	if _has_heavy:
 		_tree.set("parameters/States/HeavyMove/TimeScale/scale", clampf(speed / HEAVY_RUN_SPEED, 0.6, 2.3))
+		_tree.set("parameters/States/HeavyRush/TimeScale/scale", clampf(speed / HEAVY_RUSH_SPEED, 0.7, 1.5))
 	_tree.set("parameters/States/CrouchMove/TimeScale/scale",
 		maxf(speed, 0.1) / crouch_reference_speed)
 
@@ -650,6 +666,37 @@ func on_swing_cancelled() -> void:
 			_tree.set("parameters/Slash%dShot/request" % (i + 1), AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
 
+## Nối với `skill_used` và `skill_cancelled` của GreatswordSkills.
+func on_greatsword_skill_used(skill_id: int) -> void:
+	if not _has_heavy or _tree == null or not _tree.active or _down:
+		return
+	on_swing_cancelled()
+	var shot := "parameters/SpinShot/request" if skill_id == GreatswordSkills.SkillId.WHIRLWIND else "parameters/ThrustShot/request"
+	_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func on_greatsword_skill_cancelled() -> void:
+	if not _has_heavy or _tree == null:
+		return
+	for shot_name: String in ["SpinShot", "ThrustShot"]:
+		if bool(_tree.get("parameters/%s/active" % shot_name)):
+			_tree.set("parameters/%s/request" % shot_name, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+
+## Nối với `guard_changed` của SwordGuard.
+func set_guarding(active: bool) -> void:
+	_guarding = active
+	if active:
+		on_swing_cancelled()
+
+
+## Nối với `greatsword_charge_changed` của PlayerCombat.
+func set_gs_charging(active: bool) -> void:
+	_gs_charging = active
+	if active:
+		on_swing_cancelled()
+
+
 ## Nối với `equipment_changed` của Inventory.
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
@@ -699,6 +746,7 @@ func on_rolled() -> void:
 
 ## Nối với `rush_changed` của Player: vào chạy bứt thì bỏ phần thu chân của clip lướt.
 func on_rush_changed(is_rushing: bool) -> void:
+	_rushing = is_rushing
 	if not is_rushing or _tree == null or not _has_heavy:
 		return
 	if bool(_tree.get("parameters/DashShot/active")):

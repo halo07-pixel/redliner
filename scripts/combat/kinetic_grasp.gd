@@ -24,6 +24,7 @@ const DEBRIS_POISE := 28.0
 @export var camera_rig: Node3D
 @export var lock_on: LockOn
 @export var mana: Mana
+@export var loadout: Loadout
 
 var blocked: bool = false
 var held_debris: Array[PhysicsDebris] = []
@@ -32,8 +33,23 @@ var _cooldown_left: float = 0.0
 var _orbit_time: float = 0.0
 
 
+func _ready() -> void:
+	if loadout:
+		loadout.changed.connect(_on_loadout_changed)
+
+
+func _on_loadout_changed() -> void:
+	if _is_heavy_weapon():
+		clear_held()
+
+
+func _is_heavy_weapon() -> bool:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	return item != null and item.two_handed_heavy
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if blocked:
+	if blocked or _is_heavy_weapon():
 		return
 	if event.is_action_pressed(&"kinetic"):
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and OS.get_name() != "Headless":
@@ -67,6 +83,8 @@ func clear_held() -> void:
 
 
 func try_grasp_or_launch() -> bool:
+	if _is_heavy_weapon():
+		return false
 	_prune_held()
 	if not held_debris.is_empty():
 		return launch_all()

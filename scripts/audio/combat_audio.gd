@@ -16,6 +16,8 @@ const SFX_DB := -4.0
 @export var barrage_rig: BarrageRig
 @export var elemental: ElementalArsenal
 @export var barrier: Barrier
+@export var sword_guard: SwordGuard
+@export var greatsword_skills: GreatswordSkills
 @export var kinetic: KineticGrasp
 @export var greatsword_fx: GreatswordFX
 
@@ -25,6 +27,7 @@ var _swing: AudioStreamWAV
 var _heavy_swings: Array[AudioStreamWAV] = []
 var _impacts: Array[AudioStreamWAV] = []
 var _roll: AudioStreamWAV
+var _heavy_dash: AudioStreamWAV
 var _land: AudioStreamWAV
 var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
@@ -52,6 +55,7 @@ func _ready() -> void:
 	for tier in [ImpactTier.Level.LIGHT, ImpactTier.Level.MEDIUM, ImpactTier.Level.HEAVY]:
 		_impacts.append(SoundSynth.make_impact(tier))
 	_roll = SoundSynth.make_roll_whoosh()
+	_heavy_dash = SoundSynth.make_heavy_dash()
 	_land = SoundSynth.make_land_thud()
 	_charge = SoundSynth.make_spell_charge()
 	_beam = SoundSynth.make_spell_beam()
@@ -90,7 +94,9 @@ func _connect_signals() -> void:
 		spell_hitbox.hit_landed.connect(func(_hb: Hurtbox) -> void: _play_impact(spell_hitbox.damage))
 	if player:
 		if player.has_signal(&"rolled"):
-			player.connect(&"rolled", func() -> void: _play(_roll, -5.0))
+			player.connect(&"rolled", func() -> void:
+				var heavy: bool = player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
+				_play(_heavy_dash if heavy else _roll, -3.5 if heavy else -5.0))
 		if player.has_signal(&"landed"):
 			player.connect(&"landed", func(_speed: float) -> void: _play(_land, -4.0))
 		if player.has_signal(&"flight_wall_impacted"):
@@ -120,6 +126,20 @@ func _connect_signals() -> void:
 		barrier.parried.connect(func(_src: Node, _dmg: float) -> void:
 			_play(_parry, -1.0))
 		barrier.broken.connect(func() -> void: _play(_ward[&"break"], -2.0))
+	if sword_guard:
+		sword_guard.parried.connect(func(_src: Node, _dmg: float) -> void: _play(_parry, -0.5, 1.05))
+		sword_guard.blocked.connect(func(_dmg: float, _dir: Vector3) -> void:
+			if _impacts.size() > 1:
+				_play(_impacts[1], -3.0, 1.25))
+		sword_guard.guard_broken.connect(func() -> void:
+			if _impacts.size() > 2:
+				_play(_impacts[2], -1.0, 0.8))
+	if greatsword_skills:
+		greatsword_skills.skill_used.connect(func(skill_id: int) -> void:
+			if skill_id == GreatswordSkills.SkillId.WHIRLWIND and not _heavy_swings.is_empty():
+				_play(_heavy_swings[0], -0.5, 1.15)
+			else:
+				_play(_heavy_dash, -1.0, 1.1))
 
 
 func _on_spell_phase_changed(phase: int, _level: int) -> void:

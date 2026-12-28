@@ -206,6 +206,9 @@ func on_recovered() -> void:
 
 # ------------------------------------------------------------ input
 func _unhandled_input(event: InputEvent) -> void:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	if item != null and item.two_handed_heavy:
+		return
 	for slot in SkillBar.SLOT_COUNT:
 		var action := "skill_%d" % (slot + 1)
 		if not InputMap.has_action(action):

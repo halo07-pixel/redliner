@@ -130,6 +130,11 @@ func _on_mana_changed(_current: float, _maximum: float) -> void:
 
 
 func _refresh() -> void:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	var heavy := item != null and item.two_handed_heavy
+	visible = not heavy
+	if heavy and caster and caster.selected_slot >= 0:
+		caster.select_slot(-1)
 	for i in _cells.size():
 		var state := slot_state(i)
 		var skill: SpellSkill = state["skill"]

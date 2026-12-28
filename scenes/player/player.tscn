@@ -71,6 +71,10 @@
 [ext_resource type="Script" path="res://scripts/spell/elemental_cast_rig.gd" id="75_elementalcast"]
 [ext_resource type="Script" path="res://scripts/combat/kinetic_grasp.gd" id="77_kinetic"]
 [ext_resource type="Script" path="res://scripts/fx/greatsword_fx.gd" id="92_gsfx"]
+[ext_resource type="Script" path="res://scripts/combat/sword_guard.gd" id="93_sguard"]
+[ext_resource type="Script" path="res://scripts/combat/rage.gd" id="94_rage"]
+[ext_resource type="Script" path="res://scripts/combat/greatsword_skills.gd" id="95_gsskills"]
+[ext_resource type="Script" path="res://scripts/ui/greatsword_hud.gd" id="96_gshud"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -210,14 +214,16 @@ flight = NodePath("../Flight")
 [node name="FlightAudio" type="Node" parent="."]
 script = ExtResource("61_flightaudio")
 
-[node name="GreatswordFx" type="Node" parent="." node_paths=PackedStringArray("combat", "animator", "hitbox", "model")]
+[node name="GreatswordFx" type="Node" parent="." node_paths=PackedStringArray("combat", "sword_guard", "skills", "animator", "hitbox", "model")]
 script = ExtResource("92_gsfx")
 combat = NodePath("../Combat")
+sword_guard = NodePath("../SwordGuard")
+skills = NodePath("../GreatswordSkills")
 animator = NodePath("../Animator")
 hitbox = NodePath("../Body/Hitbox")
 model = NodePath("../Body/Model")
 
-[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "kinetic", "greatsword_fx")]
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "sword_guard", "greatsword_skills", "kinetic", "greatsword_fx")]
 script = ExtResource("65_combataudio")
 player = NodePath("..")
 combat = NodePath("../Combat")
@@ -227,6 +233,8 @@ spell_caster = NodePath("../Spell")
 barrage_rig = NodePath("../Body/BarrageRig")
 elemental = NodePath("../ElementalArsenal")
 barrier = NodePath("../Barrier")
+sword_guard = NodePath("../SwordGuard")
+greatsword_skills = NodePath("../GreatswordSkills")
 kinetic = NodePath("../KineticGrasp")
 greatsword_fx = NodePath("../GreatswordFx")
 
@@ -264,13 +272,14 @@ ground_fx = NodePath("../FlightGroundFx")
 flight = NodePath("../Flight")
 flight_fx = NodePath("../FlightFx")
 
-[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier")]
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health", "barrier", "sword_guard")]
 collision_layer = 2
 collision_mask = 0
 monitoring = false
 script = ExtResource("20_hurtbox")
 health = NodePath("../Health")
 barrier = NodePath("../Barrier")
+sword_guard = NodePath("../SwordGuard")
 
 [node name="Shape" type="CollisionShape3D" parent="Hurtbox"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -294,10 +303,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 visible = false
 mesh = SubResource("BoxMesh_swing")
 
-[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("player", "barrier", "kinetic", "hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("player", "barrier", "sword_guard", "rage", "kinetic", "hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
 script = ExtResource("22_combat")
 player = NodePath("..")
 barrier = NodePath("../Barrier")
+sword_guard = NodePath("../SwordGuard")
+rage = NodePath("../Rage")
 kinetic = NodePath("../KineticGrasp")
 hitbox = NodePath("../Body/Hitbox")
 loadout = NodePath("../Loadout")
@@ -307,13 +318,41 @@ body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 swing = NodePath("../Body/Hitbox/Swing")
 
-[node name="KineticGrasp" type="Node" parent="." node_paths=PackedStringArray("player", "body", "camera_rig", "lock_on", "mana")]
+[node name="SwordGuard" type="Node" parent="." node_paths=PackedStringArray("player", "body", "loadout", "stamina", "health", "rage", "combat")]
+script = ExtResource("93_sguard")
+player = NodePath("..")
+body = NodePath("../Body")
+loadout = NodePath("../Loadout")
+stamina = NodePath("../Stamina")
+health = NodePath("../Health")
+rage = NodePath("../Rage")
+combat = NodePath("../Combat")
+
+[node name="Rage" type="Node" parent="."]
+script = ExtResource("94_rage")
+
+[node name="GreatswordSkills" type="Node" parent="." node_paths=PackedStringArray("player", "body", "loadout", "rage", "stamina", "health", "hitbox", "camera_rig", "lock_on", "combat", "sword_guard")]
+script = ExtResource("95_gsskills")
+player = NodePath("..")
+body = NodePath("../Body")
+loadout = NodePath("../Loadout")
+rage = NodePath("../Rage")
+stamina = NodePath("../Stamina")
+health = NodePath("../Health")
+hitbox = NodePath("../Body/Hitbox")
+camera_rig = NodePath("../CameraRig")
+lock_on = NodePath("../LockOn")
+combat = NodePath("../Combat")
+sword_guard = NodePath("../SwordGuard")
+
+[node name="KineticGrasp" type="Node" parent="." node_paths=PackedStringArray("player", "body", "camera_rig", "lock_on", "mana", "loadout")]
 script = ExtResource("77_kinetic")
 player = NodePath("..")
 body = NodePath("../Body")
 camera_rig = NodePath("../CameraRig")
 lock_on = NodePath("../LockOn")
 mana = NodePath("../Mana")
+loadout = NodePath("../Loadout")
 
 [node name="MeleeFX" type="Node" parent="." node_paths=PackedStringArray("source", "hitbox")]
 script = ExtResource("33_meleefx")
@@ -361,7 +400,7 @@ script = ExtResource("30_toast")
 
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("26_stamina")
-max_stamina = 999.0
+max_stamina = 100.0
 
 [node name="Mana" type="Node" parent="." node_paths=PackedStringArray("loadout")]
 script = ExtResource("34_mana")
@@ -400,16 +439,17 @@ color_main = Color(1, 0.78, 0.3, 1)
 script = ExtResource("43_runeaudio")
 challenge = NodePath("../WardChallenge")
 
-[node name="Ward" type="Node" parent="." node_paths=PackedStringArray("barrier", "mana", "health", "challenge", "spell_caster")]
+[node name="Ward" type="Node" parent="." node_paths=PackedStringArray("barrier", "mana", "health", "challenge", "spell_caster", "loadout")]
 script = ExtResource("57_ward")
 barrier = NodePath("../Barrier")
 mana = NodePath("../Mana")
 health = NodePath("../Health")
 challenge = NodePath("../WardChallenge")
 spell_caster = NodePath("../Spell")
+loadout = NodePath("../Loadout")
 profile = ExtResource("59_wardprofile")
 
-[node name="WardSlotHud" type="Control" parent="UI" node_paths=PackedStringArray("ward", "mana")]
+[node name="WardSlotHud" type="Control" parent="UI" node_paths=PackedStringArray("ward", "mana", "loadout")]
 layout_mode = 3
 anchors_preset = 7
 anchor_left = 0.5
@@ -419,6 +459,20 @@ anchor_bottom = 1.0
 script = ExtResource("58_wardhud")
 ward = NodePath("../../Ward")
 mana = NodePath("../../Mana")
+loadout = NodePath("../../Loadout")
+
+[node name="GreatswordHud" type="Control" parent="UI" node_paths=PackedStringArray("loadout", "rage", "stamina", "skills")]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+script = ExtResource("96_gshud")
+loadout = NodePath("../../Loadout")
+rage = NodePath("../../Rage")
+stamina = NodePath("../../Stamina")
+skills = NodePath("../../GreatswordSkills")
 
 [node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health", "sustain")]
 script = ExtResource("44_flight")
@@ -630,3 +684,17 @@ body = NodePath("../Body")
 [connection signal="recovered" from="." to="Ward" method="on_recovered"]
 [connection signal="opened" from="UI/InventoryUI" to="Ward" method="set_blocked"]
 [connection signal="denied" from="Ward" to="UI/Toast" method="show_message"]
+[connection signal="guard_changed" from="SwordGuard" to="." method="set_guarding"]
+[connection signal="guard_changed" from="SwordGuard" to="Animator" method="set_guarding"]
+[connection signal="rolled" from="." to="SwordGuard" method="on_rolled"]
+[connection signal="knocked_down" from="." to="SwordGuard" method="on_knocked_down"]
+[connection signal="ragdoll_started" from="." to="SwordGuard" method="on_ragdoll"]
+[connection signal="recovered" from="." to="SwordGuard" method="on_recovered"]
+[connection signal="opened" from="UI/InventoryUI" to="SwordGuard" method="set_blocked"]
+[connection signal="greatsword_charge_changed" from="Combat" to="." method="set_gs_charging"]
+[connection signal="greatsword_charge_changed" from="Combat" to="Animator" method="set_gs_charging"]
+[connection signal="skill_used" from="GreatswordSkills" to="Animator" method="on_greatsword_skill_used"]
+[connection signal="skill_cancelled" from="GreatswordSkills" to="Animator" method="on_greatsword_skill_cancelled"]
+[connection signal="rolled" from="." to="GreatswordSkills" method="cancel"]
+[connection signal="knocked_down" from="." to="GreatswordSkills" method="cancel"]
+[connection signal="opened" from="UI/InventoryUI" to="GreatswordSkills" method="set_blocked"]

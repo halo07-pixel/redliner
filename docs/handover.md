@@ -1,17 +1,52 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-27. Phiên mới bắt đầu từ [next_session_prompt.md](next_session_prompt.md). Đã duyệt: Đại kiếm đợt A (chưa làm). Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-27. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`) và Hoàn thiện (`feature/greatsword-polish`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Đại kiếm: kế hoạch 4 đợt (2026-12-27)
+## Đại kiếm: kế hoạch 4 đợt + Hoàn thiện (2026-12-27)
 | Đợt | Nội dung | Trạng thái |
 |---|---|---|
-| A | Nhảy chém, hạ Thiên Khôi, đỡ kiếm trên F, khoá E và ẩn ô phép | ĐÃ DUYỆT, chưa làm |
-| B | Tụ lực, chém đà | chưa duyệt |
-| C | Hiệu ứng lướt: bụi, tia lửa, âm thanh, dư ảnh xám có kiếm, dáng chạy bứt | chưa duyệt |
-| D | Nộ + 2 kỹ năng | chưa duyệt, cần A và B trước |
+| A | Nhảy chém, hạ Thiên Khôi, đỡ kiếm trên F, khoá E và ẩn ô phép | XONG (đã gộp `main`) |
+| B | Tụ lực, chém đà | XONG (đã gộp `main`) |
+| C | Hiệu ứng lướt: bụi, tia lửa, âm thanh, dư ảnh xám có kiếm, dáng chạy bứt | XONG (đã gộp `main`) |
+| D | Nộ + 2 kỹ năng | XONG (`feature/greatsword-rage-skills`, chưa gộp `main`) |
+| Polish | Cân bằng stamina, model mới, trail shader 2 kênh, hitstop nhẹ, FOV tụ lực, Impact Frame trúng đòn | XONG (`feature/greatsword-polish`, chưa gộp `main`) |
 
 Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
+
+## Đại kiếm, Hoàn thiện (`feature/greatsword-polish`, chưa gộp `main`)
+- **Cân bằng thể lực & trả `max_stamina`**: `player.tscn` trả `max_stamina = 100.0` (bỏ `999` tạm thời); `PlayerCombat` chỉnh stamina combo `16 / 16 / 22`, tụ lực `28`, chém đà `20`; `Player.JUMP_SLASH_STAMINA = 25.0`.
+- **Impact Frame chỉ khi trúng đòn**: `PlayerCombat.last_heavy_hit_enemy()` giúp `ArenaDirector` chỉ kích hoạt Impact Frame khi đòn bổ nặng trúng `Hurtbox`.
+- **Model đại kiếm mới**: `tools/build_greatsword.py` (Blender 5.3) xuất `assets/items/greatsword.glb`, gắn trong `scenes/items/greatsword.tscn`.
+- **Vệt chém & Hitstop nhẹ theo bậc**: `shaders/greatsword_trail.gdshader` 2 kênh (`edge_color` / `body_color` / `core_color` + độ mờ theo tuổi đoạn vệt); `GreatswordFX` thêm `LIGHT_STOP_TIME = 0.045` (`LIGHT_STOP_SCALE = 0.12`) cho đòn thường / chém đà; `ChargeAura` gắn qua `BoneAttachment3D` (`Socket_HandRight`) + `RemoteTransform3D`, dùng `OmniLight3D` ấm + `GPUParticles3D` (`ChargeEmbers`).
+- **FOV tụ lực**: `MotionFx` thêm `FOV_CHARGE_COMPRESS = -4.0` lúc gồng và `FOV_CHARGE_RELEASE = 6.0` lúc bổ.
+- **Kiểm**: compile `238/238` broken `0`, audio `0` unknown, **97/97 test qua** (0 trượt), đã duyệt 2 ảnh Forward+ (`p1_new_greatsword_aura.png`, `p2_trail_shader_slash.png`). Đổi test: `greatsword_boost_test` (`max_stamina` `999.0 -> 100.0`), `greatsword_charge_dash_test` (tăng chờ hồi stamina `50 -> 120` khung), `greatsword_slam_test` (tách ca đánh hụt không bật Impact Frame / trúng địch bật). CHƯA chơi thử bằng tay, CHƯA đo FPS.
+
+## Đại kiếm, Đợt D: Nộ & 2 Kỹ năng (2026-12-27, `feature/greatsword-rage-skills`, chưa gộp `main`)
+- **Thanh Nộ (`Rage`, `scripts/combat/rage.gd`)**: `0..100`, reset khi chết / `reset_encounter()`. Tích khi đánh trúng bằng đại kiếm (`+12` đòn thường, `+18` đòn kết/nhảy chém/chém đà, `+25` tụ lực/riposte) và khi đỡ/parry kiếm (`+20` parry, `+10` đỡ thường); sau `6,0 s` ngoài giao tranh tụt `5,0/s`.
+- **2 Kỹ năng (`GreatswordSkills`, `scripts/combat/greatsword_skills.gd`)**: `SpellCaster` nhường phím `1–2` khi cầm đại kiếm.
+  - Phím `1` (**Chém Xoay**): `40` Nộ + `25` thể lực, hồi `4,0 s`; xoay 360° (`gs/spin`) trong `0,65 s`, đánh 2 nhịp quanh người bán kính `2,8 m` (`1.35x` sát thương, `16` Poise mỗi nhịp).
+  - Phím `2` (**Lao Đâm**): `50` Nộ + `30` thể lực, hồi `5,0 s`; lấy đà `0,14 s` rồi lao thẳng (`gs/thrust`), đâm `2.6x` sát thương, `45` Poise, đẩy lùi `14`.
+- **HUD (`GreatswordHud`, `scripts/ui/greatsword_hud.gd`)**: hiện thanh Nộ và 2 ô phím `1–2` khi cầm đại kiếm, ẩn khi cầm gậy.
+- Kiểm: compile 236/236 broken 0, audio 0 unknown, **96/96 test qua** (gồm `greatsword_rage_skills_test.gd`), đã duyệt 2 ảnh Forward+ (Vulkan RTX 3050: `d1_rage_hud_whirlwind`, `d2_thrust_lunge`). CHƯA chơi thử bằng tay, CHƯA đo FPS, CHƯA nghe âm thanh.
+
+## Đại kiếm, Đợt C: Hiệu ứng lướt & Dáng chạy bứt (2026-12-27, `feature/greatsword-rush-fx`, chưa gộp `main`)
+- **Dư ảnh xám có kiếm**: `MotionFX` dùng `HEAVY_AFTERIMAGE_COLOR` (xám khói, bỏ màu xanh khi cầm đại kiếm) và giữ lại `BoneAttachment3D` + mesh vũ khí bên trong khi chụp dư ảnh.
+- **Bụi, tia lửa & âm thanh lướt**: khi lướt `Q` với đại kiếm phát thêm tia lửa + bụi sượt đất (`_fire_burst`); thêm `SoundSynth.make_heavy_dash()` qua bus `SFX` trong `CombatAudio`.
+- **Dáng chạy bứt riêng (`gs/rush`)**: bake clip `rush` (`0,48 s` lặp, thân chúi thấp, kiếm kéo thấp) vào `data/anim/greatsword.tres`; thêm state `HeavyRush` trong `PlayerAnimation` (chạy khi `_heavy and _rushing`).
+- Kiểm: compile 232/232 broken 0, audio 0 unknown, **95/95 test qua** (gồm `greatsword_rush_fx_test.gd`), đã duyệt 2 ảnh Forward+ (Vulkan RTX 3050: `c1_dash_ghost_sparks`, `c2_rush_pose`). CHƯA chơi thử bằng tay, CHƯA đo FPS, CHƯA nghe âm thanh.
+
+## Đại kiếm, Đợt B: Tụ lực & Chém đà (2026-12-27, `feature/greatsword-charge-dash`, chưa gộp `main`)
+- **Tụ lực (giữ Chuột trái)**: bấm Chuột trái vẫn vào đòn 1 ngay (không trễ combo); giữ tiếp `>= 0,22 s` khi đang lấy đà đòn 1 chuyển mượt sang tư thế tụ lực (`gs/charge_hold`, khóa di chuyển, hủy được bằng `Q` hoặc `F`). Nhả chuột (hoặc giữ tối đa `1,10 s`) tung cú bổ nặng (`2.4x` sát thương, `40` Poise, đẩy lùi `14`, tổng `35` thể lực), chạm đất `0,24 s`, nứt đất `0,30 s` (`heavy_smashed`).
+- **Chém đà (từ chạy bứt `is_rushing()`)**: bấm Chuột trái khi đang chạy bứt (`11,5 m/s`) tung Chém đà trượt tới `~2,5–3,0 m` (`GS_DASH_STEP_SPEED = 13.5`, `GS_DASH_DRAG = 38.0`), chém quét `1.5x` sát thương, `20` Poise, `25` thể lực, nối tiếp được sang đòn 2.
+- Kiểm: compile 231/231 broken 0, audio 0 unknown, **94/94 test qua** (gồm `greatsword_charge_dash_test.gd`), đã duyệt 3 ảnh Forward+ (Vulkan RTX 3050: `b1_charge_hold`, `b2_charge_slam`, `b3_dash_slash`). CHƯA chơi thử bằng tay, CHƯA đo FPS.
+
+## Đại kiếm, Đợt A: Nhảy chém, hạ Thiên Khôi & Đỡ kiếm (2026-12-27, `feature/greatsword-air-guard`, chưa gộp `main`)
+- **Nhảy chém**: khi cầm đại kiếm, đang trên không và khóa mục tiêu ở trên cao (tầm ngang <= 10 m, cao <= 7 m, cao hơn người chơi >= 1,8 m), bấm `Q` phóng tới trong 0,45 s, chém một nhát (`1.25x` sát thương, `20` Poise) rồi rơi; tốn 30 thể lực, 1 lần mỗi lần rời đất; đại kiếm vẫn không bay.
+- **Hạ Thiên Khôi**: tách `SkyGrounding` (`scripts/enemy/sky_grounding.gd`); trúng 2 nhát nhảy chém khi Thiên Khôi đang bay thì ép rơi xuống đất 3 s (`_aerial_land_left = 3.0`).
+- **Đỡ kiếm (`F`)**: tách `SwordGuard` (`scripts/combat/sword_guard.gd`), `WardCaster` bỏ qua `F` khi cầm đại kiếm. 0,20 s đầu là parry (chặn 100%, phản đạn Boss `x1.6` tốc độ/`x2.0` sát thương, cộng `60` Poise cận chiến, mở cửa sổ riposte 0,85 s -> chuột trái tung đòn bổ `2.2x` sát thương, miễn phí thể lực). Giữ tiếp là đỡ thường (chắn cung ±70° phía trước, lọt 30% máu, tốn 15 thể lực giơ kiếm + 18 thể lực mỗi đòn chặn, tốc độ đi 2,5 m/s). Clip `gs/guard` bake vào `data/anim/greatsword.tres`; chỉ phát tia lửa kim loại & âm thanh chạm kiếm (không kết giới/phép).
+- **Khoá `E` & ẩn HUD phép**: `KineticGrasp` từ chối khi cầm đại kiếm; `SkillBarHud` (5 ô phép) và `WardSlotHud` (ô `F`) tự ẩn khi cầm đại kiếm và hiện lại khi đổi vũ khí.
+- Kiểm: compile 230/230 broken 0, audio 0 unknown, **93/93 test qua** (gồm `greatsword_air_guard_test.gd`), đã duyệt 3 ảnh Forward+ (Vulkan RTX 3050: `a1_hud_hidden_guard`, `a2_jump_slash_sky`, `a3_parry_sparks`). CHƯA chơi thử bằng tay, CHƯA đo FPS.
 
 ## Đại kiếm, bước 4: tăng tốc đợt 1 (2026-12-27, `feature/greatsword-boost`, đã gộp `main` 2026-12-27)
 - Cầm đại kiếm thì không bay. `Q`: lướt bứt ~6 m / 0,35 s (khung né giữ nguyên thời lượng). Giữ `Shift` trong/ngay sau lướt (0,25 s): chạy bứt 11,5 m/s, 15 thể lực/s; buông thì phanh.

@@ -413,3 +413,24 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - (bước 3, chỉ thêm) `GreatswordFX`: signal `whoosh(step)`, `trail_point_count()`. `PlayerAnimation.is_hit_stopped()`. `CombatAudio.greatsword_fx`, `SoundSynth.make_heavy_swing(step)`.
 - (tăng tốc, chỉ thêm) `Player`: signal `rush_changed(is_rushing)`, `rush_braked`; `is_rushing()`, `is_heavy_weapon()`. `PlayerAnimation.on_rush_changed(is_rushing)`. `CameraRig.height_drop`, `set_shake_scale(value)`. `PauseMenu` signal `shake_scale_changed(value)`.
 - Với đại kiếm, `heavy_smashed` của đòn kết phát lúc lưỡi kiếm chạm đất (`GS_SLAM_TIME`), sau `combo_attacked`.
+- (Đợt A, `feature/greatsword-air-guard`, chỉ thêm):
+  - `SkyGrounding` (`scripts/enemy/sky_grounding.gd`, `RefCounted`): `register_hit(is_sky_aerial) -> float`, `tick(delta)`, `reset()`. `Boss.sky_grounding`, `Boss.register_jump_slash_hit() -> bool`.
+  - `SwordGuard` (`scripts/combat/sword_guard.gd`, `Node`): signals `guard_changed(active)`, `blocked(damage_taken, direction)`, `parried(source, damage)`, `guard_broken`; `is_guarding()`, `in_parry_window()`, `was_parried()`, `knockback_blocked()`, `has_riposte_window()`, `consume_riposte()`, `try_start_guard()`, `stop_guard()`, `intercept(...)`, `notify_parried_projectile(...)`.
+  - `Hurtbox`: thêm `@export var sword_guard: SwordGuard`. `WardCaster`, `KineticGrasp`, `WardSlotHud`: thêm `@export var loadout: Loadout`.
+  - `Player`: signal `jump_slash_started(target)`; `set_guarding(active)`, `is_guarding()`, `is_jump_slashing()`. `PlayerCombat`: `@export var sword_guard: SwordGuard`, `trigger_jump_slash(target)`. `PlayerAnimation`: `set_guarding(active)`.
+- (Đợt B, `feature/greatsword-charge-dash`, chỉ thêm):
+  - `Player`: `begin_melee_swing` thêm tham số tùy chọn `drag: float = -1.0`; thêm `set_gs_charging(active)`, `is_gs_charging()`.
+  - `PlayerCombat`: signal `greatsword_charge_changed(active)`; thêm `is_gs_charging()`, `gs_contact_time()`.
+  - `PlayerAnimation`: `set_gs_charging(active)`. `greatsword.tres` thêm clip `charge_hold`.
+- (Đợt C, `feature/greatsword-rush-fx`, chỉ thêm):
+  - `SoundSynth.make_heavy_dash() -> AudioStreamWAV`. `greatsword.tres` thêm clip `rush`.
+  - `PlayerAnimation`: thêm state `HeavyRush` (nghe `on_rush_changed`).
+- (Đợt D, `feature/greatsword-rage-skills`, chỉ thêm):
+  - `Rage` (`scripts/combat/rage.gd`, `Node`): `signal changed(current, maximum)`, `add(amount)`, `try_use(cost) -> bool`, `reset()`, `tick(delta)`.
+  - `GreatswordSkills` (`scripts/combat/greatsword_skills.gd`, `Node`): `enum SkillId { WHIRLWIND, THRUST }`, `signal skill_used(skill_id)`, `signal skill_cancelled`, `try_use(skill_id) -> bool`, `cancel()`, `cooldown_left(skill_id) -> float`.
+  - `GreatswordHud` (`scripts/ui/greatsword_hud.gd`, `Control`): thanh Nộ và 2 ô phím `1–2` khi cầm đại kiếm.
+  - `PlayerAnimation`: `on_greatsword_skill_used(skill_id)`, `on_greatsword_skill_cancelled()`. `greatsword.tres` thêm clip `spin`, `thrust`.
+- (Hoàn thiện, `feature/greatsword-polish`, chỉ thêm):
+  - `PlayerCombat`: thêm `last_heavy_hit_enemy() -> bool` (`ArenaDirector` chỉ kích hoạt Impact Frame khi đòn bổ nặng trúng Hurtbox). Cân bằng stamina: combo `16 / 16 / 22`, tụ lực `28`, chém đà `20`, nhảy chém `25` (`Player.JUMP_SLASH_STAMINA`); `player.tscn` trả `max_stamina = 100.0`.
+  - `GreatswordFX`: thêm `LIGHT_STOP_TIME := 0.045`, `LIGHT_STOP_SCALE := 0.12` (khựng nhẹ theo bậc cho đòn thường/chém đà); vệt chém dùng `shaders/greatsword_trail.gdshader` 2 kênh (`edge_color`/`body_color`/`core_color` + alpha theo tuổi đoạn vệt); `ChargeAura` (`MeshInstance3D`, `mesh = null`) gắn theo `Socket_HandRight` với `OmniLight3D` + `GPUParticles3D` (`ChargeEmbers`) khi tụ lực.
+  - `MotionFx`: thêm `FOV_CHARGE_COMPRESS := -4.0`, `FOV_CHARGE_RELEASE := 6.0` (nén/nhả FOV khi tụ lực đại kiếm).

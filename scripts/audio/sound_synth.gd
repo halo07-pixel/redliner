@@ -126,6 +126,26 @@ static func make_roll_whoosh() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Tiếng lướt bứt của đại kiếm: xé gió trầm + sượt kim loại/đá.
+static func make_heavy_dash() -> AudioStreamWAV:
+	var length := 0.28
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 24
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.35) * minf(t / 0.08, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.26, 0.06, t)
+		var freq := lerpf(160.0, 65.0, t)
+		phase += TAU * freq / MIX_RATE
+		samples[i] = (lp * 1.45 + sin(phase) * 0.28) * env
+	return _make_wav(samples)
+
+
 ## Tiếng tiếp đất: thịch trầm + bụi nhẹ.
 static func make_land_thud() -> AudioStreamWAV:
 	var length := 0.16

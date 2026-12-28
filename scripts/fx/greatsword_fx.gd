@@ -17,10 +17,15 @@ const SUBDIVISIONS := 5  # đoạn nội suy giữa hai khung, để cung không
 const FINISHER_STEP := 2
 const FINISHER_STOP_TIME := 0.14
 const FINISHER_STOP_SCALE := 0.08
+const LIGHT_STOP_TIME := 0.045
+const LIGHT_STOP_SCALE := 0.12
+const TRAIL_SHADER := preload("res://shaders/greatsword_trail.gdshader")
 const COLOR_HOT := Color(1.0, 0.97, 0.9)
 const COLOR_BODY := Color(0.95, 0.55, 0.22)
 
 @export var combat: PlayerCombat
+@export var sword_guard: SwordGuard
+@export var skills: GreatswordSkills
 @export var animator: Node
 @export var hitbox: Hitbox
 ## Node chứa Skeleton3D của nhân vật.
@@ -34,6 +39,8 @@ var _step: int = 0
 var _time: float = -1.0  # đồng hồ theo animation: đứng lại khi khựng
 var _whooshed: bool = false
 var _new_strip: bool = true
+var _charge_aura: MeshInstance3D
+var _charge_sparks: GPUParticles3D
 
 
 func _ready() -> void:
@@ -42,12 +49,8 @@ func _ready() -> void:
 	if not found.is_empty():
 		_skeleton = found[0]
 		_bone = _skeleton.find_bone(SOCKET)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
+	var material := ShaderMaterial.new()
+	material.shader = TRAIL_SHADER
 	var node := MeshInstance3D.new()
 	node.name = "Trail"
 	node.top_level = true
@@ -55,15 +58,60 @@ func _ready() -> void:
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	_build_charge_aura()
 	if combat:
 		combat.greatsword_swung.connect(_on_swung)
 		combat.swing_cancelled.connect(func() -> void: _time = -1.0)
+		combat.greatsword_charge_changed.connect(_on_charge_changed)
+	if skills:
+		skills.skill_used.connect(_on_skill_used)
+		skills.skill_cancelled.connect(func() -> void: _time = -1.0)
 	if hitbox:
 		hitbox.hit_landed.connect(_on_hit_landed)
+	if sword_guard:
+		sword_guard.parried.connect(func(_src: Node, _dmg: float) -> void: _spawn_guard_sparks(true))
+		sword_guard.blocked.connect(func(_dmg: float, _dir: Vector3) -> void: _spawn_guard_sparks(false))
 
 
 func trail_point_count() -> int:
 	return _points.size()
+
+
+func _spawn_guard_sparks(is_parry: bool) -> void:
+	if _skeleton == null or _bone < 0 or not is_inside_tree():
+		return
+	var pos := (_skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)).origin
+	var sparks := GPUParticles3D.new()
+	sparks.top_level = true
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.amount = 18 if is_parry else 10
+	sparks.lifetime = 0.28 if is_parry else 0.20
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 0.4, -1.0)
+	pm.spread = 70.0
+	pm.initial_velocity_min = 4.5 if is_parry else 2.5
+	pm.initial_velocity_max = 8.5 if is_parry else 5.0
+	pm.gravity = Vector3(0.0, -9.8, 0.0)
+	pm.scale_min = 0.04
+	pm.scale_max = 0.09
+	sparks.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.08, 0.08)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(1.0, 0.92, 0.55) if is_parry else Color(1.0, 0.65, 0.25)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = mat
+	sparks.draw_pass_1 = quad
+	add_child(sparks)
+	sparks.global_position = pos
+	sparks.emitting = true
+	get_tree().create_timer(0.5).timeout.connect(sparks.queue_free)
+
+
+var _skill_trail_end: float = -1.0
 
 
 func _on_swung(step: int) -> void:
@@ -71,15 +119,87 @@ func _on_swung(step: int) -> void:
 	_time = 0.0
 	_whooshed = false
 	_new_strip = true
+	_skill_trail_end = -1.0
+
+
+func _on_skill_used(skill_id: int) -> void:
+	_step = 0 if skill_id == GreatswordSkills.SkillId.WHIRLWIND else 2
+	_time = 0.0
+	_whooshed = true
+	_new_strip = true
+	_skill_trail_end = 0.62 if skill_id == GreatswordSkills.SkillId.WHIRLWIND else 0.38
 
 
 func _on_hit_landed(hurtbox: Hurtbox) -> void:
-	if _time < 0.0 or _step != FINISHER_STEP or not combat.is_swinging():
+	if _time < 0.0 or (combat != null and not combat.is_swinging()):
 		return
+	var stop_t := FINISHER_STOP_TIME if _step == FINISHER_STEP else LIGHT_STOP_TIME
+	var stop_s := FINISHER_STOP_SCALE if _step == FINISHER_STEP else LIGHT_STOP_SCALE
 	var target: Node = hurtbox.health.get_parent() if hurtbox.health else hurtbox.get_parent()
 	for node: Node in [animator, target]:
 		if node and node.has_method(&"apply_hit_stop"):
-			node.call(&"apply_hit_stop", FINISHER_STOP_TIME, FINISHER_STOP_SCALE)
+			node.call(&"apply_hit_stop", stop_t, stop_s)
+
+
+func _build_charge_aura() -> void:
+	_charge_aura = MeshInstance3D.new()
+	_charge_aura.name = "ChargeAura"
+	_charge_aura.top_level = true
+	_charge_aura.mesh = null
+	_charge_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_aura.visible = false
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.58, 0.18)
+	light.light_energy = 1.4
+	light.omni_range = 2.6
+	light.shadow_enabled = false
+	_charge_aura.add_child(light)
+	_charge_sparks = GPUParticles3D.new()
+	_charge_sparks.name = "ChargeEmbers"
+	_charge_sparks.amount = 16
+	_charge_sparks.lifetime = 0.45
+	_charge_sparks.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.28
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.3
+	pm.initial_velocity_max = 0.9
+	pm.gravity = Vector3(0.0, 1.8, 0.0)
+	pm.scale_min = 0.03
+	pm.scale_max = 0.06
+	_charge_sparks.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.07, 0.07)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.68, 0.24, 0.9)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = mat
+	_charge_sparks.draw_pass_1 = quad
+	_charge_aura.add_child(_charge_sparks)
+	add_child(_charge_aura)
+	if _skeleton != null and _bone >= 0:
+		var attach := BoneAttachment3D.new()
+		attach.name = "ChargeAuraAttach"
+		attach.bone_name = SOCKET
+		_skeleton.add_child(attach)
+		var remote := RemoteTransform3D.new()
+		remote.name = "ChargeAuraRemote"
+		remote.position = Vector3(0.0, 0.25, 0.0)
+		remote.update_scale = false
+		attach.add_child(remote)
+		remote.remote_path = remote.get_path_to(_charge_aura)
+
+
+func _on_charge_changed(active: bool) -> void:
+	if _charge_aura:
+		_charge_aura.visible = active
+	if _charge_sparks:
+		_charge_sparks.emitting = active
 
 
 func _process(delta: float) -> void:
@@ -97,13 +217,16 @@ func _process(delta: float) -> void:
 
 func _advance(delta: float) -> void:
 	_time += delta
-	var contact: float = combat.GS_CONTACT[_step]
+	var contact: float = combat.gs_contact_time() if combat else 0.30
 	if not _whooshed and _time >= contact - WHOOSH_LEAD:
 		_whooshed = true
 		whoosh.emit(_step)
-	if _time > TRAIL_END[_step]:
+	var end_t: float = _skill_trail_end if _skill_trail_end > 0.0 else TRAIL_END[_step]
+	var start_t: float = 0.05 if _skill_trail_end > 0.0 else (contact - TRAIL_LEAD)
+	if _time > end_t:
 		_time = -1.0
-	elif _time >= contact - TRAIL_LEAD and _bone >= 0:
+		_skill_trail_end = -1.0
+	elif _time >= start_t and _bone >= 0:
 		var socket := _skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)
 		_points.append({"base": socket.origin, "dir": socket.basis.y.normalized(), "age": 0.0,
 				"life": TRAIL_LIFE[_step], "start": _new_strip})
@@ -119,24 +242,27 @@ func _rebuild() -> void:
 			continue
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		var mids: Array = []
+		var n_pts := maxf(float(_points.size() - 1), 1.0)
 		for s in SUBDIVISIONS + 1:
 			var w := float(s) / SUBDIVISIONS
+			var u := (float(i - 1) + w) / n_pts
 			var base: Vector3 = (a.base as Vector3).lerp(b.base, w)
 			var dir: Vector3 = (a.dir as Vector3).slerp(b.dir, w)
 			var fade := pow(clampf(1.0 - lerpf(a.age / a.life, b.age / b.life, w), 0.0, 1.0), 1.5)
-			mids.append([base + dir * BLADE_BASE, base + dir * lerpf(BLADE_BASE, BLADE_TIP, 0.7), base + dir * BLADE_TIP, fade])
+			mids.append([base + dir * BLADE_BASE, base + dir * lerpf(BLADE_BASE, BLADE_TIP, 0.7), base + dir * BLADE_TIP, fade, u])
 		# hai dải: thân vệt (gốc trong suốt -> màu), mép ngoài (màu -> trắng nóng)
 		for m: Array in mids:
-			_vertex(m[0], COLOR_BODY, 0.0)
-			_vertex(m[1], COLOR_BODY, 0.55 * m[3])
+			_vertex(m[0], COLOR_BODY, 0.0, Vector2(float(m[4]), 0.0))
+			_vertex(m[1], COLOR_BODY, 0.55 * m[3], Vector2(float(m[4]), 0.7))
 		_mesh.surface_end()
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for m: Array in mids:
-			_vertex(m[1], COLOR_BODY, 0.55 * m[3])
-			_vertex(m[2], COLOR_BODY.lerp(COLOR_HOT, m[3]), m[3])
+			_vertex(m[1], COLOR_BODY, 0.55 * m[3], Vector2(float(m[4]), 0.7))
+			_vertex(m[2], COLOR_BODY.lerp(COLOR_HOT, m[3]), m[3], Vector2(float(m[4]), 1.0))
 		_mesh.surface_end()
 
 
-func _vertex(at: Vector3, color: Color, alpha: float) -> void:
+func _vertex(at: Vector3, color: Color, alpha: float, uv: Vector2 = Vector2.ZERO) -> void:
 	_mesh.surface_set_color(Color(color.r, color.g, color.b, alpha))
+	_mesh.surface_set_uv(uv)
 	_mesh.surface_add_vertex(at)

@@ -7,6 +7,8 @@ const OUT := "res://data/anim/greatsword.tres"
 const BAKE_FPS := 30.0
 const RUN_T := 0.6
 const RUN_SPEED := 5.0  # khớp Player.walk_speed; chạy nhanh hơn thì Animator tăng tốc clip
+const RUSH_T := 0.48
+const RUSH_SPEED := 11.5  # khớp Player.rush_speed
 const DUTY := 0.3
 const IDLE_T := 2.4
 const GRIP_GAP := 0.17  # khoảng cách hai bàn tay trên chuôi
@@ -211,6 +213,24 @@ func stance() -> Dictionary:
 		Vector3(0.25, 0.84, -0.03), Vector3(0.22, -0.52, 0.82))
 
 
+func guard(t: float) -> Dictionary:
+	var breath := sin(t / 1.2 * TAU) * 0.008
+	var p := key(-0.28 + breath, 0.02, -22, -0.35, -18, Vector3(0.28, 0.09, 0.42), 0.0,
+		Vector3(-0.22, 0.09, -0.42), 0.0, Vector3(-0.08, 1.15 + breath, -0.42), Vector3(0.45, 0.72, -0.22))
+	p.rpole = Vector3(0.8, -0.3, 0.3)
+	p.lpole = Vector3(-0.8, -0.3, -0.1)
+	return p
+
+
+func charge_hold(t: float) -> Dictionary:
+	var breath := sin(t / 1.2 * TAU) * 0.008
+	var p := ak(-0.16 + breath, 0.04, -24, 0.10, -18, Vector3(-0.2, 0.18, -0.5),
+		Vector3(0.14, 1.72 + breath, -0.02), dq(pitch_dir(18, 0.08), Vector3(1, 0.3, 0)),
+		Vector3(1, -0.1, -0.3), Vector3(-1, -0.1, -0.3))
+	p.home = 1.0
+	return p
+
+
 func idle(t: float) -> Dictionary:
 	var p := stance()
 	var w := sin(TAU * t / IDLE_T)
@@ -247,6 +267,35 @@ func run(ph: float) -> Dictionary:
 		"hips": Vector3(0, -0.2 + 0.035 * bob, -0.02), "lean": -0.72, "hyaw": -8.0 + 8.0 * c, "cyaw": -26.0 - 4.0 * c,
 		"grip": grip, "dir": Vector3(side, dy, sqrt(maxf(1.0 - dy * dy - side * side, 0.05))),
 		"rpole": Vector3(0.7, 0.1, 0.7), "lpole": Vector3(-0.7, -0.45, -0.6)}
+
+
+## Chạy bứt riêng: thân chúi thấp, sải bước dài, kéo kiếm thấp phía sau.
+func rush_foot(u: float, x: float) -> Array:
+	var travel := 1.45
+	var front := -0.56
+	if u < DUTY:
+		var k := u / DUTY
+		var off := smooth((k - 0.55) / 0.45)
+		return [Vector3(x, 0.09 + 0.11 * off, front + travel * k), -0.85 * off]
+	var s := (u - DUTY) / (1.0 - DUTY)
+	var y := 0.09 + 0.10 * (1.0 - smooth(s * 3.0)) + 0.42 * sin(PI * pow(s, 0.75))
+	var pitch := lerpf(-0.85, -1.2, smooth(s * 3.0)) if s < 0.33 else lerpf(-1.2, 0.15, smooth((s - 0.33) / 0.5))
+	return [Vector3(x, y, lerpf(front + travel, front, smooth(s))), pitch]
+
+
+func rush(ph: float) -> Dictionary:
+	var r := rush_foot(fposmod(ph, 1.0), 0.15)
+	var l := rush_foot(fposmod(ph + 0.5, 1.0), -0.15)
+	var bob := -cos(2.0 * TAU * (ph - DUTY * 0.5))
+	var c := cos(TAU * ph)
+	var grip := Vector3(0.28, 0.74 + 0.028 * bob, -0.18 + 0.025 * c)
+	var tip_h := 0.10 + 0.05 * maxf(sin(2.0 * TAU * ph - 0.5), 0.0)
+	var dy := -(grip.y - tip_h) / 1.6
+	var side := 0.32
+	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1], "krp": Vector3(0.18, 0, -1), "klp": Vector3(-0.18, 0, -1),
+		"hips": Vector3(0, -0.32 + 0.04 * bob, -0.06), "lean": -0.96, "hyaw": -12.0 + 10.0 * c, "cyaw": -32.0 - 5.0 * c,
+		"grip": grip, "dir": Vector3(side, dy, sqrt(maxf(1.0 - dy * dy - side * side, 0.05))),
+		"rpole": Vector3(0.75, 0.05, 0.7), "lpole": Vector3(-0.75, -0.45, -0.6)}
 
 
 ## Lướt tới. Di chuyển do Player lo (lăn 0,55 s), clip chỉ có dáng; 0,2 s cuối để hòa ra.
@@ -340,6 +389,28 @@ func attack2_keys() -> Array:
 
 static func pitch_dir(deg: float, side: float) -> Vector3:
 	return Vector3(side, sin(deg_to_rad(deg)), cos(deg_to_rad(deg))).normalized()
+
+
+## Chém xoay 360° trong 0,65 s.
+func spin(t: float) -> Dictionary:
+	var u := clampf(t / 0.65, 0.0, 1.0)
+	var yaw := -30.0 + 720.0 * smooth(u)
+	var rad := deg_to_rad(yaw)
+	var dir := Vector3(sin(rad), -0.08, -cos(rad)).normalized()
+	var grip := Vector3(sin(rad) * 0.36, 1.04, -cos(rad) * 0.36)
+	var p := ak(-0.34, -0.04, yaw * 0.35, -0.55, yaw * 0.65, Vector3(-0.22, 0.09, -0.52), grip,
+		dq(dir, Vector3(0.0, 1.0, 0.0)), Vector3(0.8, -0.4, 0.4), Vector3(-0.8, -0.4, -0.4))
+	p.home = 1.0
+	return p
+
+
+## Lao đâm thẳng trong 0,46 s: thu kiếm về hông phải rồi đâm thẳng -Z.
+func thrust_keys() -> Array:
+	var pull := ak(-0.34, 0.06, -40, -0.45, -45, Vector3(-0.24, 0.12, -0.45), Vector3(0.32, 1.02, 0.16),
+		dq(Vector3(0.05, 0.02, -1.0), Vector3(0.2, 1.0, 0.0)), Vector3(0.8, -0.3, 0.5), Vector3(-0.6, -0.7, 0.2))
+	var lunge := ak(-0.42, -0.14, -18, -0.85, -14, Vector3(-0.24, 0.09, -0.68), Vector3(0.10, 1.04, -0.56),
+		dq(Vector3(0.0, 0.0, -1.0), Vector3(0.15, 1.0, 0.0)), Vector3(0.8, -0.4, 0.3), Vector3(-0.8, -0.4, 0.3))
+	return [[0.0, stance_attack(), 0], [0.12, pull, 0], [0.22, lunge, 2], [0.38, lunge, 0], [0.46, stance_attack(), 0]]
 
 
 ## Đòn kết: bổ từ trên đầu, chạm đất ở ~0,54 s rồi khựng.
@@ -445,9 +516,19 @@ func _run() -> void:
 	setup()
 	var lib := AnimationLibrary.new()
 	lib.add_animation(&"idle", bake(IDLE_T, true, idle))
+	lib.add_animation(&"guard", bake(1.2, true, guard))
+	lib.add_animation(&"charge_hold", bake(1.2, true, func(t: float) -> Dictionary: return charge_hold(t), true))
 	lib.add_animation(&"run", bake(RUN_T, true, func(t: float) -> Dictionary: return run(t / RUN_T)))
+	lib.add_animation(&"rush", bake(RUSH_T, true, func(t: float) -> Dictionary: return rush(t / RUSH_T)))
 	lib.add_animation(&"dash", bake(0.75, false, func(t: float) -> Dictionary: return sample(dash_keys(), t)))
 	lib.add_animation(&"backstep", bake(0.75, false, func(t: float) -> Dictionary: return sample(back_keys(), t)))
+	stats = {"tip": 9.0, "wrist": 0.0}
+	_wrist_state.clear()
+	lib.add_animation(&"spin", bake(0.65, false, func(t: float) -> Dictionary: return spin(t), true))
+	var t_keys := thrust_keys()
+	stats = {"tip": 9.0, "wrist": 0.0}
+	_wrist_state.clear()
+	lib.add_animation(&"thrust", bake(t_keys[-1][0], false, func(t: float) -> Dictionary: return attack_pose(t_keys, t), true))
 	var attacks := [attack1_keys(), attack2_keys(), attack3_keys()]
 	for n in attacks.size():
 		var keys: Array = attacks[n]

@@ -19,6 +19,7 @@ const ACTION := &"defense"
 @export var challenge: CastChallenge
 ## Có thì F hủy phép đang niệm.
 @export var spell_caster: SpellCaster
+@export var loadout: Loadout
 ## Chuỗi 2-3 phím gia cố và độ khó của nó.
 @export var sequence: String = "CXZ"
 @export var profile: ChallengeProfile
@@ -49,6 +50,8 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not InputMap.has_action(ACTION) or not event.is_action_pressed(ACTION):
+		return
+	if _is_heavy_weapon():
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_deny("Bấm vào cửa sổ game để khóa chuột, rồi bấm F lại.")
@@ -129,7 +132,14 @@ func on_recovered() -> void:
 	_down = false
 
 
+func _is_heavy_weapon() -> bool:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	return item != null and item.two_handed_heavy
+
+
 func _can_use() -> bool:
+	if _is_heavy_weapon():
+		return false
 	if barrier == null or barrier.is_up() or _reinforcing:
 		return false
 	if _blocked or _down or _lock_left > 0.0 or _cooldown > 0.0:

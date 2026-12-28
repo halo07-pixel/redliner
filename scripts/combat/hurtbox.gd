@@ -11,6 +11,8 @@ signal hit_received(damage: float, impulse: Vector3, source: Node)
 @export var damage_scale: float = 1.0
 ## Kết giới chắn đòn trước khi trừ máu (chỉ người chơi gán; boss để trống).
 @export var barrier: Barrier
+## Đỡ kiếm bằng đại kiếm (chỉ người chơi gán; boss để trống).
+@export var sword_guard: SwordGuard
 
 
 func _ready() -> void:
@@ -20,7 +22,10 @@ func _ready() -> void:
 func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
 	if health and health.invulnerable:
 		return  # né được: không trừ máu, không bị đẩy lùi
-	if barrier:
+	if sword_guard and sword_guard.is_guarding():
+		var origin := (source as Node3D).global_position if source is Node3D else Vector3.INF
+		damage = sword_guard.intercept(damage, origin, Vector3.ZERO, impulse, source)
+	elif barrier:
 		var origin := (source as Node3D).global_position if source is Node3D else Vector3.INF
 		damage = barrier.intercept(damage, origin, Vector3.ZERO, impulse)
 	damage *= damage_scale

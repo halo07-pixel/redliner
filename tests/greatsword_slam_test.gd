@@ -24,15 +24,19 @@ func _run() -> void:
 	var inventory: Inventory = player.get_node("Inventory")
 	var at := Vector3(0, 1, -2)
 
-	for case: Array in [["gậy", Vector3.FORWARD, false, true], ["đại kiếm", Vector3.FORWARD, true, false],
-			["đại kiếm đáp từ trên không", Vector3.UP, true, true]]:
+	for case: Array in [
+			["gậy", Vector3.FORWARD, false, true, true, false],
+			["đại kiếm đánh hụt", Vector3.FORWARD, true, false, false, false],
+			["đại kiếm trúng địch", Vector3.FORWARD, true, false, true, true],
+			["đại kiếm đáp từ trên không", Vector3.UP, true, true, true, false]]:
 		if case[2] and combat.loadout.main_weapon().id != &"greatsword":
 			inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/greatsword.tres")))
 			await _frames(5)
 		burst.clear_active()
 		frame.clear_active()
+		combat._last_heavy_hit_enemy = case[5]
 		combat.heavy_smashed.emit(at, case[1], 1.0)
-		_check(frame.is_active(), "%s: có impact frame" % case[0])
+		_check(frame.is_active() == case[4], "%s: impact frame = %s (đang %s)" % [case[0], case[4], frame.is_active()])
 		_check((burst.active_count() > 0) == case[3], "%s: chớp nổ = %s (đang %d)" % [case[0], case[3], burst.active_count()])
 		await _frames(40)
 

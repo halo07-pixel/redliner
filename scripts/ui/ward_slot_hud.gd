@@ -17,6 +17,7 @@ const TITLE := "Kết Giới"
 
 @export var ward: WardCaster
 @export var mana: Mana
+@export var loadout: Loadout
 
 var _cell: Control
 var _overlay: ColorRect
@@ -28,6 +29,8 @@ func _ready() -> void:
 	_build()
 	if mana:
 		mana.changed.connect(func(_c: float, _m: float) -> void: _refresh())
+	if loadout:
+		loadout.changed.connect(_refresh)
 	_refresh()
 
 
@@ -92,4 +95,6 @@ func _build() -> void:
 
 
 func _refresh() -> void:
+	var item: ItemData = loadout.main_weapon() if loadout else null
+	visible = not (item != null and item.two_handed_heavy)
 	_cell.modulate.a = 1.0 if slot_state()["usable"] else DIM_ALPHA

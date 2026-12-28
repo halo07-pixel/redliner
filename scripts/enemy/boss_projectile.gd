@@ -152,6 +152,11 @@ func _apply_hit(hurtbox: Hurtbox, impact_pos: Vector3) -> void:
 		return
 	if not _reflected and (hurtbox.collision_layer & HURTBOX_MASK) == 0:
 		return
+	if not _reflected and hurtbox.sword_guard and hurtbox.sword_guard.is_guarding() and hurtbox.sword_guard.in_parry_window():
+		var to_proj := global_position - hurtbox.global_position
+		if WardModel.arc_blocks(to_proj, hurtbox.sword_guard.facing_direction()):
+			_reflect_from(hurtbox.sword_guard, hurtbox)
+			return
 	if not _reflected and hurtbox.barrier and hurtbox.barrier.is_up() and hurtbox.barrier.in_parry_window():
 		var to_proj := global_position - hurtbox.global_position
 		if WardModel.arc_blocks(to_proj, hurtbox.barrier.facing_direction()):
@@ -172,7 +177,7 @@ func _apply_hit(hurtbox: Hurtbox, impact_pos: Vector3) -> void:
 	_despawn()
 
 
-func _reflect_from(barrier: Barrier, player_hurtbox: Hurtbox) -> void:
+func _reflect_from(guard_node: Node, player_hurtbox: Hurtbox) -> void:
 	_reflected = true
 	_age = 0.0
 	collision_mask = ENEMY_HURTBOX_MASK
@@ -193,7 +198,8 @@ func _reflect_from(barrier: Barrier, player_hurtbox: Hurtbox) -> void:
 	velocity = reflect_dir * speed
 	_orient_along(reflect_dir)
 	_sync_visuals()
-	barrier.notify_parried_projectile(self, damage)
+	if guard_node and guard_node.has_method(&"notify_parried_projectile"):
+		guard_node.call(&"notify_parried_projectile", self, damage)
 
 
 func _emit_env_fx(pos: Vector3, normal: Vector3) -> void:
