@@ -476,3 +476,16 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
   - `SoundSynth` (`scripts/audio/sound_synth.gd`) & `CombatAudio` (`scripts/audio/combat_audio.gd`):
     - `SoundSynth`: `static func make_hard_stop() -> AudioStreamWAV` (`0.28 s`, seed `BASE_SEED + 27`) và `static func make_heavy_land() -> AudioStreamWAV` (`0.34 s`, seed `BASE_SEED + 31`).
     - `CombatAudio`: nạp sẵn `_hard_stop` & `_heavy_land` trong `_ready()`, nối `player.hard_stopped` (`_play(..., -3.5)` bus `&"SFX"`) và `player.heavy_landed` (`_play(..., -1.5)` bus `&"SFX"`).
+
+### Chiều sâu Hành động — Đợt 3 (`feature/action-depth-w3`)
+- `LookAtModifier` (`scripts/anim/look_at_modifier.gd`, kế thừa `SkeletonModifier3D`) & `LookAtRig` (`scripts/anim/look_at_rig.gd`, gắn trong `scenes/player/player.tscn` sau `FlightPoseRig`):
+  - Tự gắn `LookAtModifier` vào `Skeleton3D` sau `AnimationTree` để xoay `Head` (`±28°` yaw / `±20°` pitch), `Neck` (`±14°` / `±10°`), `Chest` (`±10°` / `±6°`) hướng về `LockOn.target`; hạ weight về `0` khi lăn, knockdown/ragdoll, bay, đỡ, lao công kích hoặc đang chém/gồng.
+  - Bổ sung nghiêng thân khi ôm cua (`BANK_MAX_DEG := 8.0` trên `Spine`/`Chest`) và trễ cổ tay `Hand_L` khi phanh gấp (`WRIST_LAG_MAX_DEG := 10.0`).
+  - Helper public phục vụ test/inspect: `get_look_weight()`, `get_head_yaw_deg()`, `get_bank_deg()`, `get_wrist_lag_deg()`.
+- `PlayerAnimation` (`scripts/player_animation.gd`):
+  - Signal mới: `foot_planted(foot_side: StringName, intensity: float)`, `weapon_scraped(pos: Vector3)`.
+  - Gắn Call Method track (`TYPE_METHOD`) lên `hard_stop`, `gs/hard_stop`, `gs/slide_brake` (qua `_attach_motion_event_tracks()` có guard `_ensure_method_keys`), và phát nhịp bước chân theo pha mô phỏng (`LOCO_CYCLE_SEC := 0.80`, `RUSH_CYCLE_SEC := 0.48`) với debounce mô phỏng `_foot_cd` (`0.14 s`) / `_scrape_cd` (`0.10 s`).
+- `MotionFx` (`scripts/fx/motion_fx.gd`), `SoundSynth` (`scripts/audio/sound_synth.gd`) & `CombatAudio` (`scripts/audio/combat_audio.gd`):
+  - `MotionFx`: thêm `_step_dust: GPUParticles3D` (`amount = 8`, `lifetime = 0.35`), nối `Animator.foot_planted` (`_on_foot_planted`) và `Animator.weapon_scraped` (`_on_weapon_scraped`).
+  - `SoundSynth`: `static func make_footstep(heavy: bool = false) -> AudioStreamWAV` (`BASE_SEED + 32` / `+ 33`).
+  - `CombatAudio`: nạp sẵn `_footstep_light` & `_footstep_heavy`, nối `Animator.foot_planted` phát trên bus `&"SFX"`.

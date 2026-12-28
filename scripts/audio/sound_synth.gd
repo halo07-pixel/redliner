@@ -146,6 +146,28 @@ static func make_heavy_dash() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Tiếng bước chân chạm đất (nhẹ khi đi bộ, nặng khi chạy/phanh).
+static func make_footstep(heavy: bool = false) -> AudioStreamWAV:
+	var length := 0.11 if heavy else 0.085
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + (33 if heavy else 32)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var phase := 0.0
+	var f0 := 105.0 if heavy else 135.0
+	var f1 := 36.0 if heavy else 52.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 18.0, 1.0)
+		var env := pow(1.0 - t, 2.4) * attack
+		phase += TAU * lerpf(f0, f1, t) / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.42 if heavy else 0.32, 0.08, t)
+		samples[i] = (sin(phase) * (0.72 if heavy else 0.50) + lp * (0.65 if heavy else 0.55)) * env
+	return _make_wav(samples)
+
+
 ## Tiếng lướt nối tiếp (Double-Dash): xé gió bén gọn + nhát thép lóe nhanh.
 static func make_chain_dash() -> AudioStreamWAV:
 	var length := 0.24

@@ -1,7 +1,20 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`), Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) và Chiều sâu Hành động Đợt 1 (`feature/action-depth-w1`) đã gộp `main`; Chiều sâu Hành động Đợt 2 (`feature/action-depth-w2`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`), Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) và Chiều sâu Hành động Đợt 1 (`feature/action-depth-w1`) đã gộp `main`; Chiều sâu Hành động Đợt 2 (`feature/action-depth-w2`) và Đợt 3 (`feature/action-depth-w3`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
+
+## Chiều sâu Hành động — Đợt 3: LookAtModifier, Nghiêng cua & Call Method Bước chân (`feature/action-depth-w3`, chưa gộp `main`)
+- **Đã hoàn tất**:
+  - `LookAtModifier` ([look_at_modifier.gd](file:///d:/nham/gugugaga/redliner/scripts/anim/look_at_modifier.gd)) + `LookAtRig` ([look_at_rig.gd](file:///d:/nham/gugugaga/redliner/scripts/anim/look_at_rig.gd)) gắn trong [player.tscn](file:///d:/nham/gugugaga/redliner/scenes/player/player.tscn) sau `FlightPoseRig`: xoay `Head` (`±28°`), `Neck` (`±14°`), `Chest` (`±10°`) theo `LockOn.target`, tự hạ weight về `0` khi lăn/ngã/bay/đỡ/chém/gồng; thêm nghiêng cua `±8°` (`Spine`/`Chest`) và trễ cổ tay `Hand_L` `<= 10°` khi phanh gấp.
+  - Signal & Call Method events trên `PlayerAnimation` ([player_animation.gd](file:///d:/nham/gugugaga/redliner/scripts/player_animation.gd)): `foot_planted(foot_side, intensity)` + `weapon_scraped(pos)` gắn track `TYPE_METHOD` lên `hard_stop`, `gs/hard_stop`, `gs/slide_brake` kết hợp pha bước mô phỏng cho `Move`/`HeavyMove`/`HeavyRush` (debounce thời gian mô phỏng `_foot_cd`/`_scrape_cd`).
+  - VFX & Audio đồng bộ: [motion_fx.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/motion_fx.gd) thêm `_step_dust` + nối `foot_planted`/`weapon_scraped`; [sound_synth.gd](file:///d:/nham/gugugaga/redliner/scripts/audio/sound_synth.gd) thêm `make_footstep(heavy)` và [combat_audio.gd](file:///d:/nham/gugugaga/redliner/scripts/audio/combat_audio.gd) phát tiếng bước trên bus `&"SFX"`.
+  - Test mới [look_at_footsteps_test.gd](file:///d:/nham/gugugaga/redliner/tests/look_at_footsteps_test.gd) đạt `PASS (0 loi)`.
+- **Kiểm chứng**:
+  - `look_at_footsteps_test.gd --fixed-fps 60`: `PASS (0 loi)`.
+  - `tools/run_tests.ps1 -Mode full -Jobs 6`: `scripts checked: 244, broken: 0`, `unknown bus references: 0`, `total=101 passed=101 failed=0 (96.7s)`.
+  - Ảnh **Forward+ 1280x720** lưu tại artifact phiên: `w3_look_at_boss.png`, `w3_footstep_dust.png`.
+- **Còn mở / Tiếp theo**:
+  - Chờ lệnh người dùng để gộp `feature/action-depth-w2` / `feature/action-depth-w3` vào `main`.
 
 ## Chiều sâu Hành động — Đợt 2: Chuyển pha Di chuyển, Đáp nặng & Thở dốc (`feature/action-depth-w2`, chưa gộp `main`)
 - **Logic chuyển pha & thể lực cạn (`scripts/player.gd`)**:
