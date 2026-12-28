@@ -71,6 +71,10 @@ const FOV_CHARGE_RELEASE := 6.0
 const RUSH_CAMERA_DROP := 0.25  # camera hạ thấp (m) khi chạy bứt
 const RUSH_DROP_TIME := 0.25
 const BRAKE_SHAKE := Vector2(0.02, 0.15)
+const HARD_STOP_SHAKE_SCALE := 0.8
+const HEAVY_LAND_DUST_RATIO := 0.55
+const HEAVY_LAND_DUST_SCALE := 1.15
+const HEAVY_LAND_SHAKE := Vector2(0.045, 0.25)
 const CHAIN_AFTERIMAGES := 3
 const CHAIN_AFTERIMAGE_INTERVAL := 0.045
 const CHAIN_SHAKE_SCALE := 0.85
@@ -88,6 +92,7 @@ var _streaks: Array[RibbonTrail] = []
 var _roll_dust: GPUParticles3D
 var _skeleton: Skeleton3D
 var _dust: GPUParticles3D
+var _step_dust: GPUParticles3D
 var _impact_dust: GPUParticles3D
 var _impact_sparks: GPUParticles3D
 ## Gom tia lửa + rung khi trúng Boss dồn dập; công khai để test đếm `accepted` / `dropped`.
@@ -124,6 +129,10 @@ func _ready() -> void:
 		player.connect(&"rush_braked", _on_rush_braked)
 	if player.has_signal(&"slide_braked"):
 		player.connect(&"slide_braked", _on_slide_braked)
+	if player.has_signal(&"hard_stopped"):
+		player.connect(&"hard_stopped", _on_hard_stopped)
+	if player.has_signal(&"pivoted_180"):
+		player.connect(&"pivoted_180", _on_pivoted_180)
 	var combat := player.get_node_or_null(^"Combat")
 	if combat and combat.has_signal(&"greatsword_charge_changed"):
 		combat.connect(&"greatsword_charge_changed", _on_gs_charge_changed)
@@ -131,8 +140,16 @@ func _ready() -> void:
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
 		player.connect(&"landed", _on_landed)
+	if player.has_signal(&"heavy_landed"):
+		player.connect(&"heavy_landed", _on_heavy_landed)
 	if player.has_signal(&"flight_wall_impacted"):
 		player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
+	var anim := player.get_node_or_null(^"Animator")
+	if anim:
+		if anim.has_signal(&"foot_planted"):
+			anim.connect(&"foot_planted", _on_foot_planted)
+		if anim.has_signal(&"weapon_scraped"):
+			anim.connect(&"weapon_scraped", _on_weapon_scraped)
 	if health:
 		health.damaged.connect(_on_damaged)
 	else:
@@ -208,6 +225,23 @@ func _build_dust() -> void:
 	_roll_dust.draw_pass_1 = mesh
 	_roll_dust.position = Vector3(0.0, 0.1, 0.0)
 	add_child(_roll_dust)
+	var step_pm := pm.duplicate() as ParticleProcessMaterial
+	step_pm.emission_sphere_radius = 0.12
+	step_pm.initial_velocity_min = 0.4
+	step_pm.initial_velocity_max = 1.1
+	step_pm.scale_min = 0.45
+	step_pm.scale_max = 0.85
+	_step_dust = GPUParticles3D.new()
+	_step_dust.top_level = true
+	_step_dust.local_coords = false
+	_step_dust.one_shot = true
+	_step_dust.emitting = false
+	_step_dust.amount = 8
+	_step_dust.lifetime = 0.35
+	_step_dust.explosiveness = 1.0
+	_step_dust.process_material = step_pm
+	_step_dust.draw_pass_1 = mesh
+	add_child(_step_dust)
 
 
 func _build_impact() -> void:
@@ -341,6 +375,32 @@ func _on_landed(fall_speed: float) -> void:
 		camera_rig.shake(LAND_SHAKE.x * clampf(fall_speed / LAND_MIN_SPEED, 1.0, 3.0), LAND_SHAKE.y)
 
 
+func _on_heavy_landed(world_pos: Vector3, _fall_speed: float) -> void:
+	_fire_burst(world_pos + Vector3.UP * 0.1, HEAVY_LAND_DUST_RATIO, 0.0, HEAVY_LAND_DUST_SCALE)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(HEAVY_LAND_SHAKE.x, HEAVY_LAND_SHAKE.y)
+
+
+func _on_foot_planted(foot_side: StringName, intensity: float) -> void:
+	if _step_dust == null or not is_instance_valid(player):
+		return
+	var bone_name := &"Foot_R" if foot_side == &"left" else &"Foot_L"
+	var at := player.global_position + Vector3.UP * 0.06
+	if _skeleton:
+		var idx := _skeleton.find_bone(bone_name)
+		if idx >= 0:
+			at = (_skeleton.global_transform * _skeleton.get_bone_global_pose(idx)).origin
+			at.y = player.global_position.y + 0.06
+	_step_dust.amount_ratio = clampf(intensity, 0.35, 1.0)
+	_step_dust.global_position = at
+	_step_dust.restart()
+	_step_dust.emitting = true
+
+
+func _on_weapon_scraped(pos: Vector3) -> void:
+	_play_dust(pos)
+
+
 ## Nối với signal `ground_impact` của Boss (khai báo connection trong world.tscn).
 func on_ground_impact(at: Vector3, strength: float) -> void:
 	_emit_impact_burst(at + Vector3.UP * 0.1, strength)
@@ -469,12 +529,21 @@ func _on_slide_braked(pos: Vector3, _dir: Vector3) -> void:
 	_play_brake_fx(pos)
 
 
-func _play_brake_fx(at: Vector3) -> void:
+func _on_hard_stopped(pos: Vector3, _dir: Vector3, _speed: float) -> void:
+	_play_brake_fx(pos, HARD_STOP_SHAKE_SCALE)
+
+
+func _on_pivoted_180(_new_dir: Vector3) -> void:
+	if is_instance_valid(player):
+		_play_dust(player.global_position)
+
+
+func _play_brake_fx(at: Vector3, shake_scale: float = 1.0) -> void:
 	_play_dust(at)
 	var frame := Engine.get_physics_frames()
 	if SHAKE_ENABLED and camera_rig and frame != _last_brake_frame:
 		_last_brake_frame = frame
-		camera_rig.shake(BRAKE_SHAKE.x, BRAKE_SHAKE.y)
+		camera_rig.shake(BRAKE_SHAKE.x * shake_scale, BRAKE_SHAKE.y)
 
 
 func _on_gs_charge_changed(active: bool) -> void:

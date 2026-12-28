@@ -52,6 +52,7 @@
 [ext_resource type="Script" path="res://scripts/fx/flight_fx.gd" id="60_flightfx"]
 [ext_resource type="Script" path="res://scripts/fx/flight_audio.gd" id="61_flightaudio"]
 [ext_resource type="Script" path="res://scripts/flight/flight_pose_rig.gd" id="62_flightpose"]
+[ext_resource type="Script" path="res://scripts/anim/look_at_rig.gd" id="97_lookatrig"]
 [ext_resource type="Script" path="res://scripts/player/idle_breathing_rig.gd" id="74_breathrig"]
 [ext_resource type="Script" path="res://scripts/spell/air_cast_rig.gd" id="63_aircast"]
 [ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
@@ -251,6 +252,14 @@ character = NodePath("..")
 pivot = NodePath("../Body")
 caster = NodePath("../Spell")
 flight = NodePath("../Flight")
+
+[node name="LookAtRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "lock_on", "combat")]
+script = ExtResource("97_lookatrig")
+model = NodePath("../Body/Model")
+character = NodePath("..")
+pivot = NodePath("../Body")
+lock_on = NodePath("../LockOn")
+combat = NodePath("../Combat")
 
 [node name="AirCastRig" type="Node" parent="." node_paths=PackedStringArray("model", "caster")]
 script = ExtResource("63_aircast")

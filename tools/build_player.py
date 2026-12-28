@@ -1258,6 +1258,139 @@ def roll_actions(arm_obj):
     ])]
 
 
+def exhausted_idle_pose(t):
+    """Tư thế thở dốc khi cạn thể lực: khom vai, gối khuỵu, hai tay buông thấp nặng nề theo nhịp thở 1.6 s."""
+    br_chest = sin(t)
+    br_sh = sin(t - 0.14)
+    th_l, flex_l = 0.28, 0.50
+    th_r, flex_r = 0.36, 0.58
+    lift = (LEG_UP + LEG_LO) - LEG_UP * math.cos(th_l) - LEG_LO * math.cos(th_l - flex_l)
+    return {
+        "loc:Hips": (0.0, -lift - 0.012 * (0.5 - 0.5 * cos(t)), 0.04),
+        "Hips": (0.0, -0.06, 0.03),
+        "Spine": (-0.28 - 0.035 * br_chest, 0.03, 0.0),
+        "Chest": (-0.24 - 0.055 * br_chest, 0.04, 0.0),
+        "Neck": (0.20 + 0.03 * br_sh, -0.03, 0.0),
+        "Head": (0.14 + 0.04 * br_sh, -0.04, 0.0),
+        "UpperLeg_L": (th_l, 0.06, -0.08),
+        "UpperLeg_R": (th_r, -0.06, 0.08),
+        "LowerLeg_L": (-flex_l, 0.0, 0.0),
+        "LowerLeg_R": (-flex_r, 0.0, 0.0),
+        "Foot_L": (flex_l - th_l, 0.0, 0.04),
+        "Foot_R": (flex_r - th_r, 0.0, -0.04),
+        "Clavicle_L": (0.08 + 0.04 * br_sh, 0.0, -0.06 - 0.03 * br_sh),
+        "Clavicle_R": (0.08 + 0.04 * br_sh, 0.0, 0.06 + 0.03 * br_sh),
+        "UpperArm_L": (0.36 - 0.03 * br_sh, 0.0, -0.18 - 0.02 * br_sh),
+        "UpperArm_R": (0.38 - 0.03 * br_sh, 0.0, 0.18 + 0.02 * br_sh),
+        "LowerArm_L": (0.48 + 0.04 * br_sh, 0.0, 0.0),
+        "LowerArm_R": (0.48 + 0.04 * br_sh, 0.0, 0.0),
+        "Hand_L": (0.08, 0.0, 0.06),
+        "Hand_R": (0.08, 0.0, -0.06),
+        "fist_L": 0.15,
+        "fist_R": 0.15,
+    }
+
+
+def locomotion_transition_actions(arm_obj):
+    """5 clip chuyển pha di chuyển & cạn thể lực: run_start, hard_stop, pivot_180, land_heavy, exhausted_idle."""
+    stand = idle_pose(0.0)
+
+    def P(over):
+        return {**stand, **over}
+
+    run_coil = P({
+        "loc:Hips": (0.0, -0.08, 0.04), "Hips": (0.0, 0.14, 0.0),
+        "Spine": (-0.18, -0.08, 0.0), "Chest": (-0.14, -0.10, 0.0), "Head": (0.26, 0.10, 0.0),
+        "UpperLeg_L": (0.58, 0.0, -0.04), "LowerLeg_L": (-0.92, 0.0, 0.0), "Foot_L": (0.34, 0.0, 0.0),
+        "UpperLeg_R": (-0.24, 0.0, 0.04), "LowerLeg_R": (-0.46, 0.0, 0.0), "Foot_R": (-0.18, 0.0, 0.0), "Toe_R": (0.45, 0.0, 0.0),
+        "UpperArm_L": (-0.38, 0.0, -0.22), "LowerArm_L": (0.85, 0.0, 0.0),
+        "UpperArm_R": (0.54, 0.0, 0.22), "LowerArm_R": (1.05, 0.0, 0.0),
+        "fist_L": 0.55, "fist_R": 0.55,
+    })
+    run_drive = P({
+        "loc:Hips": (0.0, -0.11, -0.03), "Hips": (0.0, -0.12, 0.0),
+        "Spine": (-0.26, 0.06, 0.0), "Chest": (-0.20, 0.10, 0.0), "Head": (0.36, -0.12, 0.0),
+        "UpperLeg_L": (0.88, 0.0, -0.04), "LowerLeg_L": (-1.08, 0.0, 0.0), "Foot_L": (0.20, 0.0, 0.0),
+        "UpperLeg_R": (-0.44, 0.0, 0.04), "LowerLeg_R": (-0.18, 0.0, 0.0), "Foot_R": (-0.40, 0.0, 0.0), "Toe_R": (0.35, 0.0, 0.0),
+        "UpperArm_L": (-0.56, 0.0, -0.24), "LowerArm_L": (0.95, 0.0, 0.0),
+        "UpperArm_R": (0.78, 0.0, 0.24), "LowerArm_R": (1.12, 0.0, 0.0),
+        "fist_L": 0.55, "fist_R": 0.55,
+    })
+    stop_skid = P({
+        "loc:Hips": (0.02, -0.17, 0.06), "Hips": (0.0, -0.28, 0.04),
+        "Spine": (0.08, 0.14, 0.02), "Chest": (0.12, 0.18, 0.03), "Head": (-0.12, -0.22, -0.03),
+        "UpperLeg_L": (0.68, 0.0, -0.08), "LowerLeg_L": (-0.54, 0.0, 0.0), "Foot_L": (0.28, 0.0, 0.0),
+        "UpperLeg_R": (-0.22, 0.0, 0.10), "LowerLeg_R": (-0.88, 0.0, 0.0), "Foot_R": (0.20, 0.0, 0.0),
+        "UpperArm_L": (-0.35, 0.0, -0.58), "LowerArm_L": (0.55, 0.0, 0.0),
+        "UpperArm_R": (0.48, 0.0, 0.56), "LowerArm_R": (0.68, 0.0, 0.0),
+        "fist_L": 0.35, "fist_R": 0.35,
+    })
+    stop_absorb = P({
+        "loc:Hips": (0.01, -0.11, 0.03), "Hips": (0.0, -0.12, 0.02),
+        "Spine": (-0.04, 0.06, 0.0), "Chest": (-0.03, 0.08, 0.0), "Head": (0.06, -0.10, 0.0),
+        "UpperLeg_L": (0.38, 0.0, -0.05), "LowerLeg_L": (-0.62, 0.0, 0.0), "Foot_L": (0.24, 0.0, 0.0),
+        "UpperLeg_R": (-0.06, 0.0, 0.06), "LowerLeg_R": (-0.42, 0.0, 0.0), "Foot_R": (0.18, 0.0, 0.0),
+        "UpperArm_L": (-0.12, 0.0, -0.34), "LowerArm_L": (0.36, 0.0, 0.0),
+        "UpperArm_R": (0.22, 0.0, 0.34), "LowerArm_R": (0.40, 0.0, 0.0),
+        "fist_L": 0.15, "fist_R": 0.15,
+    })
+    pivot_plant = P({
+        "loc:Hips": (0.0, -0.10, 0.02), "Hips": (0.0, 0.32, 0.06),
+        "Spine": (-0.16, 0.18, 0.04), "Chest": (-0.12, 0.22, 0.04), "Head": (0.20, -0.25, -0.03),
+        "UpperLeg_L": (0.52, 0.08, -0.14), "LowerLeg_L": (-0.92, 0.0, 0.0), "Foot_L": (0.36, 0.0, 0.0),
+        "UpperLeg_R": (-0.14, -0.08, 0.12), "LowerLeg_R": (-0.68, 0.0, 0.0), "Foot_R": (0.22, 0.0, 0.0),
+        "UpperArm_L": (0.38, 0.0, -0.36), "LowerArm_L": (0.95, 0.0, 0.0),
+        "UpperArm_R": (-0.32, 0.0, 0.36), "LowerArm_R": (0.95, 0.0, 0.0),
+        "fist_L": 0.50, "fist_R": 0.50,
+    })
+    pivot_whip = P({
+        "loc:Hips": (0.0, -0.17, 0.02), "Hips": (0.0, -0.68, -0.07),
+        "Spine": (-0.22, -0.36, -0.05), "Chest": (-0.18, -0.46, -0.06), "Head": (0.26, 0.48, 0.05),
+        "UpperLeg_L": (0.48, 0.14, -0.18), "LowerLeg_L": (-0.88, 0.0, 0.0), "Foot_L": (0.36, 0.0, 0.0),
+        "UpperLeg_R": (-0.26, -0.12, 0.18), "LowerLeg_R": (-0.74, 0.0, 0.0), "Foot_R": (0.24, 0.0, 0.0),
+        "UpperArm_L": (-0.38, 0.0, -0.30), "LowerArm_L": (1.10, 0.0, 0.0),
+        "UpperArm_R": (0.58, 0.0, 0.30), "LowerArm_R": (1.10, 0.0, 0.0),
+        "fist_L": 0.55, "fist_R": 0.55,
+    })
+    land_impact = P({
+        "loc:Hips": (0.0, -0.20, 0.04),
+        "Spine": (-0.28, -0.04, 0.0), "Chest": (-0.18, -0.06, 0.0), "Head": (0.32, 0.05, 0.0),
+        "UpperLeg_L": (0.82, 0.0, -0.10), "LowerLeg_L": (-1.45, 0.0, 0.0), "Foot_L": (0.58, 0.0, 0.0),
+        "UpperLeg_R": (0.58, 0.0, 0.12), "LowerLeg_R": (-1.25, 0.0, 0.0), "Foot_R": (0.52, 0.0, 0.0),
+        "UpperArm_L": (0.65, 0.0, -0.25), "LowerArm_L": (0.35, 0.0, 0.0),
+        "UpperArm_R": (-0.25, 0.0, 0.42), "LowerArm_R": (0.65, 0.0, 0.0),
+    })
+    land_brace = P({
+        "loc:Hips": (0.0, -0.45, 0.10), "Hips": (0.0, -0.18, 0.03),
+        "Spine": (-0.44, -0.10, 0.02), "Chest": (-0.36, -0.16, 0.03), "Head": (0.52, 0.18, -0.02),
+        "UpperLeg_L": (1.12, 0.0, -0.14), "LowerLeg_L": (-1.92, 0.0, 0.0), "Foot_L": (0.76, 0.0, 0.0),
+        "UpperLeg_R": (0.72, 0.0, 0.16), "LowerLeg_R": (-1.68, 0.0, 0.0), "Foot_R": (0.62, 0.0, 0.0),
+        "Clavicle_L": (0.10, 0.0, -0.08),
+        "UpperArm_L": (1.05, 0.0, -0.22), "LowerArm_L": (0.14, 0.0, 0.0), "Hand_L": (-0.82, 0.0, 0.0),
+        "UpperArm_R": (-0.58, 0.0, 0.50), "LowerArm_R": (0.68, 0.0, 0.0),
+        "fist_L": 0.0, "fist_R": 0.40,
+    })
+    land_hold = {
+        **land_brace, "loc:Hips": (0.0, -0.40, 0.08),
+        "UpperArm_L": (0.95, 0.0, -0.22), "Hand_L": (-0.65, 0.0, 0.0),
+    }
+    land_rise = P({
+        "loc:Hips": (0.0, -0.18, 0.04),
+        "Spine": (-0.22, -0.04, 0.0), "Chest": (-0.15, -0.06, 0.0), "Head": (0.26, 0.06, 0.0),
+        "UpperLeg_L": (0.58, 0.0, -0.08), "LowerLeg_L": (-1.05, 0.0, 0.0), "Foot_L": (0.44, 0.0, 0.0),
+        "UpperLeg_R": (0.42, 0.0, 0.10), "LowerLeg_R": (-0.88, 0.0, 0.0), "Foot_R": (0.38, 0.0, 0.0),
+        "UpperArm_L": (0.42, 0.0, -0.26), "LowerArm_L": (0.35, 0.0, 0.0),
+        "UpperArm_R": (-0.20, 0.0, 0.34), "LowerArm_R": (0.42, 0.0, 0.0),
+    })
+    return [
+        key_poses(arm_obj, "run_start", [(1, run_coil), (4.5, run_drive), (8.5, gait(0.25, RUN))]),
+        key_poses(arm_obj, "hard_stop", [(1, gait(0.10, RUN)), (4.5, stop_skid), (8.5, stop_absorb), (12.4, stand)]),
+        key_poses(arm_obj, "pivot_180", [(1, pivot_plant), (5, pivot_whip), (9.4, gait(0.15, RUN))]),
+        key_poses(arm_obj, "land_heavy", [(1, land_impact), (4.5, land_brace), (7.5, land_hold), (10.5, land_rise), (13.6, stand)]),
+        key_cycle(arm_obj, "exhausted_idle", 48, exhausted_idle_pose),
+    ]
+
+
 def build_animations(arm_obj):
     actions = [
         key_cycle(arm_obj, "idle", 90, idle_pose),
@@ -1281,6 +1414,7 @@ def build_animations(arm_obj):
     actions += attack_actions(arm_obj)
     actions += hit_actions(arm_obj)
     actions += roll_actions(arm_obj)
+    actions += locomotion_transition_actions(arm_obj)
     arm_obj.animation_data.action = actions[0]
     return actions
 

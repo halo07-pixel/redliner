@@ -461,3 +461,31 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
   - `SoundSynth` (`scripts/audio/sound_synth.gd`) & `CombatAudio` (`scripts/audio/combat_audio.gd`):
     - `SoundSynth`: `static func make_chain_dash() -> AudioStreamWAV` (`0.24 s`, seed `BASE_SEED + 25`) và `static func make_slide_brake() -> AudioStreamWAV` (`0.32 s`, seed `BASE_SEED + 26`).
     - `CombatAudio`: nạp sẵn `_chain_dash` & `_slide_brake` trong `_ready()`, nối `player.chain_dashed` (`_play(..., -3.0)` bus `&"SFX"`) và `player.slide_braked` (`_play(..., -2.5)` bus `&"SFX"`).
+- (Đợt 2 Chiều sâu Hành động, `feature/action-depth-w2`, chỉ thêm):
+  - `Player` (`scripts/player.gd`):
+    - Signals: `run_started(dir: Vector3)`, `hard_stopped(pos: Vector3, dir: Vector3, speed: float)`, `pivoted_180(new_dir: Vector3)`, `heavy_landed(world_pos: Vector3, fall_speed: float)`, `exhausted_changed(is_exhausted: bool)`.
+    - Constants: `RUN_START_MIN_SPEED := 3.5`, `RUN_START_COOLDOWN := 0.55`, `HARD_STOP_MIN_SPEED := 4.5`, `HARD_STOP_COOLDOWN := 0.45`, `PIVOT_MIN_SPEED := 4.5`, `PIVOT_MIN_ANGLE_DEG := 135.0`, `PIVOT_COOLDOWN := 0.45`, `HEAVY_LAND_SPEED := 8.0`, `HEAVY_LAND_LOCK := 0.22`, `EXHAUSTED_ENTER_RATIO := 0.20`, `EXHAUSTED_EXIT_RATIO := 0.30`.
+    - Method: `is_exhausted() -> bool` (nối `_stamina.changed` với hysteresis `< 20%` vào / `>= 30%` thoát).
+  - `PlayerAnimation`, `assets/characters/player.glb` & `data/anim/greatsword.tres`:
+    - `player.glb` (`tools/build_player.py` -> `tools/build_player_xbot.py`): giữ `52` xương (+ 6 socket), `49,112` tam giác, tăng lên `29` clip (thêm `run_start`, `hard_stop`, `pivot_180`, `land_heavy`, `exhausted_idle` lặp).
+    - `greatsword.tres` (`tools/bake_greatsword.gd`): thêm 5 clip `gs/run_start` (`0.25 s`), `gs/hard_stop` (`0.38 s`), `gs/pivot_180` (`0.28 s`), `gs/land_heavy` (`0.42 s`), `gs/exhausted_idle` (`1.60 s`, lặp).
+    - `PlayerAnimation`: mở rộng `REQUIRED_CLIPS`, `LOOPING_CLIPS` (`&"exhausted_idle"`), `GROUND_STATES` (`&"ExhaustedIdle"`), `HEAVY_STATES` (`&"HeavyExhaustedIdle"`); thêm `TRANSITION_SHOTS` (`["RunStartShot", "Pivot180Shot", "HardStopShot", "LandHeavyShot"]`), `HEAVY_TRANSITION_SHOTS` (`["HeavyRunStartShot", "HeavyPivot180Shot", "HeavyHardStopShot", "HeavyLandHeavyShot"]`); thêm state `ExhaustedIdle` / `HeavyExhaustedIdle` và 8 OneShot chuyển pha (`RunStartShot`/`HeavyRunStartShot` `0.05`/`0.12`, `Pivot180Shot`/`HeavyPivot180Shot` `0.04`/`0.10`, `HardStopShot`/`HeavyHardStopShot` `0.05`/`0.12`, `LandHeavyShot`/`HeavyLandHeavyShot` `0.04`/`0.14`); thêm `on_run_started(dir)`, `on_hard_stopped(pos, dir, speed)`, `on_pivoted_180(new_dir)`, `on_heavy_landed(world_pos, fall_speed)`, `on_exhausted_changed(is_exhausted)`.
+  - `MotionFx` (`scripts/fx/motion_fx.gd`):
+    - Constants: `HARD_STOP_SHAKE_SCALE := 0.8`, `HEAVY_LAND_DUST_RATIO := 0.55`, `HEAVY_LAND_DUST_SCALE := 1.15`, `HEAVY_LAND_SHAKE := Vector2(0.045, 0.25)`.
+    - Nối `hard_stopped` (bụi chân + `BRAKE_SHAKE * 0.8`), `pivoted_180` (bụi chân tại `player.global_position`), `heavy_landed` (`_fire_burst(world_pos + Vector3.UP * 0.1, 0.55, 0.0, 1.15)` + `HEAVY_LAND_SHAKE`).
+  - `SoundSynth` (`scripts/audio/sound_synth.gd`) & `CombatAudio` (`scripts/audio/combat_audio.gd`):
+    - `SoundSynth`: `static func make_hard_stop() -> AudioStreamWAV` (`0.28 s`, seed `BASE_SEED + 27`) và `static func make_heavy_land() -> AudioStreamWAV` (`0.34 s`, seed `BASE_SEED + 31`).
+    - `CombatAudio`: nạp sẵn `_hard_stop` & `_heavy_land` trong `_ready()`, nối `player.hard_stopped` (`_play(..., -3.5)` bus `&"SFX"`) và `player.heavy_landed` (`_play(..., -1.5)` bus `&"SFX"`).
+
+### Chiều sâu Hành động — Đợt 3 (`feature/action-depth-w3`)
+- `LookAtModifier` (`scripts/anim/look_at_modifier.gd`, kế thừa `SkeletonModifier3D`) & `LookAtRig` (`scripts/anim/look_at_rig.gd`, gắn trong `scenes/player/player.tscn` sau `FlightPoseRig`):
+  - Tự gắn `LookAtModifier` vào `Skeleton3D` sau `AnimationTree` để xoay `Head` (`±28°` yaw / `±20°` pitch), `Neck` (`±14°` / `±10°`), `Chest` (`±10°` / `±6°`) hướng về `LockOn.target`; hạ weight về `0` khi lăn, knockdown/ragdoll, bay, đỡ, lao công kích hoặc đang chém/gồng.
+  - Bổ sung nghiêng thân khi ôm cua (`BANK_MAX_DEG := 8.0` trên `Spine`/`Chest`) và trễ cổ tay `Hand_L` khi phanh gấp (`WRIST_LAG_MAX_DEG := 10.0`).
+  - Helper public phục vụ test/inspect: `get_look_weight()`, `get_head_yaw_deg()`, `get_bank_deg()`, `get_wrist_lag_deg()`.
+- `PlayerAnimation` (`scripts/player_animation.gd`):
+  - Signal mới: `foot_planted(foot_side: StringName, intensity: float)`, `weapon_scraped(pos: Vector3)`.
+  - Gắn Call Method track (`TYPE_METHOD`) lên `hard_stop`, `gs/hard_stop`, `gs/slide_brake` (qua `_attach_motion_event_tracks()` có guard `_ensure_method_keys`), và phát nhịp bước chân theo pha mô phỏng (`LOCO_CYCLE_SEC := 0.80`, `RUSH_CYCLE_SEC := 0.48`) với debounce mô phỏng `_foot_cd` (`0.14 s`) / `_scrape_cd` (`0.10 s`).
+- `MotionFx` (`scripts/fx/motion_fx.gd`), `SoundSynth` (`scripts/audio/sound_synth.gd`) & `CombatAudio` (`scripts/audio/combat_audio.gd`):
+  - `MotionFx`: thêm `_step_dust: GPUParticles3D` (`amount = 8`, `lifetime = 0.35`), nối `Animator.foot_planted` (`_on_foot_planted`) và `Animator.weapon_scraped` (`_on_weapon_scraped`).
+  - `SoundSynth`: `static func make_footstep(heavy: bool = false) -> AudioStreamWAV` (`BASE_SEED + 32` / `+ 33`).
+  - `CombatAudio`: nạp sẵn `_footstep_light` & `_footstep_heavy`, nối `Animator.foot_planted` phát trên bus `&"SFX"`.

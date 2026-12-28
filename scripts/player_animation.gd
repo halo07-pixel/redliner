@@ -6,6 +6,14 @@ extends Node
 ## Ngoài ra, hai nút blend có bộ lọc chỉ cho xương ngón tay để nắm tay quanh món đang cầm.
 ## Chỉ đọc trạng thái nhân vật, không điều khiển vật lý (logic vật lý ở player.gd).
 
+signal foot_planted(foot_side: StringName, intensity: float)
+signal weapon_scraped(pos: Vector3)
+
+const STEP_EVENT_DEBOUNCE := 0.14
+const SCRAPE_EVENT_DEBOUNCE := 0.10
+const LOCO_CYCLE_SEC := 0.80
+const RUSH_CYCLE_SEC := 0.48
+
 @export var character: CharacterBody3D
 @export var model: Node3D
 ## Node xoay theo hướng nhân vật, dùng để đo tốc độ rẽ và hướng di chuyển so với mặt.
@@ -51,6 +59,7 @@ const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
 	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk",
 	&"jump_start", &"jump_air", &"jump_land", &"fall", &"get_up", &"get_up_back", &"grip",
+	&"run_start", &"hard_stop", &"pivot_180", &"land_heavy", &"exhausted_idle",
 ]
 ## Clip phép (tùy chọn: thiếu thì bỏ qua lớp phép). Chỉ xương thân trên được ghi đè, chân vẫn đi bộ.
 const SPELL_CLIPS: Array[StringName] = [&"spell_cast", &"spell_hold", &"spell_release"]
@@ -61,7 +70,7 @@ const HIT_CLIP: StringName = &"hit_react"
 ## Clip lăn (tùy chọn): phát đè toàn thân bằng một OneShot khi người chơi lăn.
 const ROLL_CLIP: StringName = &"roll"
 const HEAVY_LIB: StringName = &"gs"
-const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush"]
+const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush", &"HeavyExhaustedIdle"]
 const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
 const HEAVY_SWING_SHOTS: Array[String] = [
 	"Slash1Shot", "Slash2Shot", "Slash3Shot", "JumpSlashShot", "DashSlashShot",
@@ -71,6 +80,8 @@ const HEAVY_DASH_SHOTS: Array[String] = [
 	"DashShot", "BackstepShot", "DoubleDashShot", "SlideBrakeShot",
 ]
 const HEAVY_SKILL_SHOTS: Array[String] = ["SpinShot", "ThrustShot"]
+const TRANSITION_SHOTS: Array[String] = ["RunStartShot", "Pivot180Shot", "HardStopShot", "LandHeavyShot"]
+const HEAVY_TRANSITION_SHOTS: Array[String] = ["HeavyRunStartShot", "HeavyPivot180Shot", "HeavyHardStopShot", "HeavyLandHeavyShot"]
 const SETTLE_IDLE_DELAY := 0.12
 const SETTLE_COOLDOWN := 1.2
 const HEAVY_RUSH_SPEED := 11.5
@@ -83,9 +94,10 @@ const FINGER_NAMES: Array[String] = ["Index", "Middle", "Ring", "Pinky", "Thumb"
 const LOOPING_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"walk_back", &"strafe_left", &"strafe_right",
 	&"turn_left", &"turn_right", &"crouch_idle", &"crouch_walk", &"jump_air", &"grip",
+	&"exhausted_idle",
 ]
 const GROUND_STATES: Array[StringName] = [
-	&"Idle", &"Move", &"CrouchIdle", &"CrouchMove", &"TurnL", &"TurnR",
+	&"Idle", &"Move", &"CrouchIdle", &"CrouchMove", &"TurnL", &"TurnR", &"ExhaustedIdle",
 ]
 
 var _anim_player: AnimationPlayer
@@ -114,6 +126,7 @@ var _heavy: bool = false  # đang cầm đại kiếm
 var _guarding: bool = false
 var _gs_charging: bool = false
 var _rushing: bool = false
+var _exhausted: bool = false
 var _combat: Node = null
 var _had_heavy_action: bool = false
 var _idle_after_combat: float = 0.0
@@ -128,6 +141,10 @@ var _hit_stop_left: float = 0.0
 var _hit_stop_scale: float = 1.0
 var _prev_speed: float = 0.0
 var _attack_index: int = 0
+var _foot_cd: float = 0.0
+var _scrape_cd: float = 0.0
+var _skeleton: Skeleton3D = null
+var _loco_phase: float = 0.0
 
 
 func _ready() -> void:
@@ -191,6 +208,18 @@ func _ready() -> void:
 		character.connect(&"chain_dashed", on_chain_dashed)
 	if character.has_signal(&"slide_braked"):
 		character.connect(&"slide_braked", on_slide_braked)
+	if character.has_signal(&"run_started"):
+		character.connect(&"run_started", on_run_started)
+	if character.has_signal(&"hard_stopped"):
+		character.connect(&"hard_stopped", on_hard_stopped)
+	if character.has_signal(&"pivoted_180"):
+		character.connect(&"pivoted_180", on_pivoted_180)
+	if character.has_signal(&"heavy_landed"):
+		character.connect(&"heavy_landed", on_heavy_landed)
+	if character.has_signal(&"exhausted_changed"):
+		character.connect(&"exhausted_changed", on_exhausted_changed)
+	if character.has_method(&"is_exhausted"):
+		_exhausted = bool(character.call(&"is_exhausted"))
 	_combat = character.get_node_or_null("Combat")
 	if _combat and _combat.has_signal(&"greatsword_combo_ended"):
 		_combat.connect(&"greatsword_combo_ended", on_greatsword_combo_ended)
@@ -199,6 +228,7 @@ func _ready() -> void:
 		attachments.equipped.connect(_on_item_equipped)
 		attachments.unequipped.connect(_on_item_unequipped)
 
+	_attach_motion_event_tracks()
 	_build_tree()
 	if pivot:
 		_prev_yaw = pivot.rotation.y
@@ -214,6 +244,7 @@ func _build_tree() -> void:
 	machine.add_node(&"CrouchMove", _build_crouch_move_node(), Vector2(250, 120))
 	machine.add_node(&"TurnL", _clip(&"turn_left"), Vector2(500, 0))
 	machine.add_node(&"TurnR", _clip(&"turn_right"), Vector2(500, 120))
+	machine.add_node(&"ExhaustedIdle", _clip(&"exhausted_idle"), Vector2(-240, 0))
 	machine.add_node(&"JumpStart", _clip(&"jump_start"), Vector2(0, 260))
 	machine.add_node(&"Air", _clip(&"jump_air"), Vector2(250, 260))
 	machine.add_node(&"Land", _clip(&"jump_land"), Vector2(500, 260))
@@ -228,6 +259,7 @@ func _build_tree() -> void:
 		machine.add_node(&"HeavyGuard", _clip(&"gs/guard"), Vector2(500, -130))
 		machine.add_node(&"HeavyCharge", _clip(&"gs/charge_hold"), Vector2(750, -130))
 		machine.add_node(&"HeavyRush", _with_time_scale(_clip(&"gs/rush")), Vector2(500, -240))
+		machine.add_node(&"HeavyExhaustedIdle", _clip(&"gs/exhausted_idle"), Vector2(-240, -130))
 		ground_states.append_array(HEAVY_STATES)
 
 	# Mặt đất: chuyển qua lại giữa mọi trạng thái
@@ -265,6 +297,23 @@ func _build_tree() -> void:
 	root.connect_node(&"GripLeft", 0, &"GripRight")
 	root.connect_node(&"GripLeft", 1, &"GripClipLeft")
 	var last: StringName = &"GripLeft"
+	var base_transitions: Array = [
+		["RunStart", &"run_start", 0.05, 0.12],
+		["Pivot180", &"pivot_180", 0.04, 0.10],
+		["HardStop", &"hard_stop", 0.05, 0.12],
+		["LandHeavy", &"land_heavy", 0.04, 0.14],
+	]
+	for entry: Array in base_transitions:
+		var shot := AnimationNodeOneShot.new()
+		shot.fadein_time = float(entry[2])
+		shot.fadeout_time = float(entry[3])
+		var shot_name := StringName(String(entry[0]) + "Shot")
+		var clip_node := StringName(String(entry[0]) + "_clip")
+		root.add_node(clip_node, _clip(entry[1]), Vector2(750, 200))
+		root.add_node(shot_name, shot, Vector2(750, 0))
+		root.connect_node(shot_name, 0, last)
+		root.connect_node(shot_name, 1, clip_node)
+		last = shot_name
 	if _has_spell:
 		root.add_node(&"SpellMachine", _build_spell_machine(), Vector2(600, 200))
 		root.add_node(&"Spell", _build_spell_blend(), Vector2(900, 0))
@@ -300,8 +349,14 @@ func _build_tree() -> void:
 		root.connect_node(&"RollShot", 1, &"roll_clip")
 		last = &"RollShot"
 	if _has_heavy:
-		# Settle đặt đầu tiên để mọi đòn/lướt/kỹ năng dễ đè lên; các OneShot sau đè lên OneShot trước khi crossfade.
-		var entries: Array = [["Settle", &"gs/settle", 0.08, 0.14]]
+		# Settle đặt đầu, kế tiếp các transition di chuyển, rồi mới tới đòn/lướt/kỹ năng để hành động chiến đấu luôn ưu tiên.
+		var entries: Array = [
+			["Settle", &"gs/settle", 0.08, 0.14],
+			["HeavyRunStart", &"gs/run_start", 0.05, 0.12],
+			["HeavyPivot180", &"gs/pivot_180", 0.04, 0.10],
+			["HeavyHardStop", &"gs/hard_stop", 0.05, 0.12],
+			["HeavyLandHeavy", &"gs/land_heavy", 0.04, 0.14],
+		]
 		for i in HEAVY_ATTACKS.size():
 			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i], 0.05, 0.2])
 		entries.append_array([
@@ -334,6 +389,7 @@ func _build_tree() -> void:
 	_tree = AnimationTree.new()
 	add_child(_tree)
 	_tree.anim_player = _tree.get_path_to(_anim_player)
+	_tree.root_node = _tree.get_path_to(_anim_player.get_parent())
 	_tree.tree_root = root
 	_tree.active = true
 	_tree.set("parameters/MasterTimeScale/scale", 1.0)
@@ -456,12 +512,15 @@ func _link(machine: AnimationNodeStateMachine, src: StringName, dst: StringName,
 
 # ---------------------------------------------------------------- mỗi khung vật lý
 func _physics_process(delta: float) -> void:
+	_foot_cd = maxf(_foot_cd - delta, 0.0)
+	_scrape_cd = maxf(_scrape_cd - delta, 0.0)
 	_update_hit_stop(delta)
 	_update_yaw_rate(delta)
 	var speed := Vector2(character.velocity.x, character.velocity.z).length()
 	if not _down:
 		_update_state(speed, delta)
 		_update_locomotion(speed)
+		_update_footstep_phase(speed, delta)
 	_update_settle(speed, delta)
 	_update_lean(speed, delta)
 	_update_grip(delta)
@@ -587,13 +646,20 @@ func _update_state(speed: float, delta: float) -> void:
 	elif _heavy and _rushing and not _crouching:
 		wanted = &"HeavyRush"
 	elif _heavy and not _crouching:
-		wanted = &"HeavyMove" if speed > move_threshold else &"HeavyIdle"
-	elif _turn_dir != 0:
-		wanted = &"TurnL" if _turn_dir > 0 else &"TurnR"
+		if speed > move_threshold:
+			wanted = &"HeavyMove"
+		else:
+			wanted = &"HeavyExhaustedIdle" if _exhausted else &"HeavyIdle"
 	elif speed > move_threshold:
 		wanted = &"CrouchMove" if _crouching else &"Move"
+	elif _crouching:
+		wanted = &"CrouchIdle"
+	elif _exhausted:
+		wanted = &"ExhaustedIdle"
+	elif _turn_dir != 0:
+		wanted = &"TurnL" if _turn_dir > 0 else &"TurnR"
 	else:
-		wanted = &"CrouchIdle" if _crouching else &"Idle"
+		wanted = &"Idle"
 	if current != wanted:
 		var travel_path := _playback.get_travel_path()
 		if travel_path.is_empty() or travel_path[travel_path.size() - 1] != wanted:
@@ -715,7 +781,7 @@ func _is_combat_swinging() -> bool:
 func _any_heavy_action_shot_active() -> bool:
 	if _tree == null:
 		return false
-	for shot_list in [HEAVY_SWING_SHOTS, HEAVY_SKILL_SHOTS, HEAVY_DASH_SHOTS]:
+	for shot_list in [HEAVY_SWING_SHOTS, HEAVY_SKILL_SHOTS, HEAVY_DASH_SHOTS, HEAVY_TRANSITION_SHOTS]:
 		for shot_name: String in shot_list:
 			if bool(_tree.get("parameters/%s/active" % shot_name)):
 				return true
@@ -746,7 +812,14 @@ func _trigger_settle() -> void:
 
 
 func _update_settle(speed: float, delta: float) -> void:
-	if not _has_heavy or _tree == null or not _tree.active:
+	if _tree == null or not _tree.active:
+		return
+	if _has_move_input() or _guarding or _gs_charging or _rushing or _crouching or _down \
+			or _flying or not character.is_on_floor():
+		_fade_out_shots(["HardStopShot"])
+		if _has_heavy:
+			_fade_out_shots(["HeavyHardStopShot"])
+	if not _has_heavy:
 		return
 	_settle_cooldown = maxf(_settle_cooldown - delta, 0.0)
 	if bool(_tree.get("parameters/SlideBrakeShot/active")):
@@ -777,6 +850,7 @@ func on_greatsword_swung(step: int) -> void:
 	_mark_heavy_action()
 	_abort_settle()
 	_fade_out_shots(HEAVY_DASH_SHOTS)
+	_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 	for i in HEAVY_SWING_SHOTS.size():
 		var shot_name := HEAVY_SWING_SHOTS[i]
 		var shot := "parameters/%s/request" % shot_name
@@ -811,6 +885,7 @@ func on_greatsword_skill_used(skill_id: int) -> void:
 	_mark_heavy_action()
 	_abort_settle()
 	_fade_out_shots(HEAVY_DASH_SHOTS)
+	_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 	on_swing_cancelled()
 	var shot := "parameters/SpinShot/request" if skill_id == GreatswordSkills.SkillId.WHIRLWIND else "parameters/ThrustShot/request"
 	_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
@@ -831,7 +906,9 @@ func set_guarding(active: bool) -> void:
 		_had_heavy_action = false
 		_idle_after_combat = 0.0
 		_abort_settle()
-		_fade_out_shots(["SlideBrakeShot"])
+		_fade_out_shots(["SlideBrakeShot", "HardStopShot", "LandHeavyShot"])
+		if _has_heavy:
+			_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 		on_swing_cancelled()
 
 
@@ -841,7 +918,9 @@ func set_gs_charging(active: bool) -> void:
 	if active:
 		_idle_after_combat = 0.0
 		_abort_settle()
-		_fade_out_shots(["SlideBrakeShot"])
+		_fade_out_shots(["SlideBrakeShot", "HardStopShot", "LandHeavyShot"])
+		if _has_heavy:
+			_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 		on_swing_cancelled()
 
 
@@ -851,6 +930,9 @@ func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 		_heavy = _has_heavy and item != null and item.two_handed_heavy
 		_had_heavy_action = false
 		_idle_after_combat = 0.0
+		_fade_out_shots(TRANSITION_SHOTS)
+		if _has_heavy:
+			_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 		if not _heavy:
 			_abort_settle()
 			_fade_out_shots(HEAVY_DASH_SHOTS)
@@ -889,9 +971,11 @@ func on_rolled() -> void:
 		_mark_heavy_action()
 		_abort_settle()
 		_fade_out_shots(["DoubleDashShot", "SlideBrakeShot"])
+		_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 		var shot := "BackstepShot" if _roll_backward else "DashShot"
 		_tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 		return
+	_fade_out_shots(TRANSITION_SHOTS)
 	if squash_enabled:
 		_squash = maxf(_squash, squash_roll)
 	if _roll_backward:
@@ -907,6 +991,7 @@ func on_chain_dashed(_dir: Vector3, _step_index: int) -> void:
 	_mark_heavy_action()
 	_abort_settle()
 	_fade_out_shots(["DashShot", "BackstepShot", "SlideBrakeShot"])
+	_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 	var roll_flip = character.get("_roll_flip") if character else 1.0
 	_roll_backward = roll_flip != null and float(roll_flip) < 0.0
 	_roll_left = _anim_player.get_animation(&"gs/double_dash").length if _anim_player.has_animation(&"gs/double_dash") else 0.42
@@ -920,7 +1005,65 @@ func on_slide_braked(_pos: Vector3, _dir: Vector3) -> void:
 	_mark_heavy_action()
 	_abort_settle()
 	_fade_out_shots(["DashShot", "BackstepShot", "DoubleDashShot"])
+	_fade_out_shots(HEAVY_TRANSITION_SHOTS)
 	_tree.set("parameters/SlideBrakeShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `run_started` của Player: bứt chạy từ đứng yên.
+func on_run_started(_dir: Vector3) -> void:
+	if _tree == null or not _tree.active or _down or _crouching or _flying:
+		return
+	_abort_settle()
+	if _heavy and _has_heavy:
+		_fade_out_shots(["HeavyHardStopShot"])
+		_tree.set("parameters/HeavyRunStartShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	else:
+		_fade_out_shots(["HardStopShot"])
+		_tree.set("parameters/RunStartShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `hard_stopped` của Player: phanh gấp từ chạy.
+func on_hard_stopped(_pos: Vector3, _dir: Vector3, _speed: float) -> void:
+	if _tree == null or not _tree.active or _down or _crouching or _flying:
+		return
+	_abort_settle()
+	if _heavy and _has_heavy:
+		_fade_out_shots(["HeavyRunStartShot", "HeavyPivot180Shot"])
+		_tree.set("parameters/HeavyHardStopShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	else:
+		_fade_out_shots(["RunStartShot", "Pivot180Shot"])
+		_tree.set("parameters/HardStopShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `pivoted_180` của Player: đổi hướng 180 độ khi đang chạy.
+func on_pivoted_180(_new_dir: Vector3) -> void:
+	if _tree == null or not _tree.active or _down or _crouching or _flying:
+		return
+	_abort_settle()
+	if _heavy and _has_heavy:
+		_fade_out_shots(["HeavyRunStartShot", "HeavyHardStopShot"])
+		_tree.set("parameters/HeavyPivot180Shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	else:
+		_fade_out_shots(["RunStartShot", "HardStopShot"])
+		_tree.set("parameters/Pivot180Shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `heavy_landed` của Player: đáp đất nặng chống tay/kiếm.
+func on_heavy_landed(_world_pos: Vector3, _fall_speed: float) -> void:
+	if _tree == null or not _tree.active or _down:
+		return
+	_abort_settle()
+	if _heavy and _has_heavy:
+		_fade_out_shots(["HeavyRunStartShot", "HeavyPivot180Shot", "HeavyHardStopShot"])
+		_tree.set("parameters/HeavyLandHeavyShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	else:
+		_fade_out_shots(["RunStartShot", "Pivot180Shot", "HardStopShot"])
+		_tree.set("parameters/LandHeavyShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `exhausted_changed` của Player: chuyển tư thế đứng thở dốc khi cạn thể lực.
+func on_exhausted_changed(is_exhausted: bool) -> void:
+	_exhausted = is_exhausted
 
 
 ## Nối với `rush_changed` của Player: vào chạy bứt thì bỏ phần thu chân của clip lướt.
@@ -952,6 +1095,7 @@ func on_damaged(amount: float, _source: Node) -> void:
 func on_attacked() -> void:
 	if not _has_attack or _heavy or _tree == null or not _tree.active or _down:
 		return
+	_fade_out_shots(["HardStopShot", "LandHeavyShot"])
 	var clip := ATTACK_CLIPS[_attack_index % ATTACK_CLIPS.size()]
 	_attack_index += 1
 	_tree.set("parameters/Attack_%s/request" % clip, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
@@ -987,6 +1131,101 @@ func _on_getting_up(face_down: bool) -> void:
 		_playback.travel(clip)
 
 
+func _attach_motion_event_tracks() -> void:
+	if _anim_player == null or model == null:
+		return
+	_skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var target_path := NodePath("../../Animator")
+	var step_specs: Array = [
+		[&"walk", 0.55],
+		[&"run", 0.95],
+		[&"gs/walk", 0.60],
+		[&"gs/run", 0.95],
+	]
+	for spec: Array in step_specs:
+		var clip_name: StringName = spec[0]
+		if not _anim_player.has_animation(clip_name):
+			continue
+		var anim := _anim_player.get_animation(clip_name)
+		var len_s := maxf(anim.length, 0.1)
+		_ensure_method_keys(anim, target_path, [
+			[len_s * 0.02, &"_on_anim_foot_planted", [&"left", float(spec[1])]],
+			[len_s * 0.52, &"_on_anim_foot_planted", [&"right", float(spec[1])]],
+		])
+	for stop_clip: StringName in [&"hard_stop", &"gs/hard_stop"]:
+		if not _anim_player.has_animation(stop_clip):
+			continue
+		var anim := _anim_player.get_animation(stop_clip)
+		var len_s := maxf(anim.length, 0.1)
+		_ensure_method_keys(anim, target_path, [
+			[minf(0.08, len_s * 0.22), &"_on_anim_foot_planted", [&"right", 1.0]],
+			[minf(0.22, len_s * 0.58), &"_on_anim_foot_planted", [&"left", 0.85]],
+		])
+	if _anim_player.has_animation(&"gs/slide_brake"):
+		var brake_anim := _anim_player.get_animation(&"gs/slide_brake")
+		_ensure_method_keys(brake_anim, target_path, [
+			[0.06, &"_on_anim_weapon_scraped", []],
+			[0.16, &"_on_anim_weapon_scraped", []],
+		])
+
+
+func _ensure_method_keys(anim: Animation, target_path: NodePath, keys: Array) -> void:
+	for i in anim.get_track_count():
+		if anim.track_get_type(i) == Animation.TYPE_METHOD and anim.track_get_path(i) == target_path:
+			return
+	var track := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(track, target_path)
+	for entry: Array in keys:
+		anim.track_insert_key(track, float(entry[0]), {"method": entry[1], "args": entry[2]})
+
+
+func _on_anim_foot_planted(foot_side: StringName, intensity: float) -> void:
+	if _down or _flying or character == null or not character.is_on_floor():
+		return
+	if _foot_cd > 0.0:
+		return
+	_foot_cd = STEP_EVENT_DEBOUNCE
+	foot_planted.emit(foot_side, intensity)
+
+
+func _update_footstep_phase(speed: float, delta: float) -> void:
+	if _flying or not character.is_on_floor() or speed <= move_threshold or _playback == null:
+		_loco_phase = 0.0
+		return
+	var state := _playback.get_current_node()
+	if state != &"Move" and state != &"HeavyMove" and state != &"HeavyRush":
+		return
+	if _any_heavy_action_shot_active() or (_has_roll and bool(_tree.get("parameters/RollShot/active"))):
+		return
+	var min_ref := minf(walk_reference_speed, strafe_reference_speed)
+	var cycle := RUSH_CYCLE_SEC if state == &"HeavyRush" else LOCO_CYCLE_SEC
+	var time_scale := clampf(speed / HEAVY_RUSH_SPEED, 0.7, 1.5) if state == &"HeavyRush" \
+		else (speed / clampf(speed, min_ref, run_reference_speed))
+	var prev := _loco_phase
+	_loco_phase = fposmod(_loco_phase + delta * time_scale / cycle, 1.0)
+	var intensity := clampf(speed / run_reference_speed, 0.5, 1.0)
+	if _loco_phase < prev:
+		_on_anim_foot_planted(&"left", intensity)
+	elif prev < 0.5 and _loco_phase >= 0.5:
+		_on_anim_foot_planted(&"right", intensity)
+
+
+func _on_anim_weapon_scraped() -> void:
+	if _down or _flying or character == null or not character.is_on_floor():
+		return
+	if _scrape_cd > 0.0:
+		return
+	_scrape_cd = SCRAPE_EVENT_DEBOUNCE
+	var pos := character.global_position + Vector3.UP * 0.06
+	if _skeleton:
+		var idx := _skeleton.find_bone(&"Socket_HandRight")
+		if idx >= 0:
+			var xf := _skeleton.global_transform * _skeleton.get_bone_global_pose(idx)
+			pos = xf.origin + xf.basis.y.normalized() * 1.35
+			pos.y = maxf(pos.y, character.global_position.y + 0.05)
+	weapon_scraped.emit(pos)
+
+
 func _on_recovered() -> void:
 	_down = false
 
@@ -1005,6 +1244,9 @@ func is_pure_idle() -> bool:
 		return false
 	if _has_roll and bool(_tree.get("parameters/RollShot/active")):
 		return false
+	for shot_name in TRANSITION_SHOTS:
+		if bool(_tree.get("parameters/%s/active" % shot_name)):
+			return false
 	if _has_attack:
 		for clip in ATTACK_CLIPS:
 			if bool(_tree.get("parameters/Attack_%s/active" % clip)):

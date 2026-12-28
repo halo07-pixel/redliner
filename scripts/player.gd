@@ -15,6 +15,11 @@ signal chain_dashed(dir: Vector3, step_index: int)
 ## Phát khi cú lăn kết thúc (để hiệu ứng dừng vệt và bụi).
 signal roll_ended
 signal slide_braked(pos: Vector3, dir: Vector3)
+signal run_started(dir: Vector3)
+signal hard_stopped(pos: Vector3, dir: Vector3, speed: float)
+signal pivoted_180(new_dir: Vector3)
+signal heavy_landed(world_pos: Vector3, fall_speed: float)
+signal exhausted_changed(is_exhausted: bool)
 ## Đang chạy nước rút thật sự (đang đi và giữ phím sprint). Chỉ phát khi trạng thái đổi.
 signal sprint_changed(is_sprinting: bool)
 ## Vừa chạm đất sau khi rơi nhanh hơn `landing_min_speed` (m/s).
@@ -127,6 +132,17 @@ const CHAIN_DASH_MAX_STEPS := 1
 const DOUBLE_DASH_DURATION := 0.34
 const SLIDE_BRAKE_DURATION := 0.22
 const ROLL_ATTACK_WINDOW := 0.28
+const RUN_START_MIN_SPEED := 3.5
+const RUN_START_COOLDOWN := 0.55
+const HARD_STOP_MIN_SPEED := 4.5
+const HARD_STOP_COOLDOWN := 0.45
+const PIVOT_MIN_SPEED := 4.5
+const PIVOT_MIN_ANGLE_DEG := 135.0
+const PIVOT_COOLDOWN := 0.45
+const HEAVY_LAND_SPEED := 8.0
+const HEAVY_LAND_LOCK := 0.22
+const EXHAUSTED_ENTER_RATIO := 0.20
+const EXHAUSTED_EXIT_RATIO := 0.30
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
@@ -192,6 +208,13 @@ var _slide_brake_left: float = 0.0
 var _slide_brake_speed: float = 0.0
 var _slide_brake_dir: Vector3 = Vector3.ZERO
 var _roll_attack_window_left: float = 0.0
+var _was_idle_for_start: bool = true
+var _run_start_cd: float = 0.0
+var _hard_stop_cd: float = 0.0
+var _peak_horiz_speed: float = 0.0
+var _pivot_cd: float = 0.0
+var _heavy_land_lock_left: float = 0.0
+var _exhausted: bool = false
 var _body_rest_position: Vector3 = Vector3.ZERO
 var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
@@ -228,6 +251,9 @@ func _ready() -> void:
 	var ward_rig := get_node_or_null("WardRig") as WardRig
 	if ward_rig and _barrier:
 		ward_rig.bind(_barrier)
+	if _stamina:
+		_stamina.changed.connect(_on_stamina_changed)
+		_on_stamina_changed(_stamina.current, _stamina.max_stamina)
 	_apply_crouch_shape()
 
 
@@ -269,6 +295,10 @@ func is_slide_braking() -> bool:
 	return _state == State.NORMAL and _slide_brake_left > 0.0
 
 
+func is_exhausted() -> bool:
+	return _exhausted
+
+
 func in_roll_attack_window() -> bool:
 	if _state == State.ROLL:
 		return _state_timer <= ROLL_ATTACK_WINDOW
@@ -306,6 +336,10 @@ func _physics_process(delta: float) -> void:
 	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
 	_flight_wall_cd = maxf(_flight_wall_cd - delta, 0.0)
 	_roll_attack_window_left = maxf(_roll_attack_window_left - delta, 0.0)
+	_run_start_cd = maxf(_run_start_cd - delta, 0.0)
+	_hard_stop_cd = maxf(_hard_stop_cd - delta, 0.0)
+	_pivot_cd = maxf(_pivot_cd - delta, 0.0)
+	_heavy_land_lock_left = maxf(_heavy_land_lock_left - delta, 0.0)
 	if _wall_hold_left > 0.0:
 		if _state == State.FLY:
 			_wall_hold_left -= delta
@@ -375,6 +409,9 @@ func knock_down(auto_recover: bool = true) -> void:
 	_jump_slash_left = 0.0
 	_roll_attack_window_left = 0.0
 	_last_roll_flip = 0.0
+	_heavy_land_lock_left = 0.0
+	_was_idle_for_start = false
+	_peak_horiz_speed = 0.0
 	_cancel_slide_brake()
 	_set_crouching(false)
 	_set_aiming(false)
@@ -392,6 +429,9 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = V
 	_jump_slash_left = 0.0
 	_roll_attack_window_left = 0.0
 	_last_roll_flip = 0.0
+	_heavy_land_lock_left = 0.0
+	_was_idle_for_start = false
+	_peak_horiz_speed = 0.0
 	_cancel_slide_brake()
 	var was_flying := _state == State.FLY
 	if was_flying and _flight:
@@ -464,6 +504,8 @@ func _follow_hips(hips: Vector3) -> void:
 
 func _process_normal(delta: float) -> void:
 	if _jump_slash_left > 0.0:
+		_was_idle_for_start = false
+		_peak_horiz_speed = 0.0
 		_process_jump_slash(delta)
 		return
 	if _action_just_pressed("roll"):
@@ -473,6 +515,8 @@ func _process_normal(delta: float) -> void:
 			return
 
 	if _melee_lock_left > 0.0:
+		_was_idle_for_start = false
+		_peak_horiz_speed = 0.0
 		_process_melee_swing(delta)
 		return
 
@@ -488,16 +532,20 @@ func _process_normal(delta: float) -> void:
 		_cancel_slide_brake()
 		_roll_attack_window_left = 0.0
 		_last_roll_flip = 0.0
+		_heavy_land_lock_left = 0.0
+		_was_idle_for_start = false
+		_peak_horiz_speed = 0.0
 		velocity.y = jump_velocity
 		_jump_buffer_left = 0.0
 		_coyote_left = 0.0
 
 	var input := _move_input()
-	if input.length_squared() >= 0.01 or _crouching or _guarding or _gs_charging or _casting or not is_on_floor() or not _heavy_weapon or _knockback_stun_left > 0.0:
+	var has_input := input.length_squared() >= 0.01
+	if has_input or _crouching or _guarding or _gs_charging or _casting or not is_on_floor() or not _heavy_weapon or _knockback_stun_left > 0.0:
 		_cancel_slide_brake()
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
 	var speed := walk_speed
-	if _gs_charging:
+	if _heavy_land_lock_left > 0.0 or _gs_charging:
 		speed = 0.0
 	elif _guarding:
 		speed = SwordGuard.GUARD_MOVE_SPEED
@@ -517,9 +565,12 @@ func _process_normal(delta: float) -> void:
 		speed = rush_speed
 	_set_sprinting(moving_fast)
 	if _slide_brake_left > 0.0:
+		_was_idle_for_start = false
+		_peak_horiz_speed = 0.0
 		_process_slide_brake(delta)
 		return
-	var target := direction * speed
+	_update_locomotion_cues(direction, speed, has_input)
+	var target := Vector3.ZERO if _heavy_land_lock_left > 0.0 else direction * speed
 
 	var horiz := Vector2(velocity.x, velocity.z)
 	var target_horiz := Vector2(target.x, target.z)
@@ -541,7 +592,7 @@ func _process_normal(delta: float) -> void:
 	elif _aiming or _casting or _guarding or _gs_charging or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001)):
 		# Ngắm / khóa mục tiêu / nạp phép: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
-	elif direction.length_squared() > 0.0001:
+	elif _heavy_land_lock_left <= 0.0 and direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)
 		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-turn_speed * delta))
 
@@ -586,6 +637,7 @@ func set_guarding(active: bool) -> void:
 	if active:
 		_roll_attack_window_left = 0.0
 		_last_roll_flip = 0.0
+		_heavy_land_lock_left = 0.0
 		_cancel_slide_brake()
 		_set_crouching(false)
 		_set_sprinting(false)
@@ -723,12 +775,76 @@ func start_air_plunge() -> bool:
 
 func _track_landing(fall_speed: float) -> void:
 	var on_floor := is_on_floor()
+	var was_plunging := _plunging
 	if on_floor and _plunging:
 		_plunging = false
 		plunge_landed.emit(global_position, maxf(fall_speed, PLUNGE_FALL_SPEED))
-	if on_floor and not _was_on_floor and fall_speed >= landing_min_speed:
-		landed.emit(fall_speed)
+	if on_floor and not _was_on_floor:
+		if not was_plunging and _state == State.NORMAL and fall_speed >= HEAVY_LAND_SPEED:
+			velocity.x *= 0.25
+			velocity.z *= 0.25
+			_heavy_land_lock_left = HEAVY_LAND_LOCK
+			_cancel_slide_brake()
+			_peak_horiz_speed = 0.0
+			heavy_landed.emit(global_position, fall_speed)
+		if fall_speed >= landing_min_speed:
+			landed.emit(fall_speed)
 	_was_on_floor = on_floor
+
+
+func _update_locomotion_cues(direction: Vector3, speed: float, has_input: bool) -> void:
+	var on_floor := is_on_floor()
+	var cur_vel := Vector3(velocity.x, 0.0, velocity.z)
+	var cur_speed := cur_vel.length()
+	var neutral := on_floor and not _crouching and not _guarding and not _gs_charging \
+		and not _casting and not _aiming and _melee_lock_left <= 0.0 \
+		and _heavy_land_lock_left <= 0.0 and _knockback_stun_left <= 0.0
+
+	if on_floor and cur_speed < 0.6 and not has_input:
+		_was_idle_for_start = true
+	if _was_idle_for_start and neutral and not _rushing and has_input \
+			and speed >= walk_speed and speed >= RUN_START_MIN_SPEED and _run_start_cd <= 0.0:
+		_was_idle_for_start = false
+		_run_start_cd = RUN_START_COOLDOWN
+		run_started.emit(direction.normalized())
+	elif not on_floor or cur_speed >= 0.6:
+		_was_idle_for_start = false
+
+	if neutral and has_input and (_heavy_weapon or not _locked) and _pivot_cd <= 0.0 \
+			and cur_speed >= PIVOT_MIN_SPEED and direction.length_squared() > 0.0001:
+		var cur_dir := cur_vel / cur_speed
+		var new_dir := direction.normalized()
+		if rad_to_deg(cur_dir.angle_to(new_dir)) >= PIVOT_MIN_ANGLE_DEG:
+			_pivot_cd = PIVOT_COOLDOWN
+			_peak_horiz_speed = 0.0
+			pivoted_180.emit(new_dir)
+
+	if not on_floor:
+		_peak_horiz_speed = 0.0
+	elif has_input:
+		_peak_horiz_speed = maxf(_peak_horiz_speed, cur_speed)
+	else:
+		if neutral and not is_slide_braking() and _hard_stop_cd <= 0.0 \
+				and cur_speed >= HARD_STOP_MIN_SPEED and _peak_horiz_speed >= HARD_STOP_MIN_SPEED:
+			_hard_stop_cd = HARD_STOP_COOLDOWN
+			_peak_horiz_speed = 0.0
+			hard_stopped.emit(global_position, cur_vel / cur_speed, cur_speed)
+		elif cur_speed < 0.6:
+			_peak_horiz_speed = 0.0
+
+
+func _on_stamina_changed(current: float, maximum: float) -> void:
+	if maximum <= 0.0:
+		return
+	var ratio := current / maximum
+	var next := _exhausted
+	if not _exhausted and ratio < EXHAUSTED_ENTER_RATIO:
+		next = true
+	elif _exhausted and ratio >= EXHAUSTED_EXIT_RATIO:
+		next = false
+	if next != _exhausted:
+		_exhausted = next
+		exhausted_changed.emit(_exhausted)
 
 
 func is_heavy_weapon() -> bool:
@@ -886,6 +1002,9 @@ func _try_roll() -> bool:
 		return false
 	_cancel_slide_brake()
 	_roll_attack_window_left = 0.0
+	_heavy_land_lock_left = 0.0
+	_was_idle_for_start = false
+	_peak_horiz_speed = 0.0
 	_chain_dash_count = 0
 	_is_chain_dashing = false
 	_set_crouching(false)
@@ -1029,6 +1148,9 @@ func begin_flight(_duration: float = 0.0) -> void:
 		return
 	_roll_attack_window_left = 0.0
 	_last_roll_flip = 0.0
+	_heavy_land_lock_left = 0.0
+	_was_idle_for_start = false
+	_peak_horiz_speed = 0.0
 	_chain_dash_count = 0
 	_is_chain_dashing = false
 	_cancel_slide_brake()
@@ -1222,7 +1344,15 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 	_is_chain_dashing = false
 	_roll_attack_window_left = 0.0
 	_last_roll_flip = 0.0
+	_heavy_land_lock_left = 0.0
+	_was_idle_for_start = true
+	_run_start_cd = 0.0
+	_hard_stop_cd = 0.0
+	_peak_horiz_speed = 0.0
+	_pivot_cd = 0.0
 	_cancel_slide_brake()
+	if _stamina:
+		_on_stamina_changed(_stamina.current, _stamina.max_stamina)
 	_collision.disabled = false
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position
