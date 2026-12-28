@@ -71,6 +71,10 @@ const FOV_CHARGE_RELEASE := 6.0
 const RUSH_CAMERA_DROP := 0.25  # camera hạ thấp (m) khi chạy bứt
 const RUSH_DROP_TIME := 0.25
 const BRAKE_SHAKE := Vector2(0.02, 0.15)
+const HARD_STOP_SHAKE_SCALE := 0.8
+const HEAVY_LAND_DUST_RATIO := 0.55
+const HEAVY_LAND_DUST_SCALE := 1.15
+const HEAVY_LAND_SHAKE := Vector2(0.045, 0.25)
 const CHAIN_AFTERIMAGES := 3
 const CHAIN_AFTERIMAGE_INTERVAL := 0.045
 const CHAIN_SHAKE_SCALE := 0.85
@@ -124,6 +128,10 @@ func _ready() -> void:
 		player.connect(&"rush_braked", _on_rush_braked)
 	if player.has_signal(&"slide_braked"):
 		player.connect(&"slide_braked", _on_slide_braked)
+	if player.has_signal(&"hard_stopped"):
+		player.connect(&"hard_stopped", _on_hard_stopped)
+	if player.has_signal(&"pivoted_180"):
+		player.connect(&"pivoted_180", _on_pivoted_180)
 	var combat := player.get_node_or_null(^"Combat")
 	if combat and combat.has_signal(&"greatsword_charge_changed"):
 		combat.connect(&"greatsword_charge_changed", _on_gs_charge_changed)
@@ -131,6 +139,8 @@ func _ready() -> void:
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
 		player.connect(&"landed", _on_landed)
+	if player.has_signal(&"heavy_landed"):
+		player.connect(&"heavy_landed", _on_heavy_landed)
 	if player.has_signal(&"flight_wall_impacted"):
 		player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
 	if health:
@@ -341,6 +351,12 @@ func _on_landed(fall_speed: float) -> void:
 		camera_rig.shake(LAND_SHAKE.x * clampf(fall_speed / LAND_MIN_SPEED, 1.0, 3.0), LAND_SHAKE.y)
 
 
+func _on_heavy_landed(world_pos: Vector3, _fall_speed: float) -> void:
+	_fire_burst(world_pos + Vector3.UP * 0.1, HEAVY_LAND_DUST_RATIO, 0.0, HEAVY_LAND_DUST_SCALE)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(HEAVY_LAND_SHAKE.x, HEAVY_LAND_SHAKE.y)
+
+
 ## Nối với signal `ground_impact` của Boss (khai báo connection trong world.tscn).
 func on_ground_impact(at: Vector3, strength: float) -> void:
 	_emit_impact_burst(at + Vector3.UP * 0.1, strength)
@@ -469,12 +485,21 @@ func _on_slide_braked(pos: Vector3, _dir: Vector3) -> void:
 	_play_brake_fx(pos)
 
 
-func _play_brake_fx(at: Vector3) -> void:
+func _on_hard_stopped(pos: Vector3, _dir: Vector3, _speed: float) -> void:
+	_play_brake_fx(pos, HARD_STOP_SHAKE_SCALE)
+
+
+func _on_pivoted_180(_new_dir: Vector3) -> void:
+	if is_instance_valid(player):
+		_play_dust(player.global_position)
+
+
+func _play_brake_fx(at: Vector3, shake_scale: float = 1.0) -> void:
 	_play_dust(at)
 	var frame := Engine.get_physics_frames()
 	if SHAKE_ENABLED and camera_rig and frame != _last_brake_frame:
 		_last_brake_frame = frame
-		camera_rig.shake(BRAKE_SHAKE.x, BRAKE_SHAKE.y)
+		camera_rig.shake(BRAKE_SHAKE.x * shake_scale, BRAKE_SHAKE.y)
 
 
 func _on_gs_charge_changed(active: bool) -> void:

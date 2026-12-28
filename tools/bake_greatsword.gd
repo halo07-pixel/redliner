@@ -654,6 +654,79 @@ func backstep_lunge_keys() -> Array:
 		[0.42, recoil, 0], [0.55, stance_attack(), 0]]
 
 
+## Bắt đầu chạy từ đứng yên (0,25 s): nhún bật tới trước rồi vào nhịp chạy kéo kiếm.
+func gs_run_start_keys() -> Array:
+	var coil := ak(-0.34, 0.02, -26, -0.70, -30, Vector3(-0.20, 0.09, -0.44), Vector3(0.24, 1.02, -0.18),
+		dq(Vector3(0.26, -0.10, 0.96), FLAT), Vector3(0.75, -0.1, 0.55), Vector3(-0.75, -0.45, -0.35))
+	coil.fr = Vector3(0.30, 0.09, 0.44)
+	var drive := ak(-0.36, -0.10, -16, -0.92, -24, Vector3(-0.18, 0.12, -0.56), Vector3(0.26, 0.84, -0.16),
+		dq(Vector3(0.24, -0.36, 0.90), FLAT), Vector3(0.70, 0.05, 0.65), Vector3(-0.70, -0.45, -0.50))
+	drive.fr = Vector3(0.22, 0.14, 0.58)
+	drive.frp = -0.60
+	var into_run := ak(-0.22, -0.02, -10, -0.72, -26, Vector3(-0.13, 0.10, -0.42), Vector3(0.25, 0.83, -0.14),
+		dq(Vector3(0.24, -0.45, 0.86), FLAT), Vector3(0.70, 0.10, 0.70), Vector3(-0.70, -0.45, -0.60))
+	into_run.fr = Vector3(0.13, 0.12, 0.36)
+	return [[0.0, coil, 0], [0.12, drive, 1], [0.25, into_run, 0]]
+
+
+## Phanh gấp từ chạy (0,38 s): ghì gót trước, xoắn thân giữ thăng bằng với kiếm kéo thấp rồi thu về vai.
+func gs_hard_stop_keys() -> Array:
+	var enter := ak(-0.32, -0.06, -14, -0.72, -26, Vector3(-0.22, 0.09, -0.52), Vector3(0.26, 0.82, -0.14),
+		dq(Vector3(0.28, -0.38, 0.88), FLAT), Vector3(0.75, 0.0, 0.65), Vector3(-0.75, -0.45, -0.50))
+	enter.fr = Vector3(0.32, 0.09, 0.44)
+	var skid := ak(-0.42, 0.08, -48, -0.22, -44, Vector3(-0.30, 0.09, -0.68), Vector3(0.30, 0.78, -0.04),
+		dq(Vector3(0.48, -0.34, 0.81), FLAT), Vector3(0.85, -0.15, 0.45), Vector3(-0.75, -0.45, -0.30))
+	skid.fr = Vector3(0.38, 0.09, 0.40)
+	skid.flp = 0.24
+	var recoil := ak(-0.34, 0.04, -34, -0.42, -36, Vector3(-0.25, 0.09, -0.52), Vector3(0.28, 1.06, -0.06),
+		dq(Vector3(0.44, 0.28, 0.85), FLAT), Vector3(0.85, -0.20, 0.40), Vector3(-0.75, -0.45, -0.25))
+	recoil.fr = Vector3(0.35, 0.09, 0.45)
+	return [[0.0, enter, 0], [0.12, skid, 0], [0.25, recoil, 0], [0.38, stance_attack(), 0]]
+
+
+## Quay đầu 180 độ khi chạy (0,28 s): trụ thấp, vặn hông/vai gắt rồi bung ra hướng ngược lại.
+func gs_pivot_180_keys() -> Array:
+	var plant := ak(-0.36, 0.0, 24, -0.68, 28, Vector3(-0.24, 0.09, -0.48), Vector3(0.28, 0.84, -0.14),
+		dq(Vector3(0.34, -0.30, 0.89), FLAT), Vector3(0.75, -0.05, 0.60), Vector3(-0.75, -0.45, -0.45))
+	plant.fr = Vector3(0.32, 0.09, 0.44)
+	var whip := ak(-0.42, -0.04, -52, -0.78, -64, Vector3(-0.28, 0.09, -0.58), Vector3(0.28, 0.80, -0.18),
+		dq(Vector3(0.42, -0.26, 0.87), FLAT), Vector3(0.80, -0.05, 0.55), Vector3(-0.75, -0.45, -0.45))
+	whip.fr = Vector3(0.38, 0.09, 0.44)
+	var drive_out := ak(-0.28, -0.06, -16, -0.72, -26, Vector3(-0.18, 0.11, -0.48), Vector3(0.25, 0.84, -0.14),
+		dq(Vector3(0.26, -0.38, 0.89), FLAT), Vector3(0.70, 0.05, 0.68), Vector3(-0.70, -0.45, -0.58))
+	drive_out.fr = Vector3(0.20, 0.12, 0.42)
+	return [[0.0, plant, 0], [0.13, whip, 1], [0.28, drive_out, 0]]
+
+
+## Tiếp đất nặng (0,42 s): khuỵu sâu chống kiếm/tay sát sàn (tip_min >= 0,04) rồi đứng dậy về vai.
+func gs_land_heavy_keys() -> Array:
+	var touch := ak(-0.30, 0.0, -24, -0.55, -28, Vector3(-0.24, 0.09, -0.48), Vector3(0.22, 1.04, -0.22),
+		dq(Vector3(0.34, -0.16, 0.93), FLAT), Vector3(0.80, -0.20, 0.45), Vector3(-0.75, -0.45, -0.30))
+	touch.fr = Vector3(0.34, 0.09, 0.44)
+	var brace := ak(-0.52, 0.06, -32, -0.95, -36, Vector3(-0.30, 0.09, -0.54), Vector3(0.24, 0.62, -0.28),
+		dq(Vector3(0.38, -0.32, 0.87), FLAT), Vector3(0.85, -0.15, 0.45), Vector3(-0.75, -0.45, -0.35))
+	brace.fr = Vector3(0.38, 0.09, 0.42)
+	var absorb := ak(-0.48, 0.05, -30, -0.82, -34, Vector3(-0.28, 0.09, -0.52), Vector3(0.24, 0.68, -0.24),
+		dq(Vector3(0.36, -0.28, 0.89), FLAT), Vector3(0.85, -0.15, 0.45), Vector3(-0.75, -0.45, -0.35))
+	absorb.fr = Vector3(0.36, 0.09, 0.44)
+	return [[0.0, touch, 0], [0.12, brace, 1], [0.24, absorb, 0], [0.42, stance_attack(), 0]]
+
+
+## Thở dốc cạn thể lực (1,6 s lặp): khom người chống kiếm phía trước sàn (tip_min >= 0,04), thở sâu.
+func gs_exhausted_idle(t: float) -> Dictionary:
+	var br := sin(TAU * t / 1.6)
+	var br2 := sin(TAU * t / 1.6 - 0.35)
+	var p := ak(-0.22 - 0.015 * br, 0.02, -14, -0.52 - 0.04 * br, -16,
+		Vector3(-0.24, 0.09, -0.36), Vector3(0.06, 1.18 - 0.018 * br2, -0.36),
+		dq(Vector3(-0.04, -0.68, -0.73).normalized(), FLAT),
+		Vector3(0.80, -0.35, 0.25), Vector3(-0.80, -0.35, 0.25))
+	p.fr = Vector3(0.28, 0.09, 0.32)
+	p.home = 0.0
+	var dir := Basis(p.q as Quaternion).y
+	stats.tip = minf(stats.tip, float(p.grip.y) + dir.y * 1.6)
+	return p
+
+
 ## Stylish Settle (0,75 s): từ tư thế kiếm vươn thấp phía trước, vẩy cổ tay xoay nửa vòng dứt kiếm rồi gác lên vai.
 func settle_keys() -> Array:
 	var low_fwd := ak(-0.34, -0.06, -16, -0.60, -12, Vector3(-0.22, 0.09, -0.54), Vector3(0.14, 0.94, -0.44),
@@ -691,7 +764,7 @@ func attack3_keys() -> Array:
 		[0.62, sink, 0], [0.85, sink, 0], [1.14, drag, 0], [1.42, stance_attack(), 0]]
 
 
-func attack_pose(keys: Array, t: float) -> Dictionary:
+func attack_pose(keys: Array, t: float, return_home: bool = true) -> Dictionary:
 	var i := 0
 	while i < keys.size() - 2 and t > keys[i + 1][0]:
 		i += 1
@@ -711,7 +784,7 @@ func attack_pose(keys: Array, t: float) -> Dictionary:
 		out.q = Quaternion(dir, (flat_part + Vector3(0, low, 0)).normalized()) * (out.q as Quaternion)
 	stats.tip = minf(stats.tip, out.grip.y + Basis(out.q as Quaternion).y.y * 1.6)
 	var length: float = keys[-1][0]
-	out.home = 1.0 - smooth((length - t) / 0.3) if t > length - 0.3 else 0.0
+	out.home = (1.0 - smooth((length - t) / 0.3) if t > length - 0.3 else 0.0) if return_home else 0.0
 	if keys == attack1_keys():
 		out.home = maxf(out.home, 1.0 - smooth(t / 0.18))
 	return out
@@ -786,22 +859,29 @@ func _run() -> void:
 	lib.add_animation(&"backstep", bake(0.75, false, func(t: float) -> Dictionary: return sample(back_keys(), t)))
 	stats = {"tip": 9.0, "wrist": 0.0}
 	_wrist_state.clear()
+	lib.add_animation(&"exhausted_idle", bake(1.6, true, func(t: float) -> Dictionary: return gs_exhausted_idle(t), true))
+	print("exhausted_idle tip_min=%.2f wrist_max=%.0f" % [stats.tip, stats.wrist])
+	stats = {"tip": 9.0, "wrist": 0.0}
+	_wrist_state.clear()
 	lib.add_animation(&"spin", bake(0.65, false, func(t: float) -> Dictionary: return spin(t), true))
 	var t_keys := thrust_keys()
 	stats = {"tip": 9.0, "wrist": 0.0}
 	_wrist_state.clear()
 	lib.add_animation(&"thrust", bake(t_keys[-1][0], false, func(t: float) -> Dictionary: return attack_pose(t_keys, t), true))
-	var attacks := [["attack1", attack1_keys()], ["attack2", attack2_keys()], ["attack3", attack3_keys()],
-		["jump_slash", jump_slash_keys()], ["dash_slash", dash_slash_keys()],
-		["slide_brake", slide_brake_keys()], ["double_dash", double_dash_keys()],
-		["roll_attack", roll_attack_keys()], ["backstep_lunge", backstep_lunge_keys()],
-		["settle", settle_keys()]]
+	var attacks := [["attack1", attack1_keys(), true], ["attack2", attack2_keys(), true], ["attack3", attack3_keys(), true],
+		["jump_slash", jump_slash_keys(), true], ["dash_slash", dash_slash_keys(), true],
+		["slide_brake", slide_brake_keys(), true], ["double_dash", double_dash_keys(), true],
+		["roll_attack", roll_attack_keys(), true], ["backstep_lunge", backstep_lunge_keys(), true],
+		["run_start", gs_run_start_keys(), false], ["hard_stop", gs_hard_stop_keys(), true],
+		["pivot_180", gs_pivot_180_keys(), false], ["land_heavy", gs_land_heavy_keys(), true],
+		["settle", settle_keys(), true]]
 	for entry: Array in attacks:
 		var keys: Array = entry[1]
+		var return_home: bool = entry[2]
 		stats = {"tip": 9.0, "wrist": 0.0}
 		_wrist_state.clear()
 		lib.add_animation(StringName(entry[0]),
-				bake(keys[-1][0], false, func(t: float) -> Dictionary: return attack_pose(keys, t), true))
+				bake(keys[-1][0], false, func(t: float) -> Dictionary: return attack_pose(keys, t, return_home), true))
 		print("%s tip_min=%.2f wrist_max=%.0f" % [entry[0], stats.tip, stats.wrist])
 	var err := ResourceSaver.save(lib, OUT)
 	print("bake: ", OUT, " err=", err, " roll_r=", roll_r, " roll_l=", roll_l)

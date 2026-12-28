@@ -30,7 +30,9 @@ var _roll: AudioStreamWAV
 var _heavy_dash: AudioStreamWAV
 var _chain_dash: AudioStreamWAV
 var _slide_brake: AudioStreamWAV
+var _hard_stop: AudioStreamWAV
 var _land: AudioStreamWAV
+var _heavy_land: AudioStreamWAV
 var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
 var _bolt: AudioStreamWAV
@@ -60,7 +62,9 @@ func _ready() -> void:
 	_heavy_dash = SoundSynth.make_heavy_dash()
 	_chain_dash = SoundSynth.make_chain_dash()
 	_slide_brake = SoundSynth.make_slide_brake()
+	_hard_stop = SoundSynth.make_hard_stop()
 	_land = SoundSynth.make_land_thud()
+	_heavy_land = SoundSynth.make_heavy_land()
 	_charge = SoundSynth.make_spell_charge()
 	_beam = SoundSynth.make_spell_beam()
 	_bolt = SoundSynth.make_barrage_bolt()
@@ -107,8 +111,14 @@ func _connect_signals() -> void:
 		if player.has_signal(&"slide_braked"):
 			player.connect(&"slide_braked", func(_pos: Vector3, _dir: Vector3) -> void:
 				_play(_slide_brake, -2.5))
+		if player.has_signal(&"hard_stopped"):
+			player.connect(&"hard_stopped", func(_pos: Vector3, _dir: Vector3, _speed: float) -> void:
+				_play(_hard_stop, -3.5))
 		if player.has_signal(&"landed"):
 			player.connect(&"landed", func(_speed: float) -> void: _play(_land, -4.0))
+		if player.has_signal(&"heavy_landed"):
+			player.connect(&"heavy_landed", func(_pos: Vector3, _speed: float) -> void:
+				_play(_heavy_land, -1.5))
 		if player.has_signal(&"flight_wall_impacted"):
 			player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
 	if spell_caster:

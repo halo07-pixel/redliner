@@ -1,9 +1,32 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`) và Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) đã gộp `main`; Chiều sâu Hành động Đợt 1 (`feature/action-depth-w1`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`), Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) và Chiều sâu Hành động Đợt 1 (`feature/action-depth-w1`) đã gộp `main`; Chiều sâu Hành động Đợt 2 (`feature/action-depth-w2`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Chiều sâu Hành động — Đợt 1: Chuỗi cuối Lăn/Lướt, Đòn nối & Stylish Settle (`feature/action-depth-w1`, chưa gộp `main`)
+## Chiều sâu Hành động — Đợt 2: Chuyển pha Di chuyển, Đáp nặng & Thở dốc (`feature/action-depth-w2`, chưa gộp `main`)
+- **Logic chuyển pha & thể lực cạn (`scripts/player.gd`)**:
+  - Thêm 5 signal: `run_started(dir)`, `hard_stopped(pos, dir, speed)`, `pivoted_180(new_dir)`, `heavy_landed(world_pos, fall_speed)`, `exhausted_changed(is_exhausted)` và helper `is_exhausted() -> bool`.
+  - **Bứt chạy (`run_started`)**: phát từ trạng thái nghỉ (`cur_speed < 0.6` trên sàn) sang di chuyển (`speed >= max(walk_speed, RUN_START_MIN_SPEED := 3.5)`, `RUN_START_COOLDOWN := 0.55 s`).
+  - **Phanh gấp (`hard_stopped`)**: phát ở `NORMAL` trên sàn khi buông phím (`not has_move_input()`, `not is_slide_braking()`, `_peak_horiz_speed` & `cur_speed >= HARD_STOP_MIN_SPEED := 4.5`, `HARD_STOP_COOLDOWN := 0.45 s`), không xung đột `slide_braked`.
+  - **Quay gắt 180° (`pivoted_180`)**: phát khi đổi hướng `>= PIVOT_MIN_ANGLE_DEG := 135.0` ở tốc độ `>= PIVOT_MIN_SPEED := 4.5` (`PIVOT_COOLDOWN := 0.45 s`), giữ nguyên strafe khi khóa mục tiêu bằng gậy và cho phép pivot khi cầm đại kiếm (`not _locked or _heavy_weapon`).
+  - **Đáp đất nặng (`heavy_landed`)**: khi không plunge và `fall_speed >= HEAVY_LAND_SPEED := 8.0`, hãm vận tốc ngang `* 0.25`, khóa đi/chạy `HEAVY_LAND_LOCK := 0.22 s` (hủy ngay bằng `roll` hoặc `guard`), vẫn phát `landed(fall_speed)` cũ.
+  - **Thở dốc (`exhausted_changed`)**: nối `_stamina.changed` với hysteresis `< 20%` vào (`EXHAUSTED_ENTER_RATIO := 0.20`) và `>= 30%` thoát (`EXHAUSTED_EXIT_RATIO := 0.30`).
+- **Hoạt ảnh & `AnimationTree` (`tools/build_player.py`, `assets/characters/player.glb`, `tools/bake_greatsword.gd`, `data/anim/greatsword.tres`, `scripts/player_animation.gd`)**:
+  - `player.glb` (xuất qua `build_player_xbot.py`, Blender 5.3): giữ nguyên `52` xương (+ 6 socket), `49,112` tam giác, tăng lên `29` clip với `run_start` (`0.267 s`), `hard_stop` (`0.400 s`), `pivot_180` (`0.300 s`), `land_heavy` (`0.433 s`), `exhausted_idle` (`1.633 s`, lặp).
+  - `data/anim/greatsword.tres` (`err=0`): thêm 5 clip `gs/run_start` (`0.25 s`, `tip_min=0.11`, `wrist_max=38`), `gs/hard_stop` (`0.38 s`, `tip_min=0.21`, `wrist_max=94`), `gs/pivot_180` (`0.28 s`, `tip_min=0.23`, `wrist_max=37`), `gs/land_heavy` (`0.42 s`, `tip_min=0.11`, `wrist_max=95`), `gs/exhausted_idle` (`1.60 s` lặp, `tip_min=0.07`, `wrist_max=19`).
+  - `PlayerAnimation`: thêm state `ExhaustedIdle` & `HeavyExhaustedIdle` (chọn khi `speed <= move_threshold` và `_exhausted`), thêm 8 OneShot chuyển pha (`RunStartShot`, `Pivot180Shot`, `HardStopShot`, `LandHeavyShot` và 4 bản `Heavy*`), fade out `HardStopShot`/`HeavyHardStopShot` ngay khi có move input, đánh, lướt, đỡ, tụ lực, rush hoặc rời sàn.
+- **FX & Âm thanh (`scripts/fx/motion_fx.gd`, `scripts/audio/sound_synth.gd`, `scripts/audio/combat_audio.gd`)**:
+  - `MotionFx`: nối `hard_stopped` (bụi chân + `BRAKE_SHAKE * 0.8`), `pivoted_180` (bụi chân), `heavy_landed` (`_fire_burst` tỉ lệ `0.55`, scale `1.15` + `HEAVY_LAND_SHAKE = Vector2(0.045, 0.25)`).
+  - `SoundSynth` & `CombatAudio`: thêm `make_hard_stop()` (`0.28 s`, seed `BASE_SEED + 27`, `-3.5 dB`) và `make_heavy_land()` (`0.34 s`, seed `BASE_SEED + 31`, `-1.5 dB`) phát trên bus `SFX`.
+- **Kiểm (`tester` xác thực sau cùng trên `feature/action-depth-w2`)**:
+  - `tests/locomotion_transitions_test.gd` (`--fixed-fps 60`): **PASS (`0 loi`)**.
+  - `run_tests.ps1 -Mode group -Filter anim -ImportAssets -CheckAudio`: `--import` OK, compile **241/241** (`broken: 0`), `unknown bus references: 0`, nhóm `anim`: **1/1 PASS (`16.6s`)**.
+  - `run_tests.ps1 -Mode group -Filter greatsword`: **11/11 PASS (`17.5s`)**.
+  - `run_tests.ps1 -Mode full -Jobs 6`: **100/100 PASS (`failed=0`, `106s`)**, **241/241** compile `broken: 0`, `unknown bus references: 0`.
+  - Đã duyệt 4 ảnh **Forward+ (1280x720)**: `w2_hard_stop.png`, `w2_pivot_180.png`, `w2_heavy_land.png`, `w2_exhausted_idle.png`.
+  - **Còn mở**: CHƯA chơi thử bằng tay, CHƯA đo FPS.
+
+## Chiều sâu Hành động — Đợt 1: Chuỗi cuối Lăn/Lướt, Đòn nối & Stylish Settle (`feature/action-depth-w1`, đã gộp `main`)
 - **Double-Dash (`scripts/player.gd`, `scripts/player_animation.gd`, `scripts/fx/motion_fx.gd`, `scripts/audio/sound_synth.gd`, `scripts/audio/combat_audio.gd`)**:
   - Trong `0.25 s` cuối của `State.ROLL` (`CHAIN_DASH_WINDOW := 0.25`), bấm `roll` (khi không plunge) tiêu hao `CHAIN_DASH_STAMINA := 20.0`, tối đa `CHAIN_DASH_MAX_STEPS := 1` nhịp nối/lần lướt; đặt `DOUBLE_DASH_DURATION := 0.34 s`, tốc độ nền `boost_roll_speed * 1.05` (đại kiếm) hoặc `roll_speed * 1.1` (gậy), làm mới i-frames, giữ hoặc đổi hướng theo `_move_input()`, phát `chain_dashed(dir, step_index)` (không phát `rolled`). Thêm helper `is_chain_dashing()`, `has_move_input()`.
   - `PlayerAnimation` nghe `chain_dashed` kích hoạt `DoubleDashShot` (`gs/double_dash`, `0.42 s`, fadein `0.05` / fadeout `0.16`).

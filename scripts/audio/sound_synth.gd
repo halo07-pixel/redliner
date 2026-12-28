@@ -209,6 +209,38 @@ static func make_slide_brake() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Tiếng phanh gắt 2 nhịp chân: dậm phanh hãm đà + sượt cát đá.
+static func make_hard_stop() -> AudioStreamWAV:
+	var length := 0.28
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 27
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	var p1 := 0.0
+	var p2 := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var n := rng.randf_range(-1.0, 1.0)
+		lp_hi += (n - lp_hi) * lerpf(0.42, 0.16, t)
+		lp_lo += (n - lp_lo) * lerpf(0.14, 0.04, t)
+		var grit := lp_hi - lp_lo * 0.65
+		var s1_t := clampf(t / 0.36, 0.0, 1.0)
+		var s1_env := pow(1.0 - s1_t, 2.1) * minf(float(i) / 18.0, 1.0) if t < 0.36 else 0.0
+		p1 += TAU * lerpf(125.0, 48.0, s1_t) / MIX_RATE
+		var s2_env := 0.0
+		if t >= 0.34:
+			var s2_t := (t - 0.34) / 0.66
+			s2_env = pow(1.0 - s2_t, 1.45) * minf(s2_t / 0.08, 1.0)
+			p2 += TAU * lerpf(105.0, 40.0, s2_t) / MIX_RATE
+		var thud := sin(p1) * 0.42 * s1_env + sin(p2) * 0.52 * s2_env
+		var skid := grit * (0.7 * s1_env + 1.15 * s2_env)
+		samples[i] = (thud + skid) * 0.85
+	return _make_wav(samples)
+
+
 ## Tiếng tiếp đất: thịch trầm + bụi nhẹ.
 static func make_land_thud() -> AudioStreamWAV:
 	var length := 0.16
@@ -225,6 +257,35 @@ static func make_land_thud() -> AudioStreamWAV:
 		phase += TAU * lerpf(95.0, 36.0, t) / MIX_RATE
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.12
 		samples[i] = (sin(phase) * 0.8 + lp * 0.5) * env
+	return _make_wav(samples)
+
+
+## Tiếng tiếp đất nặng: sub-bass dội sâu + sỏi đá văng nhẹ.
+static func make_heavy_land() -> AudioStreamWAV:
+	var length := 0.34
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 31
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p_sub := 0.0
+	var p_body := 0.0
+	var grit_p := 0.0
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 28.0, 1.0)
+		var env := pow(1.0 - t, 1.85) * attack
+		p_sub += TAU * lerpf(110.0, 26.0, pow(t, 0.55)) / MIX_RATE
+		p_body += TAU * lerpf(180.0, 44.0, pow(t, 0.7)) / MIX_RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		lp_hi += (n - lp_hi) * lerpf(0.50, 0.12, t)
+		lp_lo += (n - lp_lo) * lerpf(0.16, 0.04, t)
+		grit_p += TAU * lerpf(42.0, 18.0, t) / MIX_RATE
+		var grit := (lp_hi - lp_lo * 0.5) * (0.72 + 0.28 * sin(grit_p))
+		var thud := sin(p_sub) * 0.76 + sin(p_body) * 0.28
+		samples[i] = (thud + grit * 0.72) * env * 0.88
 	return _make_wav(samples)
 
 
