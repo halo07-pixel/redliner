@@ -710,46 +710,66 @@ def key_poses(arm_obj, name, keys):
 
 
 # ---------------------------------------------------------------- chu kỳ đi/chạy
-# Mốc cong theo pha của MỘT chân: 0 = chạm gót, ~0.6 = rời mũi chân, rồi vung chân.
-WALK_KNEE = [(0, .06), (.12, .24), (.30, .06), (.50, .22), (.62, .62), (.72, 1.0), (.85, .50), (1, .06)]
-WALK_FOOT = [(0, .15), (.12, 0.0), (.35, 0.0), (.50, -.20), (.60, -.45), (.70, -.20), (.85, .05), (1, .15)]
-WALK_TOE = [(0, 0), (.40, 0), (.55, .40), (.62, .50), (.72, .10), (.85, 0), (1, 0)]
+# Mốc cong theo pha của MỘT chân:
+#   0.00 = heel-strike (chạm gót, gối hơi chùng đón lực)
+#   0.10..0.34 = foot-flat (bàn chân đặt phẳng, gối duỗi dần qua mid-stance)
+#   0.38..0.54 = heel-off (nhấc gót, mũi chân bẻ lên giữ điểm tựa không trượt)
+#   0.56..0.62 = toe-off (rời mũi chân)
+#   0.64..0.98 = swing (gập gối vung chân qua mặt sàn, duỗi cổ chân chuẩn bị chạm gót)
+WALK_KNEE = [(0, .07), (.12, .26), (.32, .08), (.48, .22), (.60, .64), (.73, 1.0), (.87, .46), (1, .07)]
+WALK_FOOT = [(0, .24), (.09, 0.0), (.34, 0.0), (.48, -.22), (.58, -.48), (.68, -.22), (.86, .10), (1, .24)]
+WALK_TOE = [(0, 0.0), (.34, 0.0), (.48, .36), (.58, .54), (.68, .12), (.82, 0.0), (1, 0.0)]
+
+# Chạy lùi: khuỵu gối vung ra sau -> chạm mũi chân (toe-first) -> hạ gót (foot-flat) -> đẩy mũi chân ra trước
+BACK_KNEE = [(0, .22), (.14, .18), (.32, .12), (.48, .34), (.64, .72), (.78, .66), (.90, .38), (1, .22)]
+BACK_FOOT = [(0, -.26), (.12, 0.0), (.36, 0.0), (.48, .16), (.58, .28), (.72, -.06), (.88, -.24), (1, -.26)]
+BACK_TOE = [(0, .28), (.12, 0.0), (.38, 0.0), (.52, .32), (.64, .10), (.82, .18), (1, .28)]
 
 WALK = dict(
-    swing=0.62, h0=0.15, knee=0.95, foot=1.0, arm=0.45, elbow=0.15, elbow_gain=0.25, spread=0.14,
-    lean=0.04, pel_yaw=0.10, pel_tilt=0.035, sway=0.022, ground=1.0, flight=0.0, fist=0.0,
+    swing=0.58, h0=0.14, knee=0.92, foot=1.0, arm=0.44, elbow=0.18, elbow_gain=0.26, spread=0.14,
+    lean=0.05, pel_yaw=0.13, pel_tilt=0.042, sway=0.022, ground=1.0, flight=0.0, fist=0.0,
     knee_k=WALK_KNEE, foot_k=WALK_FOOT, toe_k=WALK_TOE,
 )
 RUN = dict(
-    swing=1.00, h0=0.10, knee=1.35, foot=1.0, arm=0.85, elbow=0.95, elbow_gain=0.35, spread=0.22,
-    lean=0.20, pel_yaw=0.16, pel_tilt=0.03, sway=0.014, ground=0.80, flight=0.035, fist=0.5,
-    knee_k=[(0, .18), (.10, .42), (.25, .14), (.42, .50), (.60, 1.0), (.78, .72), (.92, .36), (1, .18)],
-    foot_k=[(0, 0.0), (.15, -.05), (.30, -.30), (.40, -.50), (.60, -.10), (.80, .05), (1, 0.0)],
-    toe_k=[(0, 0), (.30, .20), (.40, .50), (.50, .20), (.60, 0), (1, 0)],
+    swing=0.98, h0=0.10, knee=1.35, foot=1.0, arm=0.86, elbow=0.98, elbow_gain=0.36, spread=0.22,
+    lean=0.22, pel_yaw=0.19, pel_tilt=0.036, sway=0.014, ground=0.80, flight=0.036, fist=0.55,
+    knee_k=[(0, .18), (.10, .44), (.24, .16), (.40, .52), (.58, 1.0), (.76, .74), (.90, .38), (1, .18)],
+    foot_k=[(0, .10), (.12, 0.0), (.26, -.24), (.38, -.52), (.56, -.12), (.78, .08), (1, .10)],
+    toe_k=[(0, 0), (.26, .24), (.38, .54), (.50, .18), (.62, 0), (1, 0)],
 )
 # Đi khom: đùi và gối co sẵn, thân cúi, hông lùi ra sau
 CROUCH = dict(
-    swing=0.35, h0=0.15, knee=0.55, foot=0.5, arm=0.25, elbow=0.55, elbow_gain=0.20, spread=0.20,
-    lean=0.55, pel_yaw=0.08, pel_tilt=0.03, sway=0.025, ground=1.0, flight=0.0, fist=0.0,
+    swing=0.34, h0=0.14, knee=0.55, foot=0.55, arm=0.24, elbow=0.55, elbow_gain=0.20, spread=0.20,
+    lean=0.55, pel_yaw=0.09, pel_tilt=0.032, sway=0.024, ground=1.0, flight=0.0, fist=0.0,
     th_base=0.75, flex_base=1.30, pel_back=0.10,
     knee_k=WALK_KNEE, foot_k=WALK_FOOT, toe_k=WALK_TOE,
 )
-# Bước tại chỗ (xoay người): chân nhấc lên hạ xuống, gần như không tiến
+# Bước tại chỗ (xoay người): nhấc gót và gối rõ nhịp, gần như không tiến
 STEP = dict(
-    swing=0.22, h0=0.0, knee=0.9, foot=0.4, arm=0.15, elbow=0.2, elbow_gain=0.1, spread=0.16,
-    lean=0.02, pel_yaw=0.05, pel_tilt=0.02, sway=0.01, ground=1.0, flight=0.0, fist=0.0,
-    knee_k=WALK_KNEE, foot_k=WALK_FOOT, toe_k=WALK_TOE,
+    swing=0.18, h0=0.0, knee=0.95, foot=0.55, arm=0.14, elbow=0.22, elbow_gain=0.10, spread=0.16,
+    lean=0.03, pel_yaw=0.07, pel_tilt=0.025, sway=0.012, ground=1.0, flight=0.0, fist=0.0,
+    knee_k=[(0, .06), (.14, .16), (.35, .06), (.52, .30), (.66, .85), (.80, .55), (1, .06)],
+    foot_k=[(0, .08), (.14, 0.0), (.36, 0.0), (.52, -.28), (.66, -.18), (.84, .06), (1, .08)],
+    toe_k=WALK_TOE,
 )
 # Đi ngang: hông dạng chân sang bên (th là góc dạng, không phải vung ra trước)
 STRAFE = dict(
-    swing=0.52, h0=0.30, knee=0.60, foot=0.0, arm=0.12, elbow=0.18, elbow_gain=0.0, spread=0.18,
-    lean=0.02, pel_yaw=0.05, pel_tilt=0.0, sway=0.0, ground=1.0, flight=0.0, fist=0.0,
+    swing=0.46, h0=0.28, knee=0.62, foot=0.35, arm=0.16, elbow=0.24, elbow_gain=0.10, spread=0.18,
+    lean=0.04, pel_yaw=0.07, pel_tilt=0.028, sway=0.016, ground=1.0, flight=0.0, fist=0.0,
     knee_k=WALK_KNEE, foot_k=WALK_FOOT, toe_k=WALK_TOE,
+)
+BACK = dict(
+    swing=0.46, h0=-0.12, knee=0.82, foot=0.95, arm=0.30, elbow=0.32, elbow_gain=0.16, spread=0.16,
+    lean=0.08, pel_yaw=0.10, pel_tilt=0.032, sway=0.018, ground=1.0, flight=0.0, fist=0.10,
+    th_base=-0.06, flex_base=0.10, pel_back=0.03,
+    knee_k=BACK_KNEE, foot_k=BACK_FOOT, toe_k=BACK_TOE,
 )
 
 
 def leg_state(cfg, p):
-    th = cfg.get("th_base", 0.0) + cfg["swing"] * (cfg["h0"] + (1.0 - cfg["h0"]) * cos(p))
+    # Pha tựa (0..0.5) kéo chân đều hơn cos thuần để giảm trượt bàn chân trên sàn
+    c = cos(p) + 0.08 * sin(2 * p)
+    th = cfg.get("th_base", 0.0) + cfg["swing"] * (cfg["h0"] + (1.0 - abs(cfg["h0"])) * c)
     flex = cfg.get("flex_base", 0.0) + cfg["knee"] * curve(cfg["knee_k"], p)
     phi = cfg["foot"] * curve(cfg["foot_k"], p)
     toe = curve(cfg["toe_k"], p)
@@ -758,28 +778,36 @@ def leg_state(cfg, p):
 
 
 def upper_body(out, cfg, t, pel):
-    out["Hips"] = (0.0, pel, cfg["pel_tilt"] * sin(t))
-    # Ngực xoay ngược hông và trễ nhẹ (lệch pha vai-hông), thân hơi nghiêng bù khi hông nghiêng,
-    # đầu giữ ổn định (triệt tiêu phần lớn xoay của thân) và nảy nhẹ theo nhịp bước.
-    sh = cfg["pel_yaw"] * cos(t - 0.06)
-    out["Spine"] = (-cfg["lean"] * 0.6 + 0.012 * cos(2 * t), -0.45 * pel - 0.20 * sh,
-                    -0.5 * cfg["pel_tilt"] * sin(t))
-    out["Chest"] = (-cfg["lean"] * 0.4 + 0.010 * cos(2 * t - 0.2), -0.35 * pel - 0.55 * sh,
-                    -0.4 * cfg["pel_tilt"] * sin(t))
-    out["Head"] = (cfg["lean"] * 0.9 - 0.012 * cos(2 * t - 0.3), 0.55 * pel + 0.35 * sh,
-                   0.5 * cfg["pel_tilt"] * sin(t))
+    tilt = cfg["pel_tilt"] * sin(t)
+    out["Hips"] = (0.0, pel, tilt)
+    # Xoắn bù trừ nhiều tầng Hips <-> Spine <-> Chest với độ trễ pha tăng dần lên trên;
+    # đầu ổn định theo hướng nhìn và nhún nhẹ theo nhịp bước.
+    sh_sp = cfg["pel_yaw"] * cos(t - 0.05)
+    sh_ch = cfg["pel_yaw"] * cos(t - 0.10)
+    sh_hd = cfg["pel_yaw"] * cos(t - 0.13)
+    out["Spine"] = (-cfg["lean"] * 0.58 + 0.014 * cos(2 * t), -0.52 * pel - 0.28 * sh_sp, -0.55 * tilt)
+    out["Chest"] = (-cfg["lean"] * 0.42 + 0.012 * cos(2 * t - 0.22), -0.42 * pel - 0.68 * sh_ch, -0.45 * tilt)
+    out["Neck"] = (cfg["lean"] * 0.30 - 0.008 * cos(2 * t - 0.28), 0.32 * pel + 0.28 * sh_hd, 0.25 * tilt)
+    out["Head"] = (cfg["lean"] * 0.65 - 0.010 * cos(2 * t - 0.34), 0.62 * pel + 0.52 * sh_hd, 0.35 * tilt)
     out["fist_L"] = out["fist_R"] = cfg["fist"]
 
 
 def swing_arms(out, cfg, t):
     for side, sgn in (("L", 1), ("R", -1)):
-        sw = -sgn * cfg["arm"] * cos(t - 0.05)  # tay đánh ngược chân, trễ nhẹ
-        out[f"Clavicle_{side}"] = (0.14 * sw, 0.0, -sgn * 0.03 * max(0.0, sw))
-        out[f"UpperArm_{side}"] = (sw, 0.0, -sgn * (cfg["spread"] + 0.10 * max(0.0, sw) / max(cfg["arm"], 1e-6)))
-        out[f"UpperArmTwist_{side}"] = (0.0, sgn * 0.06 * sw, 0.0)
-        out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw), 0.0, 0.0)
-        out[f"ForearmTwist_{side}"] = (0.0, sgn * 0.08 * sw, 0.0)
-        out[f"Hand_{side}"] = (0.25 * sw, 0.0, 0.0)
+        # Độ trễ lan truyền dọc chuỗi: Clavicle -> UpperArm -> UpperArmTwist -> LowerArm -> ForearmTwist -> Hand
+        sw_cl = -sgn * cfg["arm"] * cos(t - 0.04)
+        sw = -sgn * cfg["arm"] * cos(t - 0.07)
+        sw_tw = -sgn * cfg["arm"] * cos(t - 0.10)
+        sw_lo = -sgn * cfg["arm"] * cos(t - 0.12)
+        sw_ft = -sgn * cfg["arm"] * cos(t - 0.15)
+        sw_hd = -sgn * cfg["arm"] * cos(t - 0.17)
+        arm_ref = max(cfg["arm"], 1e-6)
+        out[f"Clavicle_{side}"] = (0.16 * sw_cl, 0.04 * sw_cl, -sgn * 0.035 * max(0.0, sw_cl))
+        out[f"UpperArm_{side}"] = (sw, 0.0, -sgn * (cfg["spread"] + 0.11 * max(0.0, sw) / arm_ref))
+        out[f"UpperArmTwist_{side}"] = (0.0, sgn * 0.11 * sw_tw, 0.0)
+        out[f"LowerArm_{side}"] = (cfg["elbow"] + cfg["elbow_gain"] * max(0.0, sw_lo), 0.0, 0.0)
+        out[f"ForearmTwist_{side}"] = (0.0, sgn * 0.14 * sw_ft, 0.0)
+        out[f"Hand_{side}"] = (0.26 * sw_hd, 0.0, 0.0)
 
 
 def gait(t, cfg):
@@ -789,7 +817,7 @@ def gait(t, cfg):
     bounce = cfg["flight"] * (0.5 + 0.5 * cos(2 * (t - 0.15)))  # chỉ có khi chạy (pha bay)
     pel = cfg["pel_yaw"] * cos(t)
     # nhịp nhún hông hai lần mỗi chu kỳ (hấp thụ lực chạm chân) cộng vào đường chạm đất
-    cushion = 0.006 * cfg["ground"] * (1.0 - cfg["flight"] * 10) * (0.5 - 0.5 * cos(2 * t))
+    cushion = 0.007 * cfg["ground"] * (1.0 - cfg["flight"] * 10) * (0.5 - 0.5 * cos(2 * t))
     out = {"loc:Hips": (cfg["sway"] * sin(t), drop + bounce - cushion, cfg.get("pel_back", 0.0))}
     upper_body(out, cfg, t, pel)
     for side in ("L", "R"):
@@ -802,32 +830,79 @@ def gait(t, cfg):
     return out
 
 
+def gait_back(t):
+    """Đi lùi chủ động: trọng tâm hạ nhẹ, gối khuỵu trước khi đặt mũi chân ra sau, thân giữ thăng bằng."""
+    cfg = BACK
+    legs = {
+        "L": leg_state(cfg, t % 1.0),
+        "R": leg_state(cfg, (t + 0.5) % 1.0),
+    }
+    # Đảo dấu góc đùi để vung ra sau ở pha đặt chân
+    legs_back = {}
+    for side, (th, flex, phi, toe, _) in legs.items():
+        th_b = -th
+        lift_b = (LEG_UP + LEG_LO) - LEG_UP * math.cos(th_b) - LEG_LO * math.cos(th_b - flex)
+        legs_back[side] = (th_b, flex, phi, toe, lift_b)
+    drop = -min(legs_back["L"][4], legs_back["R"][4]) * cfg["ground"] - 0.018
+    cushion = 0.007 * (0.5 - 0.5 * cos(2 * t))
+    pel = -cfg["pel_yaw"] * cos(t)
+    out = {"loc:Hips": (cfg["sway"] * sin(t), drop - cushion, cfg["pel_back"])}
+    upper_body(out, cfg, t, pel)
+    for side in ("L", "R"):
+        th_b, flex, phi, toe, _ = legs_back[side]
+        out[f"UpperLeg_{side}"] = (th_b, 0.0, 0.0)
+        out[f"LowerLeg_{side}"] = (-flex, 0.0, 0.0)
+        out[f"Foot_{side}"] = (phi - th_b + flex, 0.0, 0.0)
+        out[f"Toe_{side}"] = (toe, 0.0, 0.0)
+    swing_arms(out, cfg, t)
+    return out
+
+
 def strafe(t, direction):
     """Đi ngang. direction=+1 sang phải của nhân vật (+X), -1 sang trái."""
     cfg = STRAFE
     legs = {"L": leg_state(cfg, t % 1.0), "R": leg_state(cfg, (t + 0.5) % 1.0)}
-    drop = -min(legs["L"][4], legs["R"][4])
-    out = {"loc:Hips": (0.0, drop, 0.0)}
-    upper_body(out, cfg, t, cfg["pel_yaw"] * cos(t))
+    drop = -min(legs["L"][4], legs["R"][4]) - 0.012
+    cushion = 0.008 * (0.5 - 0.5 * cos(2 * t))
+    pel = cfg["pel_yaw"] * cos(t) + direction * 0.14
+    out = {"loc:Hips": (direction * 0.016 * sin(t), drop - cushion, 0.0)}
+    upper_body(out, cfg, t, pel)
+    # Bù nghiêng thân trên ngược hướng bước ngang để giữ trọng tâm ổn định
+    tilt_comp = -direction * 0.045
+    sp = out["Spine"]
+    ch = out["Chest"]
+    hd = out["Head"]
+    out["Spine"] = (sp[0], sp[1], sp[2] + tilt_comp * 0.55)
+    out["Chest"] = (ch[0], ch[1], ch[2] + tilt_comp * 0.45)
+    out["Head"] = (hd[0], hd[1], hd[2] - tilt_comp * 0.65)
     for side in ("L", "R"):
-        th, flex, _, toe, _ = legs[side]
-        out[f"UpperLeg_{side}"] = (0.0, 0.0, -direction * th)  # dạng chân sang bên
-        out[f"LowerLeg_{side}"] = (-flex * 0.8, 0.0, 0.0)
-        out[f"Foot_{side}"] = (0.15 * flex, direction * th * 0.9, 0.0)  # giữ bàn chân phẳng
-        out[f"Toe_{side}"] = (toe * 0.5, 0.0, 0.0)
+        th, flex, phi, toe, _ = legs[side]
+        out[f"UpperLeg_{side}"] = (0.06, direction * 0.08, -direction * th)
+        out[f"LowerLeg_{side}"] = (-flex * 0.82, 0.0, 0.0)
+        out[f"Foot_{side}"] = (0.18 * flex + 0.25 * phi, direction * th * 0.88, 0.0)
+        out[f"Toe_{side}"] = (toe * 0.55, 0.0, 0.0)
     swing_arms(out, cfg, t)
     return out
 
 
 def turn_in_place(t, direction):
-    """Xoay người tại chỗ: bước chân tại chỗ, hông và đầu dẫn hướng. direction=+1 là quay sang trái."""
+    """Xoay người tại chỗ: nhấc gót/bước trụ rõ nhịp, đầu và ngực dẫn hướng. direction=+1 quay trái."""
     out = gait(t, STEP)
+    # Xoay trụ theo nhịp 2 bước: chân L đặt/nhấc ở t~0.15, chân R ở t~0.65
+    pivot_yaw = direction * 0.12 * sin(t)
     hy = out["Hips"]
-    out["Hips"] = (hy[0], hy[1] + direction * 0.20, hy[2])
+    out["Hips"] = (hy[0], hy[1] + direction * 0.18 + pivot_yaw, hy[2])
     sp = out["Spine"]
     out["Spine"] = (sp[0], sp[1] + direction * 0.10, sp[2])
+    ch = out["Chest"]
+    out["Chest"] = (ch[0], ch[1] + direction * 0.08, ch[2])
     hd = out["Head"]
-    out["Head"] = (hd[0], hd[1] + direction * 0.25, hd[2])
+    out["Head"] = (hd[0], hd[1] + direction * 0.24, hd[2])
+    # Xoay bàn chân theo nhịp nhấc gót (Foot_L trụ nửa đầu, Foot_R trụ nửa sau)
+    for side, phase in (("L", t), ("R", (t + 0.5) % 1.0)):
+        f = out[f"Foot_{side}"]
+        step_lift = max(0.0, sin(phase))
+        out[f"Foot_{side}"] = (f[0] - 0.12 * step_lift, f[1] + direction * 0.16 * step_lift, f[2])
     return out
 
 
@@ -852,25 +927,38 @@ def crouch_idle(t):
 
 
 def idle_pose(t):
-    breathe = sin(t)
+    """Tư thế contrapposto có trọng lượng: trụ nhẹ chân phải (+X / _L), gối chùng tự nhiên,
+    hông xoay/nghiêng 3-4°, vai bù trừ ngược chiều, nhịp thở ngực-vai-cổ tay lệch pha."""
+    br_chest = sin(t)
+    br_sh = sin(t - 0.16)
+    br_wrist = sin(t - 0.32)
+    # Chân phải (+X, xương _L) chịu lực: hông dịch nhẹ sang +X (~1.8cm), nghiêng ~3.5° (0.06 rad)
+    hip_yaw = -0.055 + 0.010 * sin(t)
+    hip_tilt = 0.060 + 0.010 * sin(t + 0.25)
+    th_r, flex_r = 0.04, 0.07   # chân trụ (+X, _L): gối hơi chùng, không khóa thẳng
+    th_l, flex_l = 0.12, 0.18   # chân thả (-X, _R): chùng nhẹ, thả lỏng
+    lift_r = (LEG_UP + LEG_LO) - LEG_UP * math.cos(th_r) - LEG_LO * math.cos(th_r - flex_r)
     out = {
-        "loc:Hips": (0.008 * sin(t + 0.25), -0.004 * (1 - cos(t)) / 2.0, 0.0),
-        "Hips": (0.0, 0.015 * sin(t), 0.020 * sin(t + 0.25)),
-        "Spine": (-0.012 * breathe, -0.01 * sin(t), -0.012 * sin(t + 0.25)),
-        "Chest": (-0.03 * breathe, -0.015 * sin(t), -0.010 * sin(t + 0.25)),
-        "Neck": (0.012 * sin(t - 0.18), 0.0, 0.0),
-        "Head": (0.025 * sin(t - 0.28) + 0.01, 0.05 * sin(t + 0.3), 0.008 * sin(t + 0.25)),
-        "UpperLeg_L": (0.02 * sin(t + 0.25), 0.0, 0.0),
-        "UpperLeg_R": (-0.02 * sin(t + 0.25), 0.0, 0.0),
-        "LowerLeg_L": (-0.04 - 0.03 * max(0.0, sin(t)), 0.0, 0.0),
-        "LowerLeg_R": (-0.04 - 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
-        "Foot_L": (0.04 + 0.03 * max(0.0, sin(t)), 0.0, 0.0),
-        "Foot_R": (0.04 + 0.03 * max(0.0, -sin(t)), 0.0, 0.0),
+        "loc:Hips": (0.018 + 0.005 * sin(t + 0.25), -lift_r - 0.003 * (1.0 - cos(t)) * 0.5, 0.0),
+        "Hips": (0.0, hip_yaw, hip_tilt),
+        "Spine": (-0.010 * br_chest, -0.55 * hip_yaw, -0.55 * hip_tilt),
+        "Chest": (-0.028 * br_chest, -0.45 * hip_yaw, -0.45 * hip_tilt),
+        "Neck": (0.010 * br_sh, 0.30 * hip_yaw, 0.25 * hip_tilt),
+        "Head": (0.022 * br_wrist + 0.01, 0.65 * hip_yaw + 0.03 * sin(t + 0.3), 0.35 * hip_tilt),
+        "UpperLeg_L": (th_r, 0.02, -0.03),
+        "UpperLeg_R": (th_l, -0.04, 0.05),
+        "LowerLeg_L": (-flex_r - 0.015 * max(0.0, sin(t)), 0.0, 0.0),
+        "LowerLeg_R": (-flex_l - 0.020 * max(0.0, -sin(t)), 0.0, 0.0),
+        "Foot_L": (flex_r - th_r + 0.015 * max(0.0, sin(t)), 0.0, 0.03),
+        "Foot_R": (flex_l - th_l + 0.020 * max(0.0, -sin(t)), 0.0, -0.04),
     }
     for side, sgn in (("L", 1), ("R", -1)):
-        out[f"UpperArm_{side}"] = (0.02 * sgn * sin(t + 0.4), 0.0, -sgn * (0.22 + 0.012 * breathe))
-        out[f"LowerArm_{side}"] = (0.10 + 0.02 * breathe, 0.0, 0.0)
-        out[f"Hand_{side}"] = (0.05, 0.0, 0.0)
+        out[f"Clavicle_{side}"] = (0.02 * br_sh, 0.0, -sgn * (0.02 + 0.012 * br_sh))
+        out[f"UpperArm_{side}"] = (0.02 * sgn * br_sh, 0.0, -sgn * (0.20 + 0.014 * br_sh))
+        out[f"UpperArmTwist_{side}"] = (0.0, sgn * 0.03 * br_sh, 0.0)
+        out[f"LowerArm_{side}"] = (0.14 + 0.022 * br_sh, 0.0, 0.0)
+        out[f"ForearmTwist_{side}"] = (0.0, sgn * 0.04 * br_wrist, 0.0)
+        out[f"Hand_{side}"] = (0.05 + 0.025 * br_wrist, 0.0, 0.0)
     return out
 
 
@@ -1173,16 +1261,16 @@ def roll_actions(arm_obj):
 def build_animations(arm_obj):
     actions = [
         key_cycle(arm_obj, "idle", 90, idle_pose),
-        key_cycle(arm_obj, "walk", 20, lambda t: gait(t, WALK)),
-        key_cycle(arm_obj, "run", 20, lambda t: gait(t, RUN)),
-        # đi lùi: chu kỳ đi bộ phát ngược pha
-        key_cycle(arm_obj, "walk_back", 20, lambda t: gait((1.0 - t) % 1.0, dict(WALK, lean=-0.02))),
-        key_cycle(arm_obj, "strafe_right", 20, lambda t: strafe(t, 1)),
-        key_cycle(arm_obj, "strafe_left", 20, lambda t: strafe(t, -1)),
-        key_cycle(arm_obj, "turn_left", 20, lambda t: turn_in_place(t, 1)),
-        key_cycle(arm_obj, "turn_right", 20, lambda t: turn_in_place(t, -1)),
+        key_cycle(arm_obj, "walk", 24, lambda t: gait(t, WALK)),
+        key_cycle(arm_obj, "run", 24, lambda t: gait(t, RUN)),
+        # đi lùi chủ động bằng gait_back(t), cùng chu kỳ 24 khung (0.80 s) để sync BlendSpace2D
+        key_cycle(arm_obj, "walk_back", 24, gait_back),
+        key_cycle(arm_obj, "strafe_right", 24, lambda t: strafe(t, 1)),
+        key_cycle(arm_obj, "strafe_left", 24, lambda t: strafe(t, -1)),
+        key_cycle(arm_obj, "turn_left", 24, lambda t: turn_in_place(t, 1)),
+        key_cycle(arm_obj, "turn_right", 24, lambda t: turn_in_place(t, -1)),
         key_cycle(arm_obj, "crouch_idle", 90, crouch_idle),
-        key_cycle(arm_obj, "crouch_walk", 20, lambda t: gait(t, CROUCH)),
+        key_cycle(arm_obj, "crouch_walk", 24, lambda t: gait(t, CROUCH)),
     ]
     # tư thế nắm chặt của các ngón (chỉ các track ngón được dùng, bằng bộ lọc trong AnimationTree)
     actions.append(key_poses(arm_obj, "grip", [(1, {"grip_L": 1.0, "grip_R": 1.0}),

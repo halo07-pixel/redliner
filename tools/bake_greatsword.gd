@@ -7,6 +7,8 @@ const OUT := "res://data/anim/greatsword.tres"
 const BAKE_FPS := 30.0
 const RUN_T := 0.6
 const RUN_SPEED := 5.0  # khớp Player.walk_speed; chạy nhanh hơn thì Animator tăng tốc clip
+const WALK_T := 0.80  # 24 khung @ 30 FPS, đồng bộ pha trong BlendSpace2D
+const WALK_DUTY := 0.55
 const RUSH_T := 0.48
 const RUSH_SPEED := 11.5  # khớp Player.rush_speed
 const DUTY := 0.3
@@ -274,6 +276,76 @@ func run(ph: float) -> Dictionary:
 		"hips": Vector3(0, -0.2 + 0.035 * bob, -0.02), "lean": -0.72, "hyaw": -8.0 + 8.0 * c, "cyaw": -26.0 - 4.0 * c,
 		"grip": grip, "dir": Vector3(side, dy, sqrt(maxf(1.0 - dy * dy - side * side, 0.05))),
 		"rpole": Vector3(0.7, 0.1, 0.7), "lpole": Vector3(-0.7, -0.45, -0.6)}
+
+
+func walk_foot(u: float, x: float, z_start: float, z_end: float, lift: float = 0.16) -> Array:
+	if u < WALK_DUTY:
+		var k := u / WALK_DUTY
+		var off := smooth((k - 0.72) / 0.28)
+		var pitch := lerpf(0.14, 0.0, smooth(k * 4.0)) - 0.45 * off
+		return [Vector3(x, 0.09 + 0.05 * off, lerpf(z_start, z_end, k)), pitch]
+	var s := (u - WALK_DUTY) / (1.0 - WALK_DUTY)
+	var y := 0.09 + 0.05 * (1.0 - smooth(s * 2.5)) + lift * sin(PI * s)
+	var pitch := lerpf(-0.45, -0.60, smooth(s * 2.5)) if s < 0.35 else lerpf(-0.60, 0.14, smooth((s - 0.35) / 0.65))
+	return [Vector3(x, y, lerpf(z_end, z_start, smooth(s))), pitch]
+
+
+func strafe_foot(u: float, x_start: float, x_end: float, z: float, lift: float = 0.15) -> Array:
+	if u < WALK_DUTY:
+		var k := u / WALK_DUTY
+		var off := smooth((k - 0.72) / 0.28)
+		return [Vector3(lerpf(x_start, x_end, k), 0.09 + 0.04 * off, z), -0.25 * off]
+	var s := (u - WALK_DUTY) / (1.0 - WALK_DUTY)
+	var y := 0.09 + 0.04 * (1.0 - smooth(s * 2.5)) + lift * sin(PI * s)
+	var pitch := lerpf(-0.25, -0.35, smooth(s * 2.5)) if s < 0.4 else lerpf(-0.35, 0.0, smooth((s - 0.4) / 0.6))
+	return [Vector3(lerpf(x_end, x_start, smooth(s)), y, z), pitch]
+
+
+## Đi bộ chậm vác đại kiếm trên vai phải, vai trái đánh nhẹ giữ thăng bằng.
+func walk(ph: float) -> Dictionary:
+	var r := walk_foot(fposmod(ph, 1.0), 0.15, -0.30, 0.30, 0.09)
+	var l := walk_foot(fposmod(ph + 0.5, 1.0), -0.15, -0.30, 0.30, 0.09)
+	var bob := -cos(2.0 * TAU * (ph - WALK_DUTY * 0.5))
+	var c := cos(TAU * ph)
+	var s := sin(TAU * ph)
+	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
+		"krp": Vector3(0.14, 0, -0.95), "klp": Vector3(-0.14, 0, -0.95),
+		"hips": Vector3(0.02 * s, -0.24 + 0.016 * bob, 0.0), "lean": -0.40,
+		"hyaw": -22.0 + 6.0 * c, "cyaw": -30.0 - 7.0 * c,
+		"grip": Vector3(0.22, 1.35 + 0.016 * bob + 0.006 * s, -0.13 + 0.012 * c),
+		"dir": Vector3(0.28, 0.56 + 0.015 * bob, 0.78).normalized(),
+		"rpole": Vector3(0.85, -0.25, 0.35), "lpole": Vector3(-0.75, -0.45, -0.25)}
+
+
+## Bước lùi giữ kiếm chéo trước/vai, trọng tâm hạ thấp.
+func walk_back(ph: float) -> Dictionary:
+	var r := walk_foot(fposmod(ph, 1.0), 0.15, 0.34, -0.34, 0.14)
+	var l := walk_foot(fposmod(ph + 0.5, 1.0), -0.15, 0.34, -0.34, 0.14)
+	var bob := -cos(2.0 * TAU * (ph - WALK_DUTY * 0.5))
+	var c := cos(TAU * ph)
+	var s := sin(TAU * ph)
+	return {"fr": r[0], "frp": r[1] * 0.5, "fl": l[0], "flp": l[1] * 0.5,
+		"krp": Vector3(0.45, 0, -0.85), "klp": Vector3(-0.35, 0, -0.85),
+		"hips": Vector3(0.02 * s, -0.32 + 0.020 * bob, 0.02), "lean": -0.38,
+		"hyaw": -20.0 + 6.0 * c, "cyaw": -18.0 - 6.0 * c,
+		"grip": Vector3(-0.06, 1.10 + 0.015 * bob, -0.38 + 0.015 * c),
+		"dir": Vector3(0.58, 0.68, -0.44).normalized(),
+		"rpole": Vector3(0.85, -0.35, 0.25), "lpole": Vector3(-0.85, -0.25, -0.15)}
+
+
+## Đi ngang (dir_sign = -1.0 sang trái, +1.0 sang phải), giữ trọng lượng đại kiếm và xoay hông nhẹ.
+func strafe(ph: float, dir_sign: float) -> Dictionary:
+	var r := strafe_foot(fposmod(ph, 1.0), 0.20 + 0.22 * dir_sign, 0.20 - 0.22 * dir_sign, 0.20)
+	var l := strafe_foot(fposmod(ph + 0.5, 1.0), -0.20 + 0.22 * dir_sign, -0.20 - 0.22 * dir_sign, -0.20)
+	var bob := -cos(2.0 * TAU * (ph - WALK_DUTY * 0.5))
+	var c := cos(TAU * ph)
+	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
+		"krp": Vector3(0.40, 0, -0.85), "klp": Vector3(-0.35, 0, -0.85),
+		"hips": Vector3(0.03 * sin(TAU * ph) * dir_sign, -0.28 + 0.020 * bob, 0.0), "lean": -0.40,
+		"hyaw": -22.0 - 10.0 * dir_sign * c, "cyaw": -24.0 + 5.0 * dir_sign * c,
+		"grip": Vector3(0.20 + 0.015 * dir_sign * c, 1.24 + 0.016 * bob, -0.20),
+		"dir": Vector3(0.32, 0.56 + 0.015 * bob, 0.76).normalized(),
+		"rpole": Vector3(0.85, -0.25, 0.35), "lpole": Vector3(-0.75, -0.45, -0.25)}
 
 
 ## Chạy bứt riêng: thân chúi thấp, sải bước dài, kéo kiếm thấp phía sau.
@@ -586,6 +658,10 @@ func _run() -> void:
 	lib.add_animation(&"idle", bake(IDLE_T, true, idle))
 	lib.add_animation(&"guard", bake(1.2, true, guard))
 	lib.add_animation(&"charge_hold", bake(1.2, true, func(t: float) -> Dictionary: return charge_hold(t), true))
+	lib.add_animation(&"walk", bake(WALK_T, true, func(t: float) -> Dictionary: return walk(t / WALK_T)))
+	lib.add_animation(&"walk_back", bake(WALK_T, true, func(t: float) -> Dictionary: return walk_back(t / WALK_T)))
+	lib.add_animation(&"strafe_left", bake(WALK_T, true, func(t: float) -> Dictionary: return strafe(t / WALK_T, -1.0)))
+	lib.add_animation(&"strafe_right", bake(WALK_T, true, func(t: float) -> Dictionary: return strafe(t / WALK_T, 1.0)))
 	lib.add_animation(&"run", bake(RUN_T, true, func(t: float) -> Dictionary: return run(t / RUN_T)))
 	lib.add_animation(&"rush", bake(RUSH_T, true, func(t: float) -> Dictionary: return rush(t / RUSH_T)))
 	lib.add_animation(&"dash", bake(0.75, false, func(t: float) -> Dictionary: return sample(dash_keys(), t)))

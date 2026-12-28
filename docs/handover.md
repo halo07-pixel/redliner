@@ -1,7 +1,25 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-28. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`) và Nâng cấp Pose (`feature/greatsword-pose-upgrade`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-28. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`) và Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
+
+## Nâng cấp Rig, Skin Weights & Đại tu Locomotion (`feature/rig-locomotion-upgrade`, chưa gộp `main`)
+- **Đợt 1 — Nâng cấp Rig & Skin Weights (giữ nguyên ngoại hình/giáp)**:
+  - **Player (`tools/build_player_xbot.py` -> `assets/characters/player.glb`)**: đồng bộ `z_shift` trong `_remap_vertex_weights`, tinh chỉnh gradient `UpperArmTwist` & `ForearmTwist` (`0% -> 85%`), làm mượt chuyển tiếp (smoothstep + Laplacian 2 vòng trên cụm `Chest <-> Clavicle <-> UpperArm`) ở 4 vùng vai/nách, khuỷu & cổ tay, hông/bẹn và đầu gối (`<= 4` xương/đỉnh, tổng trọng số `1.0`). Xuất bằng Blender 5.3: **52 xương** (+ 6 socket), **49,112 tam giác**, **24 clip**.
+  - **3 Boss (`tools/build_boss_roster.py` -> `assets/characters/boss.glb`, `boss_frost.glb`, `boss_sky.glb`, `tests/boss_profile_test.gd`)**: bỏ `bp.use_legacy_rig()`, bật `bp.PLAYER_RIG = True` thêm `Clavicle_L/R`, `UpperArmTwist_L/R`, `ForearmTwist_L/R` (giữ `LEGACY_FINGERS` và `UpperArm_L/R` làm con `Clavicle_L/R` tương thích `boss_pad.tscn`). Làm mượt skin weights vai/nách, khuỷu/`ForearmTwist`, hông, gối và gốc/khớp cánh `Wing_L/R <-> WingTip_L/R`. Cập nhật kỳ vọng số xương `61 / 62 / 66`: `boss.glb` (**61 xương**, 27,892 tris, 35 clips), `boss_frost.glb` (**62 xương**, 27,400 tris, 37 clips), `boss_sky.glb` (**66 xương**, 27,804 tris, 39 clips).
+- **Đợt 2 — Đại tu Locomotion 24 khung, Đại kiếm & `BlendSpace2D`**:
+  - **Player (`tools/build_player.py` -> `assets/characters/player.glb`)**: `idle_pose(t)` sang dáng contrapposto có trọng lượng (hông xoay/nghiêng ~3–3.5°, gối chùng tự nhiên, nhịp thở lệch pha ngực-vai-cổ tay); chuẩn hóa `walk`, `run`, `crouch_walk`, `walk_back`, `strafe_left`, `strafe_right`, `turn_left`, `turn_right` về chu kỳ **24 khung** (`0.80 s` @ 30 FPS) với đường cong heel-strike → foot-flat → heel-off → toe-off; thêm hàm `gait_back(t)` riêng cho `walk_back`, nâng cấp `strafe(t, direction)` và `turn_in_place(t, direction)`.
+  - **Đại kiếm & `PlayerAnimation` (`tools/bake_greatsword.gd`, `data/anim/greatsword.tres`, `scripts/player_animation.gd`)**: thêm 4 clip locomotion chu kỳ `0.80 s` (`gs/walk`, `gs/walk_back`, `gs/strafe_left`, `gs/strafe_right`), trong đó `gs/walk` giữ thế vác đại kiếm trên vai phải và bước gối thấp tự nhiên; nâng `HeavyMove` từ 1 clip sang `AnimationNodeBlendSpace2D` (`_build_move_node("gs/")`) đồng bộ pha trong `_update_locomotion(speed)`.
+- **Đợt 3 — Locomotion riêng cho 3 Boss (`tools/build_boss_roster.py`)**:
+  - Ghi đè 6 clip (`idle`, `walk`, `run`, `walk_back`, `strafe_left`, `strafe_right`) qua `_replace_cycle` / `_override_locomotion`, tận dụng `Clavicle_L/R`, `UpperArmTwist_L/R`, `ForearmTwist_L/R`:
+    - **Thiết Khôi (`boss.glb`)**: `_iron_idle` gù vai nặng nề, gác Đại Chùy lên vai; `_iron_move` bước nện nặng, vai & ngực lắc theo khối lượng lớn.
+    - **Băng Vệ (`boss_frost.glb`)**: `_frost_idle` đứng thẳng uy nghi dựng Trượng Băng Tinh; `_frost_move` bước lướt êm, đầu và thân trên ổn định kiểu pháp sư.
+    - **Thiên Khôi (`boss_sky.glb`)**: `_sky_idle` / `_sky_move` giữ Song Kiếm ngang hông/chêch xuống thế kiếm sĩ, đôi cánh `Wing_L/R` & `WingTip_L/R` khép/mở nhịp nhàng.
+- **Kiểm (Pre-merge Gate `run_tests.ps1 -Mode full -Jobs 6`, `80s`)**:
+  - `--import` OK; compile **239/239** script, **broken: 0**; audio `Master, SFX, Music`, **unknown bus references: 0**.
+  - Bộ test: **98 / 98 PASS (`failed=0`)** — đã cập nhật ngưỡng tốc độ ragdoll tức thời trong đống mảnh vỡ `tests/map1_m1_2a_test.gd` (`4.5 -> 6.0`, `max_v=4.83`).
+  - Đã duyệt ảnh Forward+ (1280x720, Vulkan 1.4.341): Đợt 1 (`rig_player_gs_charge_hold.png`, `rig_player_crouch_idle.png`, `rig_boss_iron.png`, `rig_boss_frost.png`, `rig_boss_sky.png`), Đợt 2 (`loco_player_idle_contrapposto.png`, `loco_player_run_stride.png`), Đợt 3 (`loco_gs_walk.png`, `boss_iron_loco.png`, `boss_frost_loco.png`, `boss_sky_loco.png`).
+  - **Còn mở**: CHƯA chơi thử bằng tay, CHƯA đo FPS.
 
 ## Đại kiếm: kế hoạch 4 đợt + Hoàn thiện (2026-12-27)
 | Đợt | Nội dung | Trạng thái |

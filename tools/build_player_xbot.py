@@ -172,10 +172,15 @@ def _bake_meshes_and_merge(arm_obj, meshes):
     return merged, min_z
 
 
-def _remap_vertex_weights(mesh_obj, joints: dict) -> None:
-    """Chuyển vertex groups 65 xương Mixamo sang đúng 52 tên xương của build_player.py."""
-    vg_names = [vg.name for vg in mesh_obj.vertex_groups]
+def _remap_vertex_weights(mesh_obj, joints: dict, z_shift: float = 0.0) -> None:
+    """Chuyển vertex groups 65 xương Mixamo sang đúng 52 tên xương của build_player.py
+    và làm mượt chuyển tiếp trọng số tại vai/nách, khuỷu tay/cẳng tay, hông/bẹn, đầu gối."""
     old_idx_to_name = {vg.index: vg.name for vg in mesh_obj.vertex_groups}
+    shift_vec = Vector((0.0, 0.0, -z_shift))
+
+    def J(name: str):
+        h, t = joints[name]
+        return h + shift_vec, t + shift_vec
 
     # Tạo bản đồ trọng số mới theo từng đỉnh trước khi xóa nhóm cũ.
     new_weights = []  # list[dict[str, float]]
@@ -202,13 +207,49 @@ def _remap_vertex_weights(mesh_obj, joints: dict) -> None:
             direct_map[f"mixamorig:{mix_side}Hand{finger}3"] = f"{finger}2_{rig_side}"
             direct_map[f"mixamorig:{mix_side}Hand{finger}4"] = f"{finger}2_{rig_side}"
 
-    # Vector trục cho tách twist cánh tay & cẳng tay.
+    # Vector trục cho tách twist cánh tay/cẳng tay và dữ liệu khớp để làm mượt chuyển tiếp.
     arm_axes = {}
+    side_joints = {}
     for mix_side, rig_side in (("Right", "L"), ("Left", "R")):
-        ua_h, ua_t = joints[f"mixamorig:{mix_side}Arm"]
-        la_h, la_t = joints[f"mixamorig:{mix_side}ForeArm"]
+        cl_h, cl_t = J(f"mixamorig:{mix_side}Shoulder")
+        ua_h, ua_t = J(f"mixamorig:{mix_side}Arm")
+        la_h, la_t = J(f"mixamorig:{mix_side}ForeArm")
+        hd_h, hd_t = J(f"mixamorig:{mix_side}Hand")
+        ul_h, ul_t = J(f"mixamorig:{mix_side}UpLeg")
+        ll_h, ll_t = J(f"mixamorig:{mix_side}Leg")
+
         arm_axes[f"mixamorig:{mix_side}Arm"] = (rig_side, ua_h, ua_t - ua_h)
         arm_axes[f"mixamorig:{mix_side}ForeArm"] = (rig_side, la_h, la_t - la_h)
+
+        ua_dir = (ua_t - ua_h).normalized()
+        la_dir = (la_t - la_h).normalized()
+        hd_dir = (hd_t - hd_h).normalized()
+        ul_dir = (ul_t - ul_h).normalized()
+        ll_dir = (ll_t - ll_h).normalized()
+        cl_dir = (ua_h - cl_h).normalized()
+
+        side_joints[rig_side] = {
+            "shoulder_pos": ua_h,
+            "shoulder_dir": (cl_dir + ua_dir).normalized(),
+            "elbow_pos": la_h,
+            "elbow_dir": (ua_dir + la_dir).normalized(),
+            "wrist_pos": hd_h,
+            "wrist_dir": (la_dir + hd_dir).normalized(),
+            "hip_pos": ul_h,
+            "hip_dir": ul_dir,
+            "knee_pos": ll_h,
+            "knee_dir": (ul_dir + ll_dir).normalized(),
+        }
+
+    def _blend_pair(wmap: dict, bone_a: str, bone_b: str, alpha_b: float) -> None:
+        """Pha lại tổng trọng số của cặp xương (bone_a, bone_b) theo tỉ lệ (1 - alpha_b, alpha_b)."""
+        wa = wmap.get(bone_a, 0.0)
+        wb = wmap.get(bone_b, 0.0)
+        pair_sum = wa + wb
+        if pair_sum <= 1e-6:
+            return
+        wmap[bone_a] = pair_sum * (1.0 - alpha_b)
+        wmap[bone_b] = pair_sum * alpha_b
 
     for v in mesh_obj.data.vertices:
         wmap = {}
@@ -225,31 +266,149 @@ def _remap_vertex_weights(mesh_obj, joints: dict) -> None:
                 L2 = max(axis.length_squared, 1e-8)
                 t = max(0.0, min(1.0, (v.co - origin).dot(axis) / L2))
                 if src_name.endswith("ForeArm"):
-                    # Gần cổ tay giữ ForearmTwist (như _lower_arm_weight trong build_player.py).
-                    tw = 0.85 * bp.smoothstep((t - 0.15) / 0.75)
+                    # Gradient mượt từ khuỷu (0%) tới cổ tay (85% ForearmTwist).
+                    tw = 0.85 * bp.smoothstep((t - 0.15) / 0.70)
                     wmap[f"ForearmTwist_{rig_side}"] = wmap.get(f"ForearmTwist_{rig_side}", 0.0) + w * tw
                     wmap[f"LowerArm_{rig_side}"] = wmap.get(f"LowerArm_{rig_side}", 0.0) + w * (1.0 - tw)
                 else:
-                    # Gần vai giữ twist trên, càng xuống khuỷu chuyển sang UpperArm.
-                    tw = 0.65 * bp.smoothstep(1.0 - t / 0.75) if t < 0.75 else 0.0
+                    # Bắp tay trên: giảm dần về 0 ở cả sát khớp vai (t=0) và khuỷu (t=0.80) để không xoắn gãy nách/khuỷu.
+                    tw = 0.65 * bp.smoothstep(t / 0.18) * (1.0 - bp.smoothstep((t - 0.45) / 0.35))
                     wmap[f"UpperArmTwist_{rig_side}"] = wmap.get(f"UpperArmTwist_{rig_side}", 0.0) + w * tw
                     wmap[f"UpperArm_{rig_side}"] = wmap.get(f"UpperArm_{rig_side}", 0.0) + w * (1.0 - tw)
             else:
                 raise RuntimeError(f"Vertex group không có ánh xạ: {src_name}")
 
-        # Giới hạn tối đa 4 xương/đỉnh và chuẩn hóa về 1.0 theo chuẩn glTF.
+        # Làm mượt chuyển tiếp tại 4 vùng khớp chính cho từng bên L/R.
+        for rig_side, jd in side_joints.items():
+            # 1. Vai / nách: Clavicle <-> UpperArm quanh khớp vai.
+            d_sh = (v.co - jd["shoulder_pos"]).length
+            if d_sh < 0.085 and (f"Clavicle_{rig_side}" in wmap or f"UpperArm_{rig_side}" in wmap):
+                s_sh = (v.co - jd["shoulder_pos"]).dot(jd["shoulder_dir"])
+                r_sh = 0.060
+                if abs(s_sh) < r_sh:
+                    alpha = bp.smoothstep((s_sh + r_sh) / (2.0 * r_sh))
+                    # Giữ nguyên đóng góp Chest ở vùng nách/ngực, chỉ pha phần Clavicle + UpperArm.
+                    _blend_pair(wmap, f"Clavicle_{rig_side}", f"UpperArm_{rig_side}", alpha)
+
+            # 2. Khuỷu tay: UpperArm <-> LowerArm quanh khớp khuỷu.
+            d_el = (v.co - jd["elbow_pos"]).length
+            if d_el < 0.075 and (f"UpperArm_{rig_side}" in wmap or f"LowerArm_{rig_side}" in wmap):
+                s_el = (v.co - jd["elbow_pos"]).dot(jd["elbow_dir"])
+                r_el = 0.055
+                if abs(s_el) < r_el:
+                    alpha = bp.smoothstep((s_el + r_el) / (2.0 * r_el))
+                    _blend_pair(wmap, f"UpperArm_{rig_side}", f"LowerArm_{rig_side}", alpha)
+
+            # 3. Cổ tay: (LowerArm + ForearmTwist) <-> Hand quanh khớp cổ tay.
+            d_wr = (v.co - jd["wrist_pos"]).length
+            if d_wr < 0.055 and (
+                f"LowerArm_{rig_side}" in wmap or f"ForearmTwist_{rig_side}" in wmap or f"Hand_{rig_side}" in wmap
+            ):
+                s_wr = (v.co - jd["wrist_pos"]).dot(jd["wrist_dir"])
+                r_wr = 0.038
+                if abs(s_wr) < r_wr:
+                    alpha = bp.smoothstep((s_wr + r_wr) / (2.0 * r_wr))
+                    w_fa = wmap.get(f"LowerArm_{rig_side}", 0.0) + wmap.get(f"ForearmTwist_{rig_side}", 0.0)
+                    w_hd = wmap.get(f"Hand_{rig_side}", 0.0)
+                    pair_sum = w_fa + w_hd
+                    if pair_sum > 1e-6:
+                        fa_new = pair_sum * (1.0 - alpha)
+                        if w_fa > 1e-6:
+                            r_tw = wmap.get(f"ForearmTwist_{rig_side}", 0.0) / w_fa
+                        else:
+                            r_tw = 0.85
+                        wmap[f"ForearmTwist_{rig_side}"] = fa_new * r_tw
+                        wmap[f"LowerArm_{rig_side}"] = fa_new * (1.0 - r_tw)
+                        wmap[f"Hand_{rig_side}"] = pair_sum * alpha
+
+            # 4. Hông / bẹn: Hips <-> UpperLeg (giữ tâm háng thuộc Hips).
+            d_hp = (v.co - jd["hip_pos"]).length
+            if d_hp < 0.105 and ("Hips" in wmap or f"UpperLeg_{rig_side}" in wmap):
+                lat = bp.smoothstep((abs(v.co.x) - 0.025) / 0.055)
+                if lat > 1e-4:
+                    s_hp = (v.co - jd["hip_pos"]).dot(jd["hip_dir"])
+                    r_hp = 0.070
+                    if abs(s_hp) < r_hp:
+                        target_alpha = bp.smoothstep((s_hp + r_hp) / (2.0 * r_hp))
+                        # Pha theo độ lệch bên lat để giữa háng vẫn bám chắc Hips.
+                        w_hips = wmap.get("Hips", 0.0)
+                        w_leg = wmap.get(f"UpperLeg_{rig_side}", 0.0)
+                        pair_sum = w_hips + w_leg
+                        if pair_sum > 1e-6:
+                            cur_alpha = w_leg / pair_sum
+                            alpha = cur_alpha + (target_alpha - cur_alpha) * lat
+                            wmap["Hips"] = pair_sum * (1.0 - alpha)
+                            wmap[f"UpperLeg_{rig_side}"] = pair_sum * alpha
+
+            # 5. Đầu gối: UpperLeg <-> LowerLeg quanh khớp gối.
+            d_kn = (v.co - jd["knee_pos"]).length
+            if d_kn < 0.095 and (f"UpperLeg_{rig_side}" in wmap or f"LowerLeg_{rig_side}" in wmap):
+                s_kn = (v.co - jd["knee_pos"]).dot(jd["knee_dir"])
+                r_kn = 0.065
+                if abs(s_kn) < r_kn:
+                    alpha = bp.smoothstep((s_kn + r_kn) / (2.0 * r_kn))
+                    _blend_pair(wmap, f"UpperLeg_{rig_side}", f"LowerLeg_{rig_side}", alpha)
+
+        new_weights.append(wmap)
+
+    # Làm mượt Laplacian theo cạnh lưới cho vùng nối liền Chest <-> Clavicle <-> UpperArm (trên thân chính).
+    shoulder_bones = {"Chest", "Clavicle_L", "Clavicle_R", "UpperArm_L", "UpperArm_R"}
+    adj = [[] for _ in range(len(mesh_obj.data.vertices))]
+    for edge in mesh_obj.data.edges:
+        a, b = edge.vertices[0], edge.vertices[1]
+        adj[a].append(b)
+        adj[b].append(a)
+
+    for _ in range(2):
+        smoothed = []
+        for idx, wmap in enumerate(new_weights):
+            nbrs = adj[idx]
+            if not nbrs or not (set(wmap.keys()) & shoulder_bones):
+                smoothed.append(wmap)
+                continue
+            # Chỉ làm mượt các xương thuộc cụm vai/ngực nếu lân cận cũng nằm trong cụm này.
+            sh_sum = sum(val for k, val in wmap.items() if k in shoulder_bones)
+            if sh_sum <= 1e-5:
+                smoothed.append(wmap)
+                continue
+            avg_sh = {}
+            valid_nbrs = 0
+            for nb in nbrs:
+                nw = new_weights[nb]
+                nb_sh = sum(val for k, val in nw.items() if k in shoulder_bones)
+                if nb_sh > 0.5:
+                    valid_nbrs += 1
+                    for k, val in nw.items():
+                        if k in shoulder_bones:
+                            avg_sh[k] = avg_sh.get(k, 0.0) + val / nb_sh
+            if valid_nbrs == 0:
+                smoothed.append(wmap)
+                continue
+            out = {k: val for k, val in wmap.items() if k not in shoulder_bones}
+            for k in shoulder_bones:
+                cur_v = wmap.get(k, 0.0)
+                nbr_v = (avg_sh.get(k, 0.0) / valid_nbrs) * sh_sum
+                blended = cur_v * 0.65 + nbr_v * 0.35
+                if blended > 1e-5:
+                    out[k] = blended
+            smoothed.append(out)
+        new_weights = smoothed
+
+    # Giới hạn tối đa 4 xương/đỉnh và chuẩn hóa về 1.0 theo chuẩn glTF.
+    final_weights = []
+    for wmap in new_weights:
         top4 = sorted(((k, val) for k, val in wmap.items() if val > 1e-5), key=lambda kv: -kv[1])[:4]
         total = sum(val for _, val in top4)
         if total <= 1e-6:
             top4 = [("Hips", 1.0)]
             total = 1.0
-        new_weights.append({k: val / total for k, val in top4})
+        final_weights.append({k: val / total for k, val in top4})
 
     mesh_obj.vertex_groups.clear()
     for name in bp.BONES:
         mesh_obj.vertex_groups.new(name=name)
     vg_lookup = {vg.name: vg for vg in mesh_obj.vertex_groups}
-    for idx, wmap in enumerate(new_weights):
+    for idx, wmap in enumerate(final_weights):
         for bname, val in wmap.items():
             vg_lookup[bname].add([idx], val, "REPLACE")
 
@@ -407,7 +566,7 @@ def build(export_path=None, fbx_path=DEFAULT_XBOT_FBX):
     _fold_xbot_arms_to_rest(mix_arm)
     joints = _sample_mixamo_joints(mix_arm)
     mesh_obj, z_shift = _bake_meshes_and_merge(mix_arm, meshes)
-    _remap_vertex_weights(mesh_obj, joints)
+    _remap_vertex_weights(mesh_obj, joints, z_shift)
 
     coll = bpy.data.collections.get("Mannequin")
     if coll is None:

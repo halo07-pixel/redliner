@@ -64,7 +64,6 @@ const HEAVY_LIB: StringName = &"gs"
 const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush"]
 const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
 const HEAVY_SWING_SHOTS: Array[String] = ["Slash1Shot", "Slash2Shot", "Slash3Shot", "JumpSlashShot", "DashSlashShot"]
-const HEAVY_RUN_SPEED := 5.0  # tốc độ (m/s) clip gs/run khớp bước chân
 const HEAVY_RUSH_SPEED := 11.5
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = [
@@ -205,7 +204,7 @@ func _build_tree() -> void:
 	var ground_states: Array[StringName] = GROUND_STATES.duplicate()
 	if _has_heavy:
 		machine.add_node(&"HeavyIdle", _clip(&"gs/idle"), Vector2(0, -130))
-		machine.add_node(&"HeavyMove", _with_time_scale(_clip(&"gs/run")), Vector2(250, -130))
+		machine.add_node(&"HeavyMove", _build_move_node("gs/"), Vector2(250, -130))
 		machine.add_node(&"HeavyGuard", _clip(&"gs/guard"), Vector2(500, -130))
 		machine.add_node(&"HeavyCharge", _clip(&"gs/charge_hold"), Vector2(750, -130))
 		machine.add_node(&"HeavyRush", _with_time_scale(_clip(&"gs/rush")), Vector2(500, -240))
@@ -379,19 +378,19 @@ func _is_finger_bone(bone: String) -> bool:
 	return false
 
 
-func _build_move_node() -> AnimationNodeBlendTree:
+func _build_move_node(prefix: String = "") -> AnimationNodeBlendTree:
 	# Blend 2D theo vận tốc so với hướng mặt: x = sang phải, y = tiến.
-	# Mọi clip đều dài 20 khung và cùng pha nên blend đồng bộ không bị lệch bước.
+	# Các clip cùng pha nên blend đồng bộ không bị lệch bước.
 	var space := AnimationNodeBlendSpace2D.new()
 	var limit := max_blend_speed
 	space.min_space = Vector2(-limit, -limit)
 	space.max_space = Vector2(limit, limit)
 	space.sync = true
-	space.add_blend_point(_clip(&"walk"), Vector2(0.0, walk_reference_speed), -1, &"walk")
-	space.add_blend_point(_clip(&"run"), Vector2(0.0, run_reference_speed), -1, &"run")
-	space.add_blend_point(_clip(&"walk_back"), Vector2(0.0, -walk_reference_speed), -1, &"walk_back")
-	space.add_blend_point(_clip(&"strafe_left"), Vector2(-strafe_reference_speed, 0.0), -1, &"strafe_left")
-	space.add_blend_point(_clip(&"strafe_right"), Vector2(strafe_reference_speed, 0.0), -1, &"strafe_right")
+	space.add_blend_point(_clip(StringName(prefix + "walk")), Vector2(0.0, walk_reference_speed), -1, &"walk")
+	space.add_blend_point(_clip(StringName(prefix + "run")), Vector2(0.0, run_reference_speed), -1, &"run")
+	space.add_blend_point(_clip(StringName(prefix + "walk_back")), Vector2(0.0, -walk_reference_speed), -1, &"walk_back")
+	space.add_blend_point(_clip(StringName(prefix + "strafe_left")), Vector2(-strafe_reference_speed, 0.0), -1, &"strafe_left")
+	space.add_blend_point(_clip(StringName(prefix + "strafe_right")), Vector2(strafe_reference_speed, 0.0), -1, &"strafe_right")
 	return _with_time_scale(space)
 
 
@@ -588,7 +587,8 @@ func _update_locomotion(speed: float) -> void:
 		move_scale = speed / clampf(speed, min_ref, run_reference_speed)
 	_tree.set("parameters/States/Move/TimeScale/scale", move_scale)
 	if _has_heavy:
-		_tree.set("parameters/States/HeavyMove/TimeScale/scale", clampf(speed / HEAVY_RUN_SPEED, 0.6, 2.3))
+		_tree.set("parameters/States/HeavyMove/Blend/blend_position", blend_position)
+		_tree.set("parameters/States/HeavyMove/TimeScale/scale", move_scale)
 		_tree.set("parameters/States/HeavyRush/TimeScale/scale", clampf(speed / HEAVY_RUSH_SPEED, 0.7, 1.5))
 	_tree.set("parameters/States/CrouchMove/TimeScale/scale",
 		maxf(speed, 0.1) / crouch_reference_speed)
