@@ -63,7 +63,16 @@ const ROLL_CLIP: StringName = &"roll"
 const HEAVY_LIB: StringName = &"gs"
 const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush"]
 const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
-const HEAVY_SWING_SHOTS: Array[String] = ["Slash1Shot", "Slash2Shot", "Slash3Shot", "JumpSlashShot", "DashSlashShot"]
+const HEAVY_SWING_SHOTS: Array[String] = [
+	"Slash1Shot", "Slash2Shot", "Slash3Shot", "JumpSlashShot", "DashSlashShot",
+	"RollAttackShot", "BackstepLungeShot",
+]
+const HEAVY_DASH_SHOTS: Array[String] = [
+	"DashShot", "BackstepShot", "DoubleDashShot", "SlideBrakeShot",
+]
+const HEAVY_SKILL_SHOTS: Array[String] = ["SpinShot", "ThrustShot"]
+const SETTLE_IDLE_DELAY := 0.12
+const SETTLE_COOLDOWN := 1.2
 const HEAVY_RUSH_SPEED := 11.5
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
 const SPELL_BONES: Array[String] = [
@@ -105,6 +114,10 @@ var _heavy: bool = false  # đang cầm đại kiếm
 var _guarding: bool = false
 var _gs_charging: bool = false
 var _rushing: bool = false
+var _combat: Node = null
+var _had_heavy_action: bool = false
+var _idle_after_combat: float = 0.0
+var _settle_cooldown: float = 0.0
 var _squash: float = 0.0  # 0 = bình thường, dương = ép (thấp và bè), âm = giãn
 var _squash_velocity: float = 0.0
 var _squash_applied: float = 0.0
@@ -174,6 +187,13 @@ func _ready() -> void:
 	character.connect(&"getting_up", _on_getting_up)
 	character.connect(&"recovered", _on_recovered)
 	character.connect(&"ragdoll_started", _on_ragdoll_started)
+	if character.has_signal(&"chain_dashed"):
+		character.connect(&"chain_dashed", on_chain_dashed)
+	if character.has_signal(&"slide_braked"):
+		character.connect(&"slide_braked", on_slide_braked)
+	_combat = character.get_node_or_null("Combat")
+	if _combat and _combat.has_signal(&"greatsword_combo_ended"):
+		_combat.connect(&"greatsword_combo_ended", on_greatsword_combo_ended)
 
 	if attachments:
 		attachments.equipped.connect(_on_item_equipped)
@@ -280,17 +300,28 @@ func _build_tree() -> void:
 		root.connect_node(&"RollShot", 1, &"roll_clip")
 		last = &"RollShot"
 	if _has_heavy:
-		# đòn chém đứng trước lướt/né lùi để lướt đè lên khi hủy đòn
-		var entries: Array = []
+		# Settle đặt đầu tiên để mọi đòn/lướt/kỹ năng dễ đè lên; các OneShot sau đè lên OneShot trước khi crossfade.
+		var entries: Array = [["Settle", &"gs/settle", 0.08, 0.14]]
 		for i in HEAVY_ATTACKS.size():
-			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i]])
-		entries.append_array([["JumpSlash", &"gs/jump_slash"], ["DashSlash", &"gs/dash_slash"], ["Spin", &"gs/spin"], ["Thrust", &"gs/thrust"], ["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
+			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i], 0.05, 0.2])
+		entries.append_array([
+			["JumpSlash", &"gs/jump_slash", 0.05, 0.2],
+			["DashSlash", &"gs/dash_slash", 0.05, 0.2],
+			["Spin", &"gs/spin", 0.05, 0.2],
+			["Thrust", &"gs/thrust", 0.05, 0.2],
+			["Dash", &"gs/dash", 0.05, 0.2],
+			["Backstep", &"gs/backstep", 0.05, 0.2],
+			["DoubleDash", &"gs/double_dash", 0.05, 0.16],
+			["SlideBrake", &"gs/slide_brake", 0.05, 0.16],
+			["RollAttack", &"gs/roll_attack", 0.05, 0.16],
+			["BackstepLunge", &"gs/backstep_lunge", 0.05, 0.16],
+		])
 		for entry: Array in entries:
 			var shot := AnimationNodeOneShot.new()
-			shot.fadein_time = 0.05
-			shot.fadeout_time = 0.2
-			var shot_name := StringName(entry[0] + "Shot")
-			var clip_node := StringName(entry[0] + "_clip")
+			shot.fadein_time = float(entry[2])
+			shot.fadeout_time = float(entry[3])
+			var shot_name := StringName(String(entry[0]) + "Shot")
+			var clip_node := StringName(String(entry[0]) + "_clip")
 			root.add_node(clip_node, _clip(entry[1]), Vector2(x_roll(), 400))
 			root.add_node(shot_name, shot, Vector2(x_roll() + 150.0, 400))
 			root.connect_node(shot_name, 0, last)
@@ -431,6 +462,7 @@ func _physics_process(delta: float) -> void:
 	if not _down:
 		_update_state(speed, delta)
 		_update_locomotion(speed)
+	_update_settle(speed, delta)
 	_update_lean(speed, delta)
 	_update_grip(delta)
 	_update_spell(delta)
@@ -626,6 +658,9 @@ func set_flying(value: bool) -> void:
 
 func _on_crouch_changed(is_crouching: bool) -> void:
 	_crouching = is_crouching
+	if is_crouching:
+		_abort_settle()
+		_idle_after_combat = 0.0
 
 
 func _on_knocked_down() -> void:
@@ -633,6 +668,9 @@ func _on_knocked_down() -> void:
 	_in_air = false
 	_land_time = 0.0
 	_turn_dir = 0
+	_had_heavy_action = false
+	_idle_after_combat = 0.0
+	_abort_settle()
 	_playback.travel(&"Fall")
 
 
@@ -646,10 +684,99 @@ func _on_item_unequipped(socket: StringName) -> void:
 		_grip_target[socket] = 0.0
 
 
+func _mark_heavy_action() -> void:
+	_had_heavy_action = true
+	_idle_after_combat = 0.0
+
+
+func _fade_out_shots(shots: Array[String], except_shot: String = "") -> void:
+	if _tree == null:
+		return
+	for shot_name in shots:
+		if shot_name != except_shot and bool(_tree.get("parameters/%s/active" % shot_name)):
+			_tree.set("parameters/%s/request" % shot_name, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func _abort_settle() -> void:
+	if _has_heavy and _tree != null and bool(_tree.get("parameters/SettleShot/active")):
+		_tree.set("parameters/SettleShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		if _tree.active:
+			_tree.advance(0.0)
+
+
+func _has_move_input() -> bool:
+	return character != null and character.has_method(&"has_move_input") and bool(character.call(&"has_move_input"))
+
+
+func _is_combat_swinging() -> bool:
+	return _combat != null and _combat.has_method(&"is_swinging") and bool(_combat.call(&"is_swinging"))
+
+
+func _any_heavy_action_shot_active() -> bool:
+	if _tree == null:
+		return false
+	for shot_list in [HEAVY_SWING_SHOTS, HEAVY_SKILL_SHOTS, HEAVY_DASH_SHOTS]:
+		for shot_name: String in shot_list:
+			if bool(_tree.get("parameters/%s/active" % shot_name)):
+				return true
+	return false
+
+
+func _can_trigger_settle(speed: float) -> bool:
+	if not _has_heavy or not _heavy or _tree == null or not _tree.active:
+		return false
+	if not _had_heavy_action or _settle_cooldown > 0.0:
+		return false
+	if _down or _flying or not character.is_on_floor() or _crouching or _guarding or _gs_charging or _rushing:
+		return false
+	if speed > move_threshold or _has_move_input():
+		return false
+	if _is_combat_swinging() or _any_heavy_action_shot_active():
+		return false
+	return not bool(_tree.get("parameters/SettleShot/active"))
+
+
+func _trigger_settle() -> void:
+	if not _has_heavy or _tree == null:
+		return
+	_had_heavy_action = false
+	_idle_after_combat = 0.0
+	_settle_cooldown = SETTLE_COOLDOWN
+	_tree.set("parameters/SettleShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func _update_settle(speed: float, delta: float) -> void:
+	if not _has_heavy or _tree == null or not _tree.active:
+		return
+	_settle_cooldown = maxf(_settle_cooldown - delta, 0.0)
+	if bool(_tree.get("parameters/SlideBrakeShot/active")):
+		if not _heavy or _down or _flying or not character.is_on_floor() or _crouching \
+				or _guarding or _gs_charging or _rushing or _has_move_input():
+			_fade_out_shots(["SlideBrakeShot"])
+	if bool(_tree.get("parameters/SettleShot/active")):
+		if not _heavy or _down or _flying or not character.is_on_floor() or _crouching \
+				or _guarding or _gs_charging or _rushing or speed > move_threshold \
+				or _has_move_input() or _is_combat_swinging() or _any_heavy_action_shot_active():
+			_abort_settle()
+		return
+	if not _can_trigger_settle(speed):
+		_idle_after_combat = 0.0
+		if not _is_combat_swinging() and not _any_heavy_action_shot_active() \
+				and (_has_move_input() or _crouching or _flying or not character.is_on_floor() or _rushing):
+			_had_heavy_action = false
+		return
+	_idle_after_combat += delta
+	if _idle_after_combat >= SETTLE_IDLE_DELAY:
+		_trigger_settle()
+
+
 ## Nối với `greatsword_swung` của PlayerCombat: clip toàn thân, đòn sau hòa đè lên đòn trước.
 func on_greatsword_swung(step: int) -> void:
 	if not _has_heavy or _tree == null or not _tree.active or _down:
 		return
+	_mark_heavy_action()
+	_abort_settle()
+	_fade_out_shots(HEAVY_DASH_SHOTS)
 	for i in HEAVY_SWING_SHOTS.size():
 		var shot_name := HEAVY_SWING_SHOTS[i]
 		var shot := "parameters/%s/request" % shot_name
@@ -657,6 +784,15 @@ func on_greatsword_swung(step: int) -> void:
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 		elif bool(_tree.get("parameters/%s/active" % shot_name)):
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+## Nối với `greatsword_combo_ended` của PlayerCombat: nếu đã đứng yên thì kích hoạt Settle ngay.
+func on_greatsword_combo_ended() -> void:
+	if not _has_heavy or not _heavy or _tree == null or not _tree.active:
+		return
+	var speed := Vector2(character.velocity.x, character.velocity.z).length()
+	if _can_trigger_settle(speed):
+		_trigger_settle()
 
 
 ## Nối với `swing_cancelled` của PlayerCombat.
@@ -672,6 +808,9 @@ func on_swing_cancelled() -> void:
 func on_greatsword_skill_used(skill_id: int) -> void:
 	if not _has_heavy or _tree == null or not _tree.active or _down:
 		return
+	_mark_heavy_action()
+	_abort_settle()
+	_fade_out_shots(HEAVY_DASH_SHOTS)
 	on_swing_cancelled()
 	var shot := "parameters/SpinShot/request" if skill_id == GreatswordSkills.SkillId.WHIRLWIND else "parameters/ThrustShot/request"
 	_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
@@ -680,7 +819,7 @@ func on_greatsword_skill_used(skill_id: int) -> void:
 func on_greatsword_skill_cancelled() -> void:
 	if not _has_heavy or _tree == null:
 		return
-	for shot_name: String in ["SpinShot", "ThrustShot"]:
+	for shot_name in HEAVY_SKILL_SHOTS:
 		if bool(_tree.get("parameters/%s/active" % shot_name)):
 			_tree.set("parameters/%s/request" % shot_name, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
@@ -689,6 +828,10 @@ func on_greatsword_skill_cancelled() -> void:
 func set_guarding(active: bool) -> void:
 	_guarding = active
 	if active:
+		_had_heavy_action = false
+		_idle_after_combat = 0.0
+		_abort_settle()
+		_fade_out_shots(["SlideBrakeShot"])
 		on_swing_cancelled()
 
 
@@ -696,6 +839,9 @@ func set_guarding(active: bool) -> void:
 func set_gs_charging(active: bool) -> void:
 	_gs_charging = active
 	if active:
+		_idle_after_combat = 0.0
+		_abort_settle()
+		_fade_out_shots(["SlideBrakeShot"])
 		on_swing_cancelled()
 
 
@@ -703,6 +849,11 @@ func set_gs_charging(active: bool) -> void:
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
 		_heavy = _has_heavy and item != null and item.two_handed_heavy
+		_had_heavy_action = false
+		_idle_after_combat = 0.0
+		if not _heavy:
+			_abort_settle()
+			_fade_out_shots(HEAVY_DASH_SHOTS)
 
 
 ## Nối với signal `phase_changed` của SpellCaster.
@@ -735,6 +886,9 @@ func on_rolled() -> void:
 	var clip_len := _anim_player.get_animation(ROLL_CLIP).length if _has_roll else 0.55
 	_roll_left = clip_len
 	if _heavy:
+		_mark_heavy_action()
+		_abort_settle()
+		_fade_out_shots(["DoubleDashShot", "SlideBrakeShot"])
 		var shot := "BackstepShot" if _roll_backward else "DashShot"
 		_tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 		return
@@ -746,13 +900,37 @@ func on_rolled() -> void:
 		_tree.set("parameters/RollShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
+## Nối với `chain_dashed` của Player: phát DoubleDashShot nối tiếp khi cầm đại kiếm.
+func on_chain_dashed(_dir: Vector3, _step_index: int) -> void:
+	if not _has_heavy or not _heavy or _tree == null or not _tree.active or _down:
+		return
+	_mark_heavy_action()
+	_abort_settle()
+	_fade_out_shots(["DashShot", "BackstepShot", "SlideBrakeShot"])
+	var roll_flip = character.get("_roll_flip") if character else 1.0
+	_roll_backward = roll_flip != null and float(roll_flip) < 0.0
+	_roll_left = _anim_player.get_animation(&"gs/double_dash").length if _anim_player.has_animation(&"gs/double_dash") else 0.42
+	_tree.set("parameters/DoubleDashShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Nối với `slide_braked` của Player: phát SlideBrakeShot khi phanh trượt cuối dash/rush.
+func on_slide_braked(_pos: Vector3, _dir: Vector3) -> void:
+	if not _has_heavy or not _heavy or _tree == null or not _tree.active or _down:
+		return
+	_mark_heavy_action()
+	_abort_settle()
+	_fade_out_shots(["DashShot", "BackstepShot", "DoubleDashShot"])
+	_tree.set("parameters/SlideBrakeShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
 ## Nối với `rush_changed` của Player: vào chạy bứt thì bỏ phần thu chân của clip lướt.
 func on_rush_changed(is_rushing: bool) -> void:
 	_rushing = is_rushing
 	if not is_rushing or _tree == null or not _has_heavy:
 		return
-	if bool(_tree.get("parameters/DashShot/active")):
-		_tree.set("parameters/DashShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	_mark_heavy_action()
+	_abort_settle()
+	_fade_out_shots(["DashShot", "DoubleDashShot", "SlideBrakeShot"])
 
 
 ## Nối với signal `landed` của Player: ép xuống theo tốc độ rơi, lò xo sẽ bật lại có overshoot.
@@ -785,6 +963,8 @@ func _on_ragdoll_started(_velocity: Vector3) -> void:
 	_in_air = false
 	_land_time = 0.0
 	_turn_dir = 0
+	_had_heavy_action = false
+	_idle_after_combat = 0.0
 	_tree.active = false
 
 

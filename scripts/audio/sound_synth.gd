@@ -146,6 +146,69 @@ static func make_heavy_dash() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Tiếng lướt nối tiếp (Double-Dash): xé gió bén gọn + nhát thép lóe nhanh.
+static func make_chain_dash() -> AudioStreamWAV:
+	var length := 0.24
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 25
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp_fast := 0.0
+	var lp_slow := 0.0
+	var air_p := 0.0
+	var steel_p1 := 0.0
+	var steel_p2 := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 14.0, 1.0)
+		var env := pow(1.0 - t, 1.65) * attack
+		var n := rng.randf_range(-1.0, 1.0)
+		lp_fast += (n - lp_fast) * lerpf(0.48, 0.14, t)
+		lp_slow += (n - lp_slow) * lerpf(0.14, 0.04, t)
+		var slice_noise := (lp_fast - lp_slow * 0.75) * 1.65
+		air_p += TAU * lerpf(220.0, 72.0, t) / MIX_RATE
+		var steel_t := minf(t * 5.2, 1.0)
+		var steel_env := pow(1.0 - steel_t, 2.2) * attack
+		steel_p1 += TAU * lerpf(2100.0, 780.0, steel_t) / MIX_RATE
+		steel_p2 += TAU * lerpf(3150.0, 1170.0, steel_t) / MIX_RATE
+		var steel := (sin(steel_p1) * 0.28 + sin(steel_p2) * 0.18) * steel_env
+		samples[i] = (slice_noise + sin(air_p) * 0.26) * env + steel
+	return _make_wav(samples)
+
+
+## Tiếng phanh trượt kéo kiếm trên đá: cạ thép sắc + ma sát cát sỏi.
+static func make_slide_brake() -> AudioStreamWAV:
+	var length := 0.32
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 26
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	var grit_p := 0.0
+	var m1_p := 0.0
+	var m2_p := 0.0
+	var m3_p := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.25) * minf(t / 0.045, 1.0)
+		var n := rng.randf_range(-1.0, 1.0)
+		lp_hi += (n - lp_hi) * lerpf(0.62, 0.22, t)
+		lp_lo += (n - lp_lo) * lerpf(0.18, 0.05, t)
+		grit_p += TAU * lerpf(48.0, 22.0, t) / MIX_RATE
+		var grit_mod := 0.68 + 0.32 * sin(grit_p)
+		var skid := (lp_hi - lp_lo * 0.65) * 1.45 * grit_mod
+		m1_p += TAU * lerpf(1480.0, 920.0, t) / MIX_RATE
+		m2_p += TAU * lerpf(2260.0, 1410.0, t) / MIX_RATE
+		m3_p += TAU * lerpf(3380.0, 2120.0, t) / MIX_RATE
+		var scrape_mod := 0.5 + 0.5 * clampf(lp_hi * 2.5, -1.0, 1.0)
+		var scrape := (sin(m1_p) * 0.20 + sin(m2_p) * 0.16 + sin(m3_p) * 0.12) * scrape_mod
+		samples[i] = (skid + scrape) * env * 0.85
+	return _make_wav(samples)
+
+
 ## Tiếng tiếp đất: thịch trầm + bụi nhẹ.
 static func make_land_thud() -> AudioStreamWAV:
 	var length := 0.16

@@ -1,9 +1,34 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-28. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`) và Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`) và Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) đã gộp `main`; Chiều sâu Hành động Đợt 1 (`feature/action-depth-w1`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Nâng cấp Rig, Skin Weights & Đại tu Locomotion (`feature/rig-locomotion-upgrade`, chưa gộp `main`)
+## Chiều sâu Hành động — Đợt 1: Chuỗi cuối Lăn/Lướt, Đòn nối & Stylish Settle (`feature/action-depth-w1`, chưa gộp `main`)
+- **Double-Dash (`scripts/player.gd`, `scripts/player_animation.gd`, `scripts/fx/motion_fx.gd`, `scripts/audio/sound_synth.gd`, `scripts/audio/combat_audio.gd`)**:
+  - Trong `0.25 s` cuối của `State.ROLL` (`CHAIN_DASH_WINDOW := 0.25`), bấm `roll` (khi không plunge) tiêu hao `CHAIN_DASH_STAMINA := 20.0`, tối đa `CHAIN_DASH_MAX_STEPS := 1` nhịp nối/lần lướt; đặt `DOUBLE_DASH_DURATION := 0.34 s`, tốc độ nền `boost_roll_speed * 1.05` (đại kiếm) hoặc `roll_speed * 1.1` (gậy), làm mới i-frames, giữ hoặc đổi hướng theo `_move_input()`, phát `chain_dashed(dir, step_index)` (không phát `rolled`). Thêm helper `is_chain_dashing()`, `has_move_input()`.
+  - `PlayerAnimation` nghe `chain_dashed` kích hoạt `DoubleDashShot` (`gs/double_dash`, `0.42 s`, fadein `0.05` / fadeout `0.16`).
+  - `MotionFx` bật vệt gió, bụi, `3` dư ảnh (`0.045 s`/ảnh), rung `BOOST_SHAKE.x * 0.85`, FOV `BOOST_FOV + 2.0` (giữ `0.42 s`); `CombatAudio` phát `SoundSynth.make_chain_dash()` (`0.24 s`, seed `BASE_SEED + 25`, `-3.0 dB` bus `SFX`).
+- **Slide-Brake (`scripts/player.gd`, `scripts/player_animation.gd`, `scripts/fx/greatsword_fx.gd`, `scripts/fx/motion_fx.gd`, `scripts/audio/sound_synth.gd`, `scripts/audio/combat_audio.gd`)**:
+  - Khi kết thúc dash tới bằng đại kiếm (`_end_roll()`) hoặc phanh chạy bứt (`rush_braked`) trên sàn mà `not has_move_input()`, trượt `SLIDE_BRAKE_DURATION := 0.22 s` giảm tuyến tính vận tốc ngang từ `clampf(cur_speed, 4.5, 8.5)` về `0` (giữ tổng dash + slide `< 7.5 m`), phát `slide_braked(pos, dir)`. Thêm `is_slide_braking()`; hủy ngay khi có move input, nhảy, đánh, lướt, đỡ, tụ lực, kỹ năng hoặc rời sàn.
+  - `PlayerAnimation` kích hoạt `SlideBrakeShot` (`gs/slide_brake`, `0.38 s`, fadein `0.05` / fadeout `0.16`) và fade-out ngay khi người chơi nhập hướng hoặc đổi trạng thái.
+  - `GreatswordFX` sinh 2 `GPUParticles3D` `one_shot` (`20` tia lửa additive `0.30 s` + `10` bụi đất `0.38 s`, seed theo `pos`, tự hủy `0.6 s`); `MotionFx` phát bụi + `BRAKE_SHAKE` (khử trùng lặp cùng physics frame với `rush_braked`); `CombatAudio` phát `SoundSynth.make_slide_brake()` (`0.32 s`, seed `BASE_SEED + 26`, `-2.5 dB` bus `SFX`).
+- **Đòn nối Roll-Attack & Backstep-Lunge (`scripts/player.gd`, `scripts/combat/player_combat.gd`, `scripts/player_animation.gd`, `scripts/fx/greatsword_fx.gd`)**:
+  - Cửa sổ `ROLL_ATTACK_WINDOW := 0.28 s` mở trong `0.28 s` cuối `State.ROLL` và `0.28 s` sau `_end_roll()`; `Player` thêm `in_roll_attack_window()`, `roll_attack_kind()` (`1` = forward roll/dash/double_dash, `2` = backstep), `consume_roll_attack()` (thoát sạch `State.ROLL` & hủy slide-brake).
+  - **Đại kiếm — Roll-Attack (`step = 5`)**: `1.35x` sát thương (`GS_ROLL_ATK_MULT`), contact `0.20 s`, active `0.14 s`, chain `0.42 s`, lock `0.54 s`, bước `0.24 s` (`8.0 m/s`, drag `28.0`), knockback `8.0` + hất lên `3.5`, Poise `22.0`, stamina `18.0`; `RollAttackShot` (`gs/roll_attack`, `0.55 s`).
+  - **Đại kiếm — Backstep-Lunge (`step = 6`)**: `1.5x` sát thương (`GS_BACKSTEP_LUNGE_MULT`), contact `0.18 s`, active `0.15 s`, chain `0.42 s`, lock `0.54 s`, lao `0.28 s` (`15.0 m/s`, drag `36.0`), knockback `10.0` + `0.5`, Poise `26.0`, stamina `20.0`; `BackstepLungeShot` (`gs/backstep_lunge`, `0.55 s`).
+  - Cả hai đòn nối được sang `attack2` (`step = 1`) sau `0.42 s` và cộng `+18.0` Nộ khi trúng; `GreatswordFX` mở rộng `TRAIL_END` / `TRAIL_LIFE` lên `7` mức (`step = 0..6`: `0.46`/`0.16` và `0.45`/`0.15`).
+  - **Gậy (`try_attack()`)**: khi bấm đánh trong `in_roll_attack_window()`, áp `BATON_ROLL_ATK_MULT := 1.35` và `knockback_up = 1.8`.
+- **Stylish Settle (`scripts/combat/player_combat.gd`, `scripts/player_animation.gd`, `tools/bake_greatsword.gd`)**:
+  - `PlayerCombat` phát `greatsword_combo_ended` khi `_gs_time` hết tự nhiên tại `chain_t + GS_WINDOW` (không phát khi `cancel_swing()`).
+  - `PlayerAnimation` đặt `SettleShot` (`gs/settle`, `0.75 s`, fadein `0.08` / fadeout `0.14`) ở đầu chuỗi OneShot đại kiếm; kích hoạt sau đòn/lướt/kỹ năng đại kiếm khi đứng yên trên sàn (`SETTLE_IDLE_DELAY := 0.12 s` hoặc ngay qua `on_greatsword_combo_ended()`), `SETTLE_COOLDOWN := 1.2 s`. Ngắt tức thì (`ONE_SHOT_REQUEST_ABORT` + `_tree.advance(0.0)`) khi có move input, vượt `move_threshold`, rời sàn, ngồi, đỡ, tụ lực, chạy bứt, tháo kiếm hoặc tung đòn/lướt/kỹ năng.
+- **Kiểm**:
+  - `run_tests.ps1 -Mode group -Filter greatsword -ImportAssets -CheckAudio`: `--import` OK; `check_scripts_compile.gd` **240/240** (`broken: 0`); `check_audio_buses.gd` layout `Master, SFX, Music` (`unknown bus references: 0`); nhóm `greatsword`: **11/11 PASS (`failed=0`, `15.7s` lượt cuối)**.
+  - Test mới `tests/roll_chain_settle_test.gd` (`--fixed-fps 60`): **PASS (`0 loi`)**.
+  - `run_tests.ps1 -Mode full -Jobs 6` (toàn bộ bộ test sau chỉnh sửa cuối): **99/99 PASS (`failed=0`, `97s`)**, `240/240` script compile `broken: 0`, `unknown bus references: 0`.
+  - Đã duyệt 5 ảnh **Forward+ (1280x720, Vulkan 1.4.341, RTX 3050 Laptop GPU)**: `w1_double_dash.png`, `w1_slide_brake.png`, `w1_roll_attack.png`, `w1_backstep_lunge.png`, `w1_settle.png`.
+  - **Còn mở**: CHƯA chơi thử bằng tay, CHƯA đo FPS; kế tiếp là Đợt 2 (`Start-Run`, `Hard-Stop`, `Pivot 180°`, `land_light`/`land_heavy`, `exhausted_idle`) hoặc gộp `main` khi được lệnh.
+
+## Nâng cấp Rig, Skin Weights & Đại tu Locomotion (`feature/rig-locomotion-upgrade`, đã gộp `main`)
 - **Đợt 1 — Nâng cấp Rig & Skin Weights (giữ nguyên ngoại hình/giáp)**:
   - **Player (`tools/build_player_xbot.py` -> `assets/characters/player.glb`)**: đồng bộ `z_shift` trong `_remap_vertex_weights`, tinh chỉnh gradient `UpperArmTwist` & `ForearmTwist` (`0% -> 85%`), làm mượt chuyển tiếp (smoothstep + Laplacian 2 vòng trên cụm `Chest <-> Clavicle <-> UpperArm`) ở 4 vùng vai/nách, khuỷu & cổ tay, hông/bẹn và đầu gối (`<= 4` xương/đỉnh, tổng trọng số `1.0`). Xuất bằng Blender 5.3: **52 xương** (+ 6 socket), **49,112 tam giác**, **24 clip**.
   - **3 Boss (`tools/build_boss_roster.py` -> `assets/characters/boss.glb`, `boss_frost.glb`, `boss_sky.glb`, `tests/boss_profile_test.gd`)**: bỏ `bp.use_legacy_rig()`, bật `bp.PLAYER_RIG = True` thêm `Clavicle_L/R`, `UpperArmTwist_L/R`, `ForearmTwist_L/R` (giữ `LEGACY_FINGERS` và `UpperArm_L/R` làm con `Clavicle_L/R` tương thích `boss_pad.tscn`). Làm mượt skin weights vai/nách, khuỷu/`ForearmTwist`, hông, gối và gốc/khớp cánh `Wing_L/R <-> WingTip_L/R`. Cập nhật kỳ vọng số xương `61 / 62 / 66`: `boss.glb` (**61 xương**, 27,892 tris, 35 clips), `boss_frost.glb` (**62 xương**, 27,400 tris, 37 clips), `boss_sky.glb` (**66 xương**, 27,804 tris, 39 clips).
@@ -27,13 +52,13 @@
 | A | Nhảy chém, hạ Thiên Khôi, đỡ kiếm trên F, khoá E và ẩn ô phép | XONG (đã gộp `main`) |
 | B | Tụ lực, chém đà | XONG (đã gộp `main`) |
 | C | Hiệu ứng lướt: bụi, tia lửa, âm thanh, dư ảnh xám có kiếm, dáng chạy bứt | XONG (đã gộp `main`) |
-| D | Nộ + 2 kỹ năng | XONG (`feature/greatsword-rage-skills`, chưa gộp `main`) |
-| Polish | Cân bằng stamina, model mới, trail shader 2 kênh, hitstop nhẹ, FOV tụ lực, Impact Frame trúng đòn | XONG (`feature/greatsword-polish`, chưa gộp `main`) |
-| Pose & Cân bằng | Dáng vác vai, `jump_slash`/`dash_slash`, tụ lực 3 bậc + RMB + HUD + sóng Lv3, nhảy chém 14m/9m bám mục tiêu, parry 360° | XONG (`feature/greatsword-pose-upgrade`, chưa gộp `main`) |
+| D | Nộ + 2 kỹ năng | XONG (đã gộp `main`) |
+| Polish | Cân bằng stamina, model mới, trail shader 2 kênh, hitstop nhẹ, FOV tụ lực, Impact Frame trúng đòn | XONG (đã gộp `main`) |
+| Pose & Cân bằng | Dáng vác vai, `jump_slash`/`dash_slash`, tụ lực 3 bậc + RMB + HUD + sóng Lv3, nhảy chém 14m/9m bám mục tiêu, parry 360° | XONG (đã gộp `main`) |
 
 Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
 
-## Đại kiếm, Nâng cấp Pose & Cân bằng (`feature/greatsword-pose-upgrade`, chưa gộp `main`)
+## Đại kiếm, Nâng cấp Pose & Cân bằng (`feature/greatsword-pose-upgrade`, đã gộp `main`)
 - **Dáng vác vai & hoạt ảnh mới (`tools/bake_greatsword.gd`, `data/anim/greatsword.tres`, `scripts/player_animation.gd`)**:
   - Sửa `stance()` / `idle()` sang tư thế vác đại kiếm trên vai phải kiểu Souls/Guts (`grip=(0.22, 1.36, -0.14)`), nâng cấp `guard`, `charge_hold` (rung nhẹ), `rush` (chúi thấp + quán tính lưỡi kiếm), `spin` (trụ chân trái xoay 360° + dậm chân phải) và `thrust`.
   - Thêm 2 clip `jump_slash` (`0,75 s`) và `dash_slash` (`0,65 s`); `PlayerAnimation` thêm OneShot `JumpSlashShot` (`step = 3`) và `DashSlashShot` (`step = 4`), hỗ trợ hủy ở `on_swing_cancelled()`.
@@ -48,7 +73,7 @@ Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
   - 0,20 s đầu của đỡ kiếm (`in_parry_window()`) parry **360°** (cả đòn cận chiến lẫn phản đạn Boss bất kể hướng); giữ tiếp sau 0,20 s quay lại chắn cung ±70° phía trước; `BLOCK_STAMINA_COST` giảm `18.0 -> 13.0`.
 - **Kiểm**: compile `238/238` broken `0`, audio `0` unknown, `tests/greatsword_pose_upgrade_test.gd` **PASS (0 lỗi)**, toàn bộ bộ test **98/98 qua** (0 trượt; cập nhật `greatsword_air_guard_test.gd` tầm ngoài `15,5 m > 14,0 m` và `greatsword_charge_dash_test.gd` kỳ vọng Lv1 `1.6x = 28,8`), đã chụp 4 ảnh Forward+ (`gs_shoulder_idle.png`, `gs_charge_hud_pose.png`, `gs_jump_slash_pose.png`, `gs_dash_slash_pose.png`). CHƯA chơi thử bằng tay, CHƯA đo FPS.
 
-## Đại kiếm, Hoàn thiện (`feature/greatsword-polish`, chưa gộp `main`)
+## Đại kiếm, Hoàn thiện (`feature/greatsword-polish`, đã gộp `main`)
 - **Cân bằng thể lực & trả `max_stamina`**: `player.tscn` trả `max_stamina = 100.0` (bỏ `999` tạm thời); `PlayerCombat` chỉnh stamina combo `16 / 16 / 22`, tụ lực `28`, chém đà `20`; `Player.JUMP_SLASH_STAMINA = 25.0`.
 - **Impact Frame chỉ khi trúng đòn**: `PlayerCombat.last_heavy_hit_enemy()` giúp `ArenaDirector` chỉ kích hoạt Impact Frame khi đòn bổ nặng trúng `Hurtbox`.
 - **Model đại kiếm mới**: `tools/build_greatsword.py` (Blender 5.3) xuất `assets/items/greatsword.glb`, gắn trong `scenes/items/greatsword.tscn`.
@@ -56,7 +81,7 @@ Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
 - **FOV tụ lực**: `MotionFx` thêm `FOV_CHARGE_COMPRESS = -4.0` lúc gồng và `FOV_CHARGE_RELEASE = 6.0` lúc bổ.
 - **Kiểm**: compile `238/238` broken `0`, audio `0` unknown, **97/97 test qua** (0 trượt), đã duyệt 2 ảnh Forward+ (`p1_new_greatsword_aura.png`, `p2_trail_shader_slash.png`). Đổi test: `greatsword_boost_test` (`max_stamina` `999.0 -> 100.0`), `greatsword_charge_dash_test` (tăng chờ hồi stamina `50 -> 120` khung), `greatsword_slam_test` (tách ca đánh hụt không bật Impact Frame / trúng địch bật). CHƯA chơi thử bằng tay, CHƯA đo FPS.
 
-## Đại kiếm, Đợt D: Nộ & 2 Kỹ năng (2026-12-27, `feature/greatsword-rage-skills`, chưa gộp `main`)
+## Đại kiếm, Đợt D: Nộ & 2 Kỹ năng (2026-12-27, `feature/greatsword-rage-skills`, đã gộp `main`)
 - **Thanh Nộ (`Rage`, `scripts/combat/rage.gd`)**: `0..100`, reset khi chết / `reset_encounter()`. Tích khi đánh trúng bằng đại kiếm (`+12` đòn thường, `+18` đòn kết/nhảy chém/chém đà, `+25` tụ lực/riposte) và khi đỡ/parry kiếm (`+20` parry, `+10` đỡ thường); sau `6,0 s` ngoài giao tranh tụt `5,0/s`.
 - **2 Kỹ năng (`GreatswordSkills`, `scripts/combat/greatsword_skills.gd`)**: `SpellCaster` nhường phím `1–2` khi cầm đại kiếm.
   - Phím `1` (**Chém Xoay**): `40` Nộ + `25` thể lực, hồi `4,0 s`; xoay 360° (`gs/spin`) trong `0,65 s`, đánh 2 nhịp quanh người bán kính `2,8 m` (`1.35x` sát thương, `16` Poise mỗi nhịp).

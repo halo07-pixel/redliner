@@ -71,6 +71,12 @@ const FOV_CHARGE_RELEASE := 6.0
 const RUSH_CAMERA_DROP := 0.25  # camera hạ thấp (m) khi chạy bứt
 const RUSH_DROP_TIME := 0.25
 const BRAKE_SHAKE := Vector2(0.02, 0.15)
+const CHAIN_AFTERIMAGES := 3
+const CHAIN_AFTERIMAGE_INTERVAL := 0.045
+const CHAIN_SHAKE_SCALE := 0.85
+const CHAIN_FOV_BONUS := 2.0
+const CHAIN_FOV_HOLD := 0.42
+const CHAIN_TRAIL_HOLD := 0.55
 const FOV_IN_TIME := 0.2
 const FOV_OUT_TIME := 0.35
 
@@ -92,6 +98,9 @@ var _sprinting: bool = false
 var _rushing: bool = false
 var _kick_tween: Tween
 var _flight_level: int = 0
+var _fov_token: int = 0
+var _trail_token: int = 0
+var _last_brake_frame: int = -1
 
 
 func _ready() -> void:
@@ -104,6 +113,8 @@ func _ready() -> void:
 	_build_impact()
 	if player.has_signal(&"rolled"):
 		player.connect(&"rolled", _on_rolled)
+	if player.has_signal(&"chain_dashed"):
+		player.connect(&"chain_dashed", _on_chain_dashed)
 	if player.has_signal(&"roll_ended"):
 		player.connect(&"roll_ended", _on_roll_ended)
 	if player.has_signal(&"sprint_changed"):
@@ -111,6 +122,8 @@ func _ready() -> void:
 	if player.has_signal(&"rush_changed"):
 		player.connect(&"rush_changed", _on_rush_changed)
 		player.connect(&"rush_braked", _on_rush_braked)
+	if player.has_signal(&"slide_braked"):
+		player.connect(&"slide_braked", _on_slide_braked)
 	var combat := player.get_node_or_null(^"Combat")
 	if combat and combat.has_signal(&"greatsword_charge_changed"):
 		combat.connect(&"greatsword_charge_changed", _on_gs_charge_changed)
@@ -267,7 +280,7 @@ func _on_rolled() -> void:
 	if _roll_dust:
 		_roll_dust.emitting = true
 	# Dự phòng: nếu cú lăn bị ngắt giữa chừng (ngã, ragdoll) mà không có roll_ended thì vẫn dừng vệt.
-	get_tree().create_timer(0.8).timeout.connect(_stop_roll_trails)
+	_schedule_stop_roll_trails(0.8)
 	if AFTERIMAGE_ENABLED:
 		_play_afterimages()
 	var boost: bool = player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
@@ -280,7 +293,24 @@ func _on_rolled() -> void:
 		_kick_camera()
 	if FOV_ENABLED and camera_rig:
 		camera_rig.boost_fov(BOOST_FOV if boost else FOV_ROLL, FOV_IN_TIME)
-		get_tree().create_timer(0.55).timeout.connect(_restore_fov)
+		_schedule_fov_restore(0.55)
+
+
+func _on_chain_dashed(_dir: Vector3, _step_index: int) -> void:
+	if not is_instance_valid(player):
+		return
+	_play_streaks()
+	_play_dust(player.global_position)
+	if _roll_dust:
+		_roll_dust.emitting = true
+	_schedule_stop_roll_trails(CHAIN_TRAIL_HOLD)
+	if AFTERIMAGE_ENABLED:
+		_play_afterimages(CHAIN_AFTERIMAGES, CHAIN_AFTERIMAGE_INTERVAL)
+	if SHAKE_ENABLED and camera_rig:
+		camera_rig.shake(BOOST_SHAKE.x * CHAIN_SHAKE_SCALE, BOOST_SHAKE.y)
+	if FOV_ENABLED and camera_rig:
+		camera_rig.boost_fov(BOOST_FOV + CHAIN_FOV_BONUS, FOV_IN_TIME)
+		_schedule_fov_restore(CHAIN_FOV_HOLD)
 
 
 ## Nối với `dashed` của FlightController: ảnh mờ và rung nhẹ mỗi cú lướt (không phát `rolled` giả).
@@ -292,6 +322,7 @@ func on_dashed() -> void:
 
 
 func _on_roll_ended() -> void:
+	_trail_token += 1
 	_stop_roll_trails()
 	_play_dust(player.global_position)
 
@@ -381,6 +412,7 @@ func on_boss_damaged(amount: float, _source: Node) -> void:
 func _on_sprint_changed(is_sprinting: bool) -> void:
 	_sprinting = is_sprinting
 	if FOV_ENABLED and camera_rig:
+		_fov_token += 1
 		camera_rig.boost_fov(_motion_fov(), FOV_IN_TIME if is_sprinting else FOV_OUT_TIME)
 
 
@@ -397,6 +429,7 @@ func _on_flight_speed_changed(level: int) -> void:
 	elif level == 2 or not was_dashing:
 		_play_streaks()
 	if FOV_ENABLED and camera_rig:
+		_fov_token += 1
 		camera_rig.boost_fov(_motion_fov(), FOV_OUT_TIME if level == 0 else FOV_IN_TIME)
 
 
@@ -422,14 +455,25 @@ func _on_rush_changed(is_rushing: bool) -> void:
 		var tween := create_tween()
 		tween.tween_property(camera_rig, "height_drop", RUSH_CAMERA_DROP if is_rushing else 0.0, RUSH_DROP_TIME)
 		if FOV_ENABLED:
+			_fov_token += 1
 			camera_rig.boost_fov(_motion_fov(), FOV_IN_TIME if is_rushing else FOV_OUT_TIME)
 	if is_rushing:
 		_stop_roll_trails()  # vệt gió của cú lướt không kéo sang chạy bứt: thành vạch che người
 
 
 func _on_rush_braked() -> void:
-	_play_dust(player.global_position)
-	if SHAKE_ENABLED and camera_rig:
+	_play_brake_fx(player.global_position)
+
+
+func _on_slide_braked(pos: Vector3, _dir: Vector3) -> void:
+	_play_brake_fx(pos)
+
+
+func _play_brake_fx(at: Vector3) -> void:
+	_play_dust(at)
+	var frame := Engine.get_physics_frames()
+	if SHAKE_ENABLED and camera_rig and frame != _last_brake_frame:
+		_last_brake_frame = frame
 		camera_rig.shake(BRAKE_SHAKE.x, BRAKE_SHAKE.y)
 
 
@@ -437,10 +481,11 @@ func _on_gs_charge_changed(active: bool) -> void:
 	if not FOV_ENABLED or camera_rig == null:
 		return
 	if active:
+		_fov_token += 1
 		camera_rig.boost_fov(FOV_CHARGE_COMPRESS, 0.22)
 	else:
 		camera_rig.boost_fov(FOV_CHARGE_RELEASE, 0.12)
-		get_tree().create_timer(0.26).timeout.connect(_restore_fov)
+		_schedule_fov_restore(0.26)
 
 
 func _on_damaged(amount: float, _source: Node) -> void:
@@ -456,6 +501,26 @@ func _restore_fov() -> void:
 	if camera_rig == null:
 		return
 	camera_rig.boost_fov(_motion_fov(), FOV_OUT_TIME)
+
+
+func _schedule_fov_restore(delay: float) -> void:
+	_fov_token += 1
+	if not is_inside_tree():
+		return
+	var token := _fov_token
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if token == _fov_token:
+			_restore_fov())
+
+
+func _schedule_stop_roll_trails(delay: float) -> void:
+	_trail_token += 1
+	if not is_inside_tree():
+		return
+	var token := _trail_token
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if token == _trail_token:
+			_stop_roll_trails())
 
 
 # ---------------------------------------------------------------- phát hiệu ứng
