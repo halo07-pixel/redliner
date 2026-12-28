@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-27. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`) và Hoàn thiện (`feature/greatsword-polish`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-28. Đợt A–C đã gộp `main`; Đợt D (`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`) và Nâng cấp Pose (`feature/greatsword-pose-upgrade`) chưa gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ## Đại kiếm: kế hoạch 4 đợt + Hoàn thiện (2026-12-27)
@@ -11,8 +11,24 @@
 | C | Hiệu ứng lướt: bụi, tia lửa, âm thanh, dư ảnh xám có kiếm, dáng chạy bứt | XONG (đã gộp `main`) |
 | D | Nộ + 2 kỹ năng | XONG (`feature/greatsword-rage-skills`, chưa gộp `main`) |
 | Polish | Cân bằng stamina, model mới, trail shader 2 kênh, hitstop nhẹ, FOV tụ lực, Impact Frame trúng đòn | XONG (`feature/greatsword-polish`, chưa gộp `main`) |
+| Pose & Cân bằng | Dáng vác vai, `jump_slash`/`dash_slash`, tụ lực 3 bậc + RMB + HUD + sóng Lv3, nhảy chém 14m/9m bám mục tiêu, parry 360° | XONG (`feature/greatsword-pose-upgrade`, chưa gộp `main`) |
 
 Chi tiết đợt A: [next_session_prompt.md](next_session_prompt.md).
+
+## Đại kiếm, Nâng cấp Pose & Cân bằng (`feature/greatsword-pose-upgrade`, chưa gộp `main`)
+- **Dáng vác vai & hoạt ảnh mới (`tools/bake_greatsword.gd`, `data/anim/greatsword.tres`, `scripts/player_animation.gd`)**:
+  - Sửa `stance()` / `idle()` sang tư thế vác đại kiếm trên vai phải kiểu Souls/Guts (`grip=(0.22, 1.36, -0.14)`), nâng cấp `guard`, `charge_hold` (rung nhẹ), `rush` (chúi thấp + quán tính lưỡi kiếm), `spin` (trụ chân trái xoay 360° + dậm chân phải) và `thrust`.
+  - Thêm 2 clip `jump_slash` (`0,75 s`) và `dash_slash` (`0,65 s`); `PlayerAnimation` thêm OneShot `JumpSlashShot` (`step = 3`) và `DashSlashShot` (`step = 4`), hỗ trợ hủy ở `on_swing_cancelled()`.
+- **Tụ lực 3 bậc, Chuột phải tụ tức thì, HUD & Sóng kiếm Lv3 (`scripts/combat/player_combat.gd`, `scripts/ui/greatsword_hud.gd`, `scripts/fx/greatsword_fx.gd`, `scenes/player/player.tscn`)**:
+  - Tụ lực 3 bậc: `GS_CHARGE_TIER_TIMES = [0.0, 0.45, 0.90]`, hệ số sát thương `[1.6, 2.2, 2.8]`, Poise `[25, 36, 50]`, tỷ lệ `[1.25, 1.45, 1.65]`.
+  - Bấm giữ **Chuột phải** (`&"aim"`) tụ lực tức thì (vẫn giữ đường giữ Chuột trái `>= 0,22 s`); phát `greatsword_charge_progress(ratio, tier)`.
+  - `GreatswordHud` nối `PlayerCombat`, hiện thanh tụ lực 3 khúc (vạch 41%/82%, màu hổ phách -> cam -> vàng trắng) phía trên thanh Nộ khi đang tụ (`tier > 0`).
+  - Đòn bổ tụ lực / kết thúc quét đạn (`affect_proj = true`); tụ lực bậc 3 tung thêm sóng kiếm khí 14 m (`greatsword_wave_launched`, `1.0x` sát thương + `15` Poise) kèm vệt sáng `MeshInstance3D` trong `GreatswordFX`. `GreatswordFX` hỗ trợ `step = 0..4` (clamp `whoosh` `0..2`).
+- **Nhảy chém nới tầm & bám mục tiêu (`scripts/player.gd`)**:
+  - Nới tầm `JUMP_SLASH_MAX_HORIZ = 14.0`, `JUMP_SLASH_MAX_HEIGHT = 9.0`, `JUMP_SLASH_MIN_HEIGHT = 1.2`; `_process_jump_slash` lái vận tốc và xoay thân theo `CameraRig.lock_point_of(_jump_slash_target)`.
+- **Parry 360° trong 0,20 s đầu (`scripts/combat/sword_guard.gd`, `scripts/enemy/boss_projectile.gd`)**:
+  - 0,20 s đầu của đỡ kiếm (`in_parry_window()`) parry **360°** (cả đòn cận chiến lẫn phản đạn Boss bất kể hướng); giữ tiếp sau 0,20 s quay lại chắn cung ±70° phía trước; `BLOCK_STAMINA_COST` giảm `18.0 -> 13.0`.
+- **Kiểm**: compile `238/238` broken `0`, audio `0` unknown, `tests/greatsword_pose_upgrade_test.gd` **PASS (0 lỗi)**, toàn bộ bộ test **98/98 qua** (0 trượt; cập nhật `greatsword_air_guard_test.gd` tầm ngoài `15,5 m > 14,0 m` và `greatsword_charge_dash_test.gd` kỳ vọng Lv1 `1.6x = 28,8`), đã chụp 4 ảnh Forward+ (`gs_shoulder_idle.png`, `gs_charge_hud_pose.png`, `gs_jump_slash_pose.png`, `gs_dash_slash_pose.png`). CHƯA chơi thử bằng tay, CHƯA đo FPS.
 
 ## Đại kiếm, Hoàn thiện (`feature/greatsword-polish`, chưa gộp `main`)
 - **Cân bằng thể lực & trả `max_stamina`**: `player.tscn` trả `max_stamina = 100.0` (bỏ `999` tạm thời); `PlayerCombat` chỉnh stamina combo `16 / 16 / 22`, tụ lực `28`, chém đà `20`; `Player.JUMP_SLASH_STAMINA = 25.0`.

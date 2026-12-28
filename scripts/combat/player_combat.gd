@@ -14,6 +14,10 @@ signal greatsword_swung(step: int)
 signal swing_cancelled
 ## Đại kiếm: bắt đầu / kết thúc giữ tụ lực (giơ kiếm trên đầu).
 signal greatsword_charge_changed(active: bool)
+## Đại kiếm: tiến độ tụ lực (0..1) và bậc hiện tại (1..3 khi đang tụ, 0 khi nhả/hủy).
+signal greatsword_charge_progress(ratio: float, tier: int)
+## Đại kiếm: sóng kiếm khí khi bổ tụ lực bậc 3.
+signal greatsword_wave_launched(origin: Vector3, dir: Vector3)
 
 const COMBO_WINDOW := 0.78
 const CHARGE_HOLD_TIME := 0.28
@@ -57,6 +61,13 @@ const GS_CHARGE_MULT := 2.4
 const GS_CHARGE_KNOCKBACK := 14.0
 const GS_CHARGE_POISE := 40.0
 const GS_CHARGE_STAMINA := 28.0
+const GS_CHARGE_TIER_TIMES: Array[float] = [0.0, 0.45, 0.90]
+const GS_CHARGE_MULTS: Array[float] = [1.6, 2.2, 2.8]
+const GS_CHARGE_POISES: Array[float] = [25.0, 36.0, 50.0]
+const GS_CHARGE_SCALES: Array[float] = [1.25, 1.45, 1.65]
+const GS_WAVE_RANGE := 14.0
+const GS_WAVE_WIDTH := 2.4
+const GS_WAVE_POISE := 15.0
 const GS_DASH_CONTACT := 0.16
 const GS_DASH_LOCK := 0.56
 const GS_DASH_CHAIN := 0.42
@@ -111,6 +122,8 @@ var _gs_slammed: bool = false
 var _gs_hold_armed: bool = false
 var _gs_charging: bool = false
 var _gs_charge_time: float = 0.0
+var _gs_charge_via_aim: bool = false
+var _gs_charge_release_tier: int = 0
 var _gs_is_charged_hit: bool = false
 var _gs_is_dash_slash: bool = false
 var _hit_shape: CollisionShape3D
@@ -208,6 +221,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				try_heavy_smash()
 			else:
 				try_attack()
+	elif event.is_action_pressed(&"aim"):
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
+			return
+		if blocked or _casting or _spell_selected or _flying or (health and health.is_dead):
+			return
+		if _greatsword() != null and not _gs_charging:
+			if player and player.has_method(&"can_melee") and not bool(player.call(&"can_melee")):
+				return
+			if sword_guard and sword_guard.is_guarding():
+				return
+			if stamina and stamina.current < GS_CHARGE_STAMINA:
+				return
+			_gs_charge_via_aim = true
+			_start_gs_charge()
+			return
+	elif event.is_action_released(&"aim"):
+		if _gs_charging and _gs_charge_via_aim:
+			_release_gs_charge()
+			return
 
 
 func try_attack() -> bool:
@@ -365,6 +397,7 @@ func cancel_swing() -> void:
 	_gs_time = -1.0
 	_gs_queued = false
 	_gs_is_charged_hit = false
+	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
 	if _active_left > 0.0:
 		_end_swing_window()
@@ -419,12 +452,13 @@ func _try_gs_dash_slash() -> bool:
 	_gs_slammed = false
 	_gs_hold_armed = false
 	_gs_is_charged_hit = false
+	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = true
 	if body:
 		body.rotation.y = _yaw
 	if player and player.has_method(&"begin_melee_swing"):
 		player.call(&"begin_melee_swing", GS_DASH_LOCK, GS_DASH_STEP_TIME, GS_DASH_STEP_SPEED, GS_DASH_DRAG)
-	greatsword_swung.emit(0)
+	greatsword_swung.emit(4)
 	return true
 
 
@@ -440,6 +474,7 @@ func _start_swing(step: int) -> bool:
 	_gs_queued = false
 	_gs_slammed = false
 	_gs_is_charged_hit = false
+	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
 	_gs_hold_armed = (step == 0)
 	if body:
@@ -448,6 +483,14 @@ func _start_swing(step: int) -> bool:
 		player.call(&"begin_melee_swing", GS_LOCK[step], GS_STEP_TIME[step], GS_STEP_SPEED[step])
 	greatsword_swung.emit(step)
 	return true
+
+
+func _gs_tier_for_time(t: float) -> int:
+	if t >= GS_CHARGE_TIER_TIMES[2]:
+		return 3
+	if t >= GS_CHARGE_TIER_TIMES[1]:
+		return 2
+	return 1
 
 
 func _start_gs_charge() -> void:
@@ -462,6 +505,7 @@ func _start_gs_charge() -> void:
 	_gs_charging = true
 	_gs_charge_time = 0.0
 	greatsword_charge_changed.emit(true)
+	greatsword_charge_progress.emit(0.0, 1)
 
 
 func _cancel_gs_charge() -> void:
@@ -469,17 +513,22 @@ func _cancel_gs_charge() -> void:
 		return
 	_gs_charging = false
 	_gs_charge_time = 0.0
+	_gs_charge_via_aim = false
 	greatsword_charge_changed.emit(false)
+	greatsword_charge_progress.emit(0.0, 0)
 
 
 func _release_gs_charge() -> void:
 	if not _gs_charging:
 		return
-	var extra_cost := maxf(GS_CHARGE_STAMINA - GS_STAMINA[0], 0.0)
+	var tier := _gs_tier_for_time(_gs_charge_time)
+	var cost := GS_CHARGE_STAMINA if _gs_charge_via_aim else maxf(GS_CHARGE_STAMINA - GS_STAMINA[0], 0.0)
 	_gs_charging = false
 	_gs_charge_time = 0.0
+	_gs_charge_via_aim = false
 	greatsword_charge_changed.emit(false)
-	if stamina and extra_cost > 0.0 and not stamina.try_use(extra_cost):
+	greatsword_charge_progress.emit(0.0, 0)
+	if stamina and cost > 0.0 and not stamina.try_use(cost):
 		return
 	if _active_left > 0.0:
 		_end_swing_window()
@@ -489,6 +538,7 @@ func _release_gs_charge() -> void:
 	_gs_queued = false
 	_gs_slammed = false
 	_gs_is_charged_hit = true
+	_gs_charge_release_tier = tier
 	_gs_is_dash_slash = false
 	if body:
 		body.rotation.y = _yaw
@@ -504,7 +554,9 @@ func _process_greatsword(delta: float) -> void:
 			_cancel_gs_charge()
 			return
 		_gs_charge_time += delta
-		if _gs_charge_time >= GS_CHARGE_MAX or not Input.is_action_pressed(&"attack"):
+		greatsword_charge_progress.emit(clampf(_gs_charge_time / GS_CHARGE_MAX, 0.0, 1.0), _gs_tier_for_time(_gs_charge_time))
+		var hold_action := &"aim" if _gs_charge_via_aim else &"attack"
+		if _gs_charge_time >= GS_CHARGE_MAX or not Input.is_action_pressed(hold_action):
 			_release_gs_charge()
 		return
 	if _gs_time < 0.0:
@@ -537,15 +589,18 @@ func _process_greatsword(delta: float) -> void:
 	elif _gs_time >= chain_t + GS_WINDOW:
 		_gs_time = -1.0
 		_gs_is_charged_hit = false
+		_gs_charge_release_tier = 0
 		_gs_is_dash_slash = false
 
 
 func _land_swing(item: ItemData, step: int) -> void:
 	_gs_finisher_hit = false
 	var finisher := (step == GS_CONTACT.size() - 1) or _gs_is_charged_hit
-	var mult := GS_CHARGE_MULT if _gs_is_charged_hit else (GS_DASH_MULT if _gs_is_dash_slash else GS_DAMAGE_MULT[step])
+	var tier_idx := clampi(_gs_charge_release_tier - 1, 0, GS_CHARGE_MULTS.size() - 1)
+	var mult := GS_CHARGE_MULTS[tier_idx] if _gs_is_charged_hit else (GS_DASH_MULT if _gs_is_dash_slash else GS_DAMAGE_MULT[step])
 	var kb := GS_CHARGE_KNOCKBACK if _gs_is_charged_hit else (GS_DASH_KNOCKBACK if _gs_is_dash_slash else GS_KNOCKBACK[step])
-	var poise := GS_CHARGE_POISE if _gs_is_charged_hit else (GS_DASH_POISE if _gs_is_dash_slash else GS_POISE[step])
+	var poise := GS_CHARGE_POISES[tier_idx] if _gs_is_charged_hit else (GS_DASH_POISE if _gs_is_dash_slash else GS_POISE[step])
+	var hb_scale := GS_CHARGE_SCALES[tier_idx] if _gs_is_charged_hit else GS_HITBOX_SCALE[step]
 	_pending_bonus_poise = poise
 	if (not finisher or _gs_is_dash_slash) and _hit_shape:
 		var box := BoxShape3D.new()
@@ -553,7 +608,7 @@ func _land_swing(item: ItemData, step: int) -> void:
 		_hit_shape.shape = box
 		_hit_shape.position = GS_SWEEP_OFFSET
 	_activate_swing(loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * mult,
-			kb, 2.0 if finisher else 0.0, GS_HITBOX_SCALE[step], 0.0, false, GS_ACTIVE[step])
+			kb, 2.0 if finisher else 0.0, hb_scale, 0.0, false, GS_ACTIVE[step])
 	attacked.emit()
 	combo_attacked.emit(step, finisher, false)
 
@@ -561,9 +616,48 @@ func _land_swing(item: ItemData, step: int) -> void:
 func _slam_ground() -> void:
 	var dir := _attack_forward()
 	var origin := _attack_origin(dir) + dir * (GS_SLAM_REACH - 1.4)
+	var affect_proj := _gs_is_charged_hit or (_gs_step == GS_CONTACT.size() - 1)
 	_last_heavy_hit_enemy = _gs_finisher_hit
-	_sweep_debris_and_projectiles(origin, dir, DEBRIS_SWEEP_RADIUS, 22.0, 22.0, false)
+	_sweep_debris_and_projectiles(origin, dir, DEBRIS_SWEEP_RADIUS, 22.0, 22.0, affect_proj)
+	if _gs_is_charged_hit and _gs_charge_release_tier == 3:
+		_launch_gs_blade_wave(origin, dir)
 	heavy_smashed.emit(origin, dir, 1.0)
+
+
+func _launch_gs_blade_wave(origin: Vector3, dir: Vector3) -> void:
+	var flat_dir := Vector3(dir.x, 0.0, dir.z)
+	flat_dir = flat_dir.normalized() if flat_dir.length_squared() > 0.001 else Vector3.FORWARD
+	var space := hitbox.get_world_3d().direct_space_state if hitbox and hitbox.get_world_3d() else null
+	var item := _greatsword()
+	var base := item.damage if item else 18.0
+	var dmg := loadout.stat(StatModifier.Stat.MELEE_DAMAGE, base) if loadout else base
+	var hit_any := false
+	if space:
+		var box := BoxShape3D.new()
+		box.size = Vector3(GS_WAVE_WIDTH, 2.4, GS_WAVE_RANGE)
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = box
+		q.transform = Transform3D(Basis.looking_at(flat_dir, Vector3.UP), origin + flat_dir * (GS_WAVE_RANGE * 0.5))
+		q.collision_mask = 4
+		q.collide_with_areas = true
+		q.collide_with_bodies = false
+		var seen: Dictionary = {}
+		for hit in space.intersect_shape(q, 24):
+			var hb := hit.get("collider") as Hurtbox
+			if hb == null:
+				continue
+			var key := hb.health.get_instance_id() if hb.health else hb.get_instance_id()
+			if seen.has(key):
+				continue
+			seen[key] = true
+			hit_any = true
+			hb.hit(dmg, flat_dir * 10.0, player if player else self)
+			var owner_node := hb.health.get_parent() if hb.health else hb.get_parent()
+			if owner_node and owner_node.has_method(&"add_poise_damage"):
+				owner_node.call(&"add_poise_damage", GS_WAVE_POISE)
+	if hit_any:
+		_last_heavy_hit_enemy = true
+	greatsword_wave_launched.emit(origin, flat_dir)
 
 
 func trigger_jump_slash(_target: Node3D = null) -> void:
@@ -577,7 +671,7 @@ func trigger_jump_slash(_target: Node3D = null) -> void:
 	_pending_bonus_poise = 20.0
 	var dmg := loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * 1.25
 	_activate_swing(dmg, 8.0, 0.0, 1.3, 0.25, false, 0.22)
-	greatsword_swung.emit(0)
+	greatsword_swung.emit(3)
 	attacked.emit()
 	combo_attacked.emit(0, false, false)
 

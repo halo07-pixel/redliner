@@ -153,10 +153,8 @@ func _apply_hit(hurtbox: Hurtbox, impact_pos: Vector3) -> void:
 	if not _reflected and (hurtbox.collision_layer & HURTBOX_MASK) == 0:
 		return
 	if not _reflected and hurtbox.sword_guard and hurtbox.sword_guard.is_guarding() and hurtbox.sword_guard.in_parry_window():
-		var to_proj := global_position - hurtbox.global_position
-		if WardModel.arc_blocks(to_proj, hurtbox.sword_guard.facing_direction()):
-			_reflect_from(hurtbox.sword_guard, hurtbox)
-			return
+		_reflect_from(hurtbox.sword_guard, hurtbox)
+		return
 	if not _reflected and hurtbox.barrier and hurtbox.barrier.is_up() and hurtbox.barrier.in_parry_window():
 		var to_proj := global_position - hurtbox.global_position
 		if WardModel.arc_blocks(to_proj, hurtbox.barrier.facing_direction()):

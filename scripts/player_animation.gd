@@ -63,6 +63,7 @@ const ROLL_CLIP: StringName = &"roll"
 const HEAVY_LIB: StringName = &"gs"
 const HEAVY_STATES: Array[StringName] = [&"HeavyIdle", &"HeavyMove", &"HeavyGuard", &"HeavyCharge", &"HeavyRush"]
 const HEAVY_ATTACKS: Array[StringName] = [&"gs/attack1", &"gs/attack2", &"gs/attack3"]
+const HEAVY_SWING_SHOTS: Array[String] = ["Slash1Shot", "Slash2Shot", "Slash3Shot", "JumpSlashShot", "DashSlashShot"]
 const HEAVY_RUN_SPEED := 5.0  # tốc độ (m/s) clip gs/run khớp bước chân
 const HEAVY_RUSH_SPEED := 11.5
 const SPELL_STATES: Array[StringName] = [&"Cast", &"Hold", &"Release"]
@@ -284,7 +285,7 @@ func _build_tree() -> void:
 		var entries: Array = []
 		for i in HEAVY_ATTACKS.size():
 			entries.append(["Slash%d" % (i + 1), HEAVY_ATTACKS[i]])
-		entries.append_array([["Spin", &"gs/spin"], ["Thrust", &"gs/thrust"], ["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
+		entries.append_array([["JumpSlash", &"gs/jump_slash"], ["DashSlash", &"gs/dash_slash"], ["Spin", &"gs/spin"], ["Thrust", &"gs/thrust"], ["Dash", &"gs/dash"], ["Backstep", &"gs/backstep"]])
 		for entry: Array in entries:
 			var shot := AnimationNodeOneShot.new()
 			shot.fadein_time = 0.05
@@ -649,11 +650,12 @@ func _on_item_unequipped(socket: StringName) -> void:
 func on_greatsword_swung(step: int) -> void:
 	if not _has_heavy or _tree == null or not _tree.active or _down:
 		return
-	for i in HEAVY_ATTACKS.size():
-		var shot := "parameters/Slash%dShot/request" % (i + 1)
+	for i in HEAVY_SWING_SHOTS.size():
+		var shot_name := HEAVY_SWING_SHOTS[i]
+		var shot := "parameters/%s/request" % shot_name
 		if i == step:
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
-		elif bool(_tree.get("parameters/Slash%dShot/active" % (i + 1))):
+		elif bool(_tree.get("parameters/%s/active" % shot_name)):
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 
@@ -661,9 +663,9 @@ func on_greatsword_swung(step: int) -> void:
 func on_swing_cancelled() -> void:
 	if not _has_heavy or _tree == null:
 		return
-	for i in HEAVY_ATTACKS.size():
-		if bool(_tree.get("parameters/Slash%dShot/active" % (i + 1))):
-			_tree.set("parameters/Slash%dShot/request" % (i + 1), AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	for shot_name in HEAVY_SWING_SHOTS:
+		if bool(_tree.get("parameters/%s/active" % shot_name)):
+			_tree.set("parameters/%s/request" % shot_name, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
 
 ## Nối với `skill_used` và `skill_cancelled` của GreatswordSkills.

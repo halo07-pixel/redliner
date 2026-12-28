@@ -14,7 +14,7 @@ const RIPOSTE_WINDOW := 0.85
 const GUARD_ARC_HALF_DEG := 70.0
 const BLOCK_DAMAGE_LEAK := 0.30
 const GUARD_STAMINA_COST := 15.0
-const BLOCK_STAMINA_COST := 18.0
+const BLOCK_STAMINA_COST := 13.0
 const PARRY_POISE_DAMAGE := 60.0
 const GUARD_MOVE_SPEED := 2.5
 const ACTION := &"defense"
@@ -143,9 +143,6 @@ func intercept(damage: float, from_position: Vector3 = Vector3.INF, facing: Vect
 	if not _guarding or damage <= 0.0:
 		return damage
 	var to_source := _direction_to_source(from_position, impulse)
-	var front := facing if facing != Vector3.ZERO else facing_direction()
-	if not WardModel.arc_blocks(to_source, front):
-		return damage
 	var hit_dir := to_source.normalized() if to_source != Vector3.ZERO else Vector3.ZERO
 	if in_parry_window():
 		_last_blocked = true
@@ -155,6 +152,9 @@ func intercept(damage: float, from_position: Vector3 = Vector3.INF, facing: Vect
 			rage.add(20.0)
 		parried.emit(source, damage)
 		return 0.0
+	var front := facing if facing != Vector3.ZERO else facing_direction()
+	if not WardModel.arc_blocks(to_source, front):
+		return damage
 	_last_blocked = true
 	var leaked := damage * BLOCK_DAMAGE_LEAK
 	if stamina and not stamina.try_use(BLOCK_STAMINA_COST):
