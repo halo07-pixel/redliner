@@ -101,8 +101,8 @@ func _test_world_dot_a() -> void:
 	_check(is_equal_approx(stamina.current, stam0), "Không phóng thì không mất 30 thể lực")
 	await _frames(45)
 
-	# 2. Khóa mục tiêu ngoài tầm (> 10 m ngang): không phóng.
-	boss.global_position = _player.global_position + Vector3(0.0, Boss.AERIAL_CRUISE_HEIGHT, -14.0)
+	# 2. Khóa mục tiêu ngoài tầm (> 14 m ngang): không phóng.
+	boss.global_position = _player.global_position + Vector3(0.0, Boss.AERIAL_CRUISE_HEIGHT, -15.5)
 	lock_on.target = boss
 	_player.set_lock_target(boss)
 	Input.action_press("jump")
@@ -111,7 +111,7 @@ func _test_world_dot_a() -> void:
 	Input.action_press("roll")
 	await _frames(2)
 	Input.action_release("roll")
-	_check(not _player.is_jump_slashing(), "Ngoài tầm ngang > 10 m: không nhảy chém")
+	_check(not _player.is_jump_slashing(), "Ngoài tầm ngang > 14 m: không nhảy chém")
 	await _frames(45)
 
 	# 3. Khóa Thiên Khôi trong tầm (7 m ngang, 4.4 m cao): Space rồi Q phóng tới & chém nhát 1.

@@ -10,8 +10,10 @@ const SOCKET := &"Socket_HandRight"
 const BLADE_BASE := 0.35  # m tính từ socket, dọc lưỡi (khớp scenes/items/greatsword.tscn)
 const BLADE_TIP := 1.6
 const TRAIL_LEAD := 0.07  # vệt bắt đầu trước lúc chạm
-const TRAIL_END: Array[float] = [0.46, 0.46, 0.60]  # thôi nhả vệt (s từ lúc bấm)
-const TRAIL_LIFE: Array[float] = [0.12, 0.12, 0.18]
+const TRAIL_END: Array[float] = [0.46, 0.46, 0.60, 0.55, 0.48]  # thôi nhả vệt (s từ lúc bấm)
+const TRAIL_LIFE: Array[float] = [0.12, 0.12, 0.18, 0.18, 0.16]
+const WAVE_DISTANCE := 14.0
+const WAVE_DURATION := 0.35
 const WHOOSH_LEAD := 0.05
 const SUBDIVISIONS := 5  # đoạn nội suy giữa hai khung, để cung không bị gãy góc
 const FINISHER_STEP := 2
@@ -63,6 +65,8 @@ func _ready() -> void:
 		combat.greatsword_swung.connect(_on_swung)
 		combat.swing_cancelled.connect(func() -> void: _time = -1.0)
 		combat.greatsword_charge_changed.connect(_on_charge_changed)
+		if combat.has_signal(&"greatsword_wave_launched"):
+			combat.connect(&"greatsword_wave_launched", _on_wave_launched)
 	if skills:
 		skills.skill_used.connect(_on_skill_used)
 		skills.skill_cancelled.connect(func() -> void: _time = -1.0)
@@ -202,6 +206,53 @@ func _on_charge_changed(active: bool) -> void:
 		_charge_sparks.emitting = active
 
 
+func _on_wave_launched(origin: Vector3, dir: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var fwd := Vector3(dir.x, 0.0, dir.z)
+	if fwd.length_squared() < 0.0001:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var wave := MeshInstance3D.new()
+	wave.name = "GreatswordWave"
+	wave.top_level = true
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave.mesh = _build_crescent_mesh()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.84, 0.42, 0.95)
+	wave.material_override = mat
+	add_child(wave)
+	wave.global_position = origin
+	wave.look_at(origin + fwd, Vector3.UP)
+	wave.rotate_object_local(Vector3.FORWARD, 0.18)
+	var tween := wave.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(wave, "global_position", origin + fwd * WAVE_DISTANCE, WAVE_DURATION) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(mat, "albedo_color:a", 0.0, WAVE_DURATION) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(wave.queue_free)
+
+
+func _build_crescent_mesh() -> ArrayMesh:
+	const SEGMENTS := 16
+	const R_OUT := 1.75
+	const R_IN := 0.95
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in SEGMENTS + 1:
+		var t := float(i) / SEGMENTS
+		var ang := lerpf(-PI * 0.38, PI * 0.38, t)
+		var r_in := lerpf(R_OUT, R_IN, sin(t * PI))
+		st.add_vertex(Vector3(sin(ang) * R_OUT, 0.0, -cos(ang) * R_OUT))
+		st.add_vertex(Vector3(sin(ang) * r_in, 0.0, -cos(ang) * r_in))
+	return st.commit()
+
+
 func _process(delta: float) -> void:
 	if _time < 0.0 and _points.is_empty():
 		return
@@ -217,11 +268,12 @@ func _process(delta: float) -> void:
 
 func _advance(delta: float) -> void:
 	_time += delta
+	var s_idx := clampi(_step, 0, TRAIL_END.size() - 1)
 	var contact: float = combat.gs_contact_time() if combat else 0.30
 	if not _whooshed and _time >= contact - WHOOSH_LEAD:
 		_whooshed = true
-		whoosh.emit(_step)
-	var end_t: float = _skill_trail_end if _skill_trail_end > 0.0 else TRAIL_END[_step]
+		whoosh.emit(clampi(_step, 0, 2))
+	var end_t: float = _skill_trail_end if _skill_trail_end > 0.0 else TRAIL_END[s_idx]
 	var start_t: float = 0.05 if _skill_trail_end > 0.0 else (contact - TRAIL_LEAD)
 	if _time > end_t:
 		_time = -1.0
@@ -229,7 +281,7 @@ func _advance(delta: float) -> void:
 	elif _time >= start_t and _bone >= 0:
 		var socket := _skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)
 		_points.append({"base": socket.origin, "dir": socket.basis.y.normalized(), "age": 0.0,
-				"life": TRAIL_LIFE[_step], "start": _new_strip})
+				"life": TRAIL_LIFE[s_idx], "start": _new_strip})
 		_new_strip = false
 
 

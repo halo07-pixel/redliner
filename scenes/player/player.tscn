@@ -461,7 +461,7 @@ ward = NodePath("../../Ward")
 mana = NodePath("../../Mana")
 loadout = NodePath("../../Loadout")
 
-[node name="GreatswordHud" type="Control" parent="UI" node_paths=PackedStringArray("loadout", "rage", "stamina", "skills")]
+[node name="GreatswordHud" type="Control" parent="UI" node_paths=PackedStringArray("loadout", "rage", "stamina", "skills", "combat")]
 layout_mode = 3
 anchors_preset = 7
 anchor_left = 0.5
@@ -473,6 +473,7 @@ loadout = NodePath("../../Loadout")
 rage = NodePath("../../Rage")
 stamina = NodePath("../../Stamina")
 skills = NodePath("../../GreatswordSkills")
+combat = NodePath("../../Combat")
 
 [node name="Flight" type="Node" parent="." node_paths=PackedStringArray("mana", "health", "sustain")]
 script = ExtResource("44_flight")

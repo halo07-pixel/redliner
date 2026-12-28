@@ -16,9 +16,20 @@ const RAGE_COLOR := Color(0.95, 0.32, 0.14)
 @export var rage: Rage
 @export var stamina: Stamina
 @export var skills: GreatswordSkills
+@export var combat: PlayerCombat
+
+const CHARGE_HEIGHT := 10.0
+const CHARGE_TICKS := [0.41, 0.82]
+const CHARGE_COLORS: Array[Color] = [
+	Color(0.95, 0.72, 0.18),
+	Color(1.0, 0.45, 0.10),
+	Color(1.0, 0.96, 0.75),
+]
 
 var _rage_bar: ProgressBar
 var _rage_label: Label
+var _charge_bar: ProgressBar
+var _charge_fill: StyleBoxFlat
 var _cells: Array[Control] = []
 var _overlays: Array[ColorRect] = []
 
@@ -32,6 +43,8 @@ func _ready() -> void:
 		rage.changed.connect(_on_rage_changed)
 	if stamina:
 		stamina.changed.connect(func(_c: float, _m: float) -> void: _refresh())
+	if combat and combat.has_signal(&"greatsword_charge_progress"):
+		combat.connect(&"greatsword_charge_progress", _on_charge_progress)
 	_refresh()
 
 
@@ -55,7 +68,7 @@ func _is_usable(i: int) -> bool:
 
 func _build() -> void:
 	var width := CELL_SIZE.x * GreatswordSkills.SKILL_COUNT + CELL_GAP * (GreatswordSkills.SKILL_COUNT - 1)
-	var total_h := RAGE_HEIGHT + RAGE_GAP + CELL_SIZE.y
+	var total_h := CHARGE_HEIGHT + RAGE_GAP + RAGE_HEIGHT + RAGE_GAP + CELL_SIZE.y
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -width * 0.5
 	offset_right = width * 0.5
@@ -64,9 +77,36 @@ func _build() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vbox.alignment = BoxContainer.ALIGNMENT_END
 	vbox.add_theme_constant_override("separation", int(RAGE_GAP))
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vbox)
+
+	_charge_bar = ProgressBar.new()
+	_charge_bar.show_percentage = false
+	_charge_bar.custom_minimum_size = Vector2(width, CHARGE_HEIGHT)
+	_charge_bar.max_value = 1.0
+	_charge_bar.step = 0.0
+	_charge_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_charge_bar.visible = false
+	_charge_fill = StyleBoxFlat.new()
+	_charge_fill.bg_color = CHARGE_COLORS[0]
+	var charge_bg := StyleBoxFlat.new()
+	charge_bg.bg_color = Color(0, 0, 0, 0.72)
+	_charge_bar.add_theme_stylebox_override("fill", _charge_fill)
+	_charge_bar.add_theme_stylebox_override("background", charge_bg)
+	for tick: float in CHARGE_TICKS:
+		var div := ColorRect.new()
+		div.color = Color(0.05, 0.05, 0.05, 0.9)
+		div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		div.anchor_left = tick
+		div.anchor_right = tick
+		div.anchor_top = 0.0
+		div.anchor_bottom = 1.0
+		div.offset_left = -1.0
+		div.offset_right = 1.0
+		_charge_bar.add_child(div)
+	vbox.add_child(_charge_bar)
 
 	_rage_bar = ProgressBar.new()
 	_rage_bar.show_percentage = false
@@ -127,6 +167,18 @@ func _build_cell(idx: int) -> Control:
 	cell.add_child(overlay)
 	_overlays.append(overlay)
 	return cell
+
+
+func _on_charge_progress(ratio: float, tier: int) -> void:
+	if not _charge_bar:
+		return
+	if tier <= 0:
+		_charge_bar.visible = false
+		_charge_bar.value = 0.0
+		return
+	_charge_bar.visible = true
+	_charge_bar.value = clampf(ratio, 0.0, 1.0)
+	_charge_fill.bg_color = CHARGE_COLORS[clampi(tier - 1, 0, CHARGE_COLORS.size() - 1)]
 
 
 func _on_rage_changed(cur: float, maximum: float) -> void:

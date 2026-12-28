@@ -73,7 +73,7 @@ func _run() -> void:
 	_check(not _combat.is_gs_charging() and not _player.is_gs_charging(), "Q hủy tụ lực")
 	await _frames(45)
 
-	# 2. Tụ lực rồi nhả chuột trái -> bổ nặng 2.4x + heavy_smashed.
+	# 2. Tụ lực rồi nhả chuột trái -> bổ nặng Lv1 (1.6x) + heavy_smashed.
 	_player.global_position = Vector3(0.0, 0.0, 0.0)
 	_player.get_node("Body").rotation.y = 0.0
 	boss.global_position = Vector3(0.0, 0.0, -1.9)
@@ -85,8 +85,8 @@ func _run() -> void:
 	_check(_combat.is_gs_charging(), "Vào tụ lực lần 2")
 	_press_attack(false)
 	await _frames(28)
-	_check(absf((hp0 - boss.health.current) - 18.0 * _combat.GS_CHARGE_MULT) < 1.0,
-		"Bổ tụ lực gây 2.4x sát thương (mất %.1f)" % (hp0 - boss.health.current))
+	_check(absf((hp0 - boss.health.current) - 18.0 * _combat.GS_CHARGE_MULTS[0]) < 1.0,
+		"Bổ tụ lực Lv1 gây 1.6x sát thương (mất %.1f)" % (hp0 - boss.health.current))
 	_check(_smashed_count == 1, "Bổ tụ lực kích hoạt heavy_smashed")
 	_check(absf((stam0 - stamina.current) - _combat.GS_CHARGE_STAMINA) < 1.5,
 		"Bổ tụ lực tốn 35 thể lực (mất %.1f)" % (stam0 - stamina.current))

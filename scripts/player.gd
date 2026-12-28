@@ -103,9 +103,9 @@ const FLIGHT_FACE_MIN_SPEED := 0.5
 const DOUBLE_TAP_WINDOW := 0.25
 const PLUNGE_FALL_SPEED := 26.0
 const PLUNGE_MIN_HEIGHT := 1.35
-const JUMP_SLASH_MAX_HORIZ := 10.0
-const JUMP_SLASH_MAX_HEIGHT := 7.0
-const JUMP_SLASH_MIN_HEIGHT := 1.8
+const JUMP_SLASH_MAX_HORIZ := 14.0
+const JUMP_SLASH_MAX_HEIGHT := 9.0
+const JUMP_SLASH_MIN_HEIGHT := 1.2
 const JUMP_SLASH_DURATION := 0.45
 const JUMP_SLASH_STRIKE_AT := 0.32
 const JUMP_SLASH_STAMINA := 25.0
@@ -568,6 +568,19 @@ func _try_jump_slash() -> bool:
 
 func _process_jump_slash(delta: float) -> void:
 	_jump_slash_left -= delta
+	if is_instance_valid(_jump_slash_target):
+		var target_pos := CameraRig.lock_point_of(_jump_slash_target)
+		var flat_delta := Vector3(target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z)
+		var flat_dir := flat_delta.normalized() if flat_delta.length_squared() > 0.001 else (
+			-_body.global_basis.z if _body else Vector3.FORWARD)
+		var dest := target_pos - flat_dir * JUMP_SLASH_STANDOFF
+		dest.y = maxf(target_pos.y - 0.6, global_position.y + 0.5)
+		var to_dest := dest - global_position
+		var speed := _jump_slash_vel.length()
+		if to_dest.length_squared() > 0.001 and speed > 0.001:
+			_jump_slash_vel = to_dest.normalized() * speed
+		if _body and flat_delta.length_squared() > 0.001:
+			_body.rotation.y = atan2(-flat_dir.x, -flat_dir.z)
 	velocity = _jump_slash_vel
 	var elapsed := JUMP_SLASH_DURATION - _jump_slash_left
 	if not _jump_slash_struck and elapsed >= JUMP_SLASH_STRIKE_AT:
