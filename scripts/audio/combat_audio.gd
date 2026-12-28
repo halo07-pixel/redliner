@@ -28,6 +28,8 @@ var _heavy_swings: Array[AudioStreamWAV] = []
 var _impacts: Array[AudioStreamWAV] = []
 var _roll: AudioStreamWAV
 var _heavy_dash: AudioStreamWAV
+var _chain_dash: AudioStreamWAV
+var _slide_brake: AudioStreamWAV
 var _land: AudioStreamWAV
 var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
@@ -56,6 +58,8 @@ func _ready() -> void:
 		_impacts.append(SoundSynth.make_impact(tier))
 	_roll = SoundSynth.make_roll_whoosh()
 	_heavy_dash = SoundSynth.make_heavy_dash()
+	_chain_dash = SoundSynth.make_chain_dash()
+	_slide_brake = SoundSynth.make_slide_brake()
 	_land = SoundSynth.make_land_thud()
 	_charge = SoundSynth.make_spell_charge()
 	_beam = SoundSynth.make_spell_beam()
@@ -97,6 +101,12 @@ func _connect_signals() -> void:
 			player.connect(&"rolled", func() -> void:
 				var heavy: bool = player.has_method(&"is_heavy_weapon") and bool(player.call(&"is_heavy_weapon"))
 				_play(_heavy_dash if heavy else _roll, -3.5 if heavy else -5.0))
+		if player.has_signal(&"chain_dashed"):
+			player.connect(&"chain_dashed", func(_dir: Vector3, _step: int) -> void:
+				_play(_chain_dash, -3.0))
+		if player.has_signal(&"slide_braked"):
+			player.connect(&"slide_braked", func(_pos: Vector3, _dir: Vector3) -> void:
+				_play(_slide_brake, -2.5))
 		if player.has_signal(&"landed"):
 			player.connect(&"landed", func(_speed: float) -> void: _play(_land, -4.0))
 		if player.has_signal(&"flight_wall_impacted"):

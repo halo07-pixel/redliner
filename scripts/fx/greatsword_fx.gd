@@ -10,8 +10,18 @@ const SOCKET := &"Socket_HandRight"
 const BLADE_BASE := 0.35  # m tính từ socket, dọc lưỡi (khớp scenes/items/greatsword.tscn)
 const BLADE_TIP := 1.6
 const TRAIL_LEAD := 0.07  # vệt bắt đầu trước lúc chạm
-const TRAIL_END: Array[float] = [0.46, 0.46, 0.60, 0.55, 0.48]  # thôi nhả vệt (s từ lúc bấm)
-const TRAIL_LIFE: Array[float] = [0.12, 0.12, 0.18, 0.18, 0.16]
+const TRAIL_END: Array[float] = [0.46, 0.46, 0.60, 0.55, 0.48, 0.46, 0.45]  # thôi nhả vệt (s từ lúc bấm)
+const TRAIL_LIFE: Array[float] = [0.12, 0.12, 0.18, 0.18, 0.16, 0.16, 0.15]
+const BRAKE_SPARK_COUNT := 20
+const BRAKE_SPARK_LIFE := 0.30
+const BRAKE_DUST_COUNT := 10
+const BRAKE_DUST_LIFE := 0.38
+const BRAKE_DRAG_SIDE := 0.45
+const BRAKE_DRAG_BACK := 0.35
+const BRAKE_DRAG_HEIGHT := 0.06
+const BRAKE_CLEANUP_TIME := 0.6
+const BRAKE_SPARK_COLOR := Color(1.0, 0.72, 0.25, 0.90)
+const BRAKE_DUST_COLOR := Color(0.66, 0.65, 0.68, 0.34)
 const WAVE_DISTANCE := 14.0
 const WAVE_DURATION := 0.35
 const WHOOSH_LEAD := 0.05
@@ -47,10 +57,11 @@ var _charge_sparks: GPUParticles3D
 
 func _ready() -> void:
 	process_priority = 100  # lấy tư thế sau khi animation đã cập nhật
-	var found := model.find_children("*", "Skeleton3D", true, false) if model else []
-	if not found.is_empty():
-		_skeleton = found[0]
-		_bone = _skeleton.find_bone(SOCKET)
+	if model:
+		var found := model.find_children("*", "Skeleton3D", true, false)
+		if not found.is_empty():
+			_skeleton = found[0]
+			_bone = _skeleton.find_bone(SOCKET)
 	var material := ShaderMaterial.new()
 	material.shader = TRAIL_SHADER
 	var node := MeshInstance3D.new()
@@ -75,6 +86,9 @@ func _ready() -> void:
 	if sword_guard:
 		sword_guard.parried.connect(func(_src: Node, _dmg: float) -> void: _spawn_guard_sparks(true))
 		sword_guard.blocked.connect(func(_dmg: float, _dir: Vector3) -> void: _spawn_guard_sparks(false))
+	var player_node: Node = combat.player if (combat and combat.player) else get_parent()
+	if player_node and player_node.has_signal(&"slide_braked"):
+		player_node.connect(&"slide_braked", _on_slide_braked)
 
 
 func trail_point_count() -> int:
@@ -113,6 +127,93 @@ func _spawn_guard_sparks(is_parry: bool) -> void:
 	sparks.global_position = pos
 	sparks.emitting = true
 	get_tree().create_timer(0.5).timeout.connect(sparks.queue_free)
+
+
+func _on_slide_braked(pos: Vector3, dir: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var fwd := Vector3(dir.x, 0.0, dir.z)
+	fwd = fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+	var right := fwd.cross(Vector3.UP).normalized()
+	var drag_pos := pos + right * BRAKE_DRAG_SIDE - fwd * BRAKE_DRAG_BACK + Vector3.UP * BRAKE_DRAG_HEIGHT
+	var seed_val := int(absf(pos.x * 37.0 + pos.z * 53.0 + pos.y * 17.0)) + 701
+
+	var spark_pm := ParticleProcessMaterial.new()
+	spark_pm.direction = (-fwd + Vector3(0.0, 0.38, 0.0)).normalized()
+	spark_pm.spread = 32.0
+	spark_pm.initial_velocity_min = 4.2
+	spark_pm.initial_velocity_max = 8.4
+	spark_pm.gravity = Vector3(0.0, -11.0, 0.0)
+	spark_pm.damping_min = 1.5
+	spark_pm.damping_max = 3.0
+	spark_pm.scale_min = 0.65
+	spark_pm.scale_max = 1.15
+	spark_pm.particle_flag_align_y = true
+	spark_pm.color_ramp = _alpha_ramp(1.0, 0.0)
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.016, 0.14, 0.016)
+	spark_mesh.material = _particle_material(BRAKE_SPARK_COLOR, true)
+	_spawn_brake_particles(drag_pos, BRAKE_SPARK_COUNT, BRAKE_SPARK_LIFE, 0.82, seed_val, spark_pm, spark_mesh)
+
+	var dust_pm := ParticleProcessMaterial.new()
+	dust_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	dust_pm.emission_sphere_radius = 0.22
+	dust_pm.direction = (-fwd + Vector3(0.0, 0.55, 0.0)).normalized()
+	dust_pm.spread = 48.0
+	dust_pm.initial_velocity_min = 0.8
+	dust_pm.initial_velocity_max = 2.1
+	dust_pm.gravity = Vector3(0.0, -0.8, 0.0)
+	dust_pm.damping_min = 1.5
+	dust_pm.damping_max = 2.8
+	dust_pm.scale_min = 0.7
+	dust_pm.scale_max = 1.3
+	dust_pm.color_ramp = _alpha_ramp(0.85, 0.0)
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.07
+	dust_mesh.height = 0.14
+	dust_mesh.radial_segments = 6
+	dust_mesh.rings = 3
+	dust_mesh.material = _particle_material(BRAKE_DUST_COLOR, false)
+	_spawn_brake_particles(drag_pos, BRAKE_DUST_COUNT, BRAKE_DUST_LIFE, 0.85, seed_val + 17, dust_pm, dust_mesh)
+
+
+func _spawn_brake_particles(at: Vector3, amount: int, lifetime: float, explosiveness: float,
+		seed_value: int, pm: ParticleProcessMaterial, mesh: Mesh) -> void:
+	var p := GPUParticles3D.new()
+	p.top_level = true
+	p.local_coords = false
+	p.one_shot = true
+	p.explosiveness = explosiveness
+	p.amount = amount
+	p.lifetime = lifetime
+	p.use_fixed_seed = true
+	p.seed = seed_value
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.process_material = pm
+	p.draw_pass_1 = mesh
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(BRAKE_CLEANUP_TIME).timeout.connect(p.queue_free)
+
+
+func _particle_material(color: Color, additive: bool) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = color
+	return mat
+
+
+func _alpha_ramp(start_alpha: float, end_alpha: float) -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, start_alpha), Color(1, 1, 1, start_alpha), Color(1, 1, 1, end_alpha)])
+	var tex := GradientTexture1D.new()
+	tex.gradient = g
+	return tex
 
 
 var _skill_trail_end: float = -1.0

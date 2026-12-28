@@ -10,6 +10,8 @@ signal heavy_smashed(origin: Vector3, dir: Vector3, power: float)
 signal riposte_landed(origin: Vector3, dir: Vector3)
 ## Đại kiếm: bắt đầu vung đòn thứ `step` (0, 1, 2); `attacked`/`combo_attacked` phát sau, đúng lúc lưỡi kiếm quét tới.
 signal greatsword_swung(step: int)
+## Đại kiếm: chuỗi vung kết thúc tự nhiên khi hết cửa sổ nối đòn (không phát khi bị hủy).
+signal greatsword_combo_ended
 ## Đòn đại kiếm đang vung bị bỏ ngang (lướt, ngã, tháo kiếm...).
 signal swing_cancelled
 ## Đại kiếm: bắt đầu / kết thúc giữ tụ lực (giơ kiếm trên đầu).
@@ -78,6 +80,31 @@ const GS_DASH_MULT := 1.5
 const GS_DASH_KNOCKBACK := 9.0
 const GS_DASH_POISE := 20.0
 const GS_DASH_STAMINA := 20.0
+const GS_ROLL_ATK_MULT := 1.35
+const GS_ROLL_ATK_CONTACT := 0.20
+const GS_ROLL_ATK_ACTIVE := 0.14
+const GS_ROLL_ATK_CHAIN := 0.42
+const GS_ROLL_ATK_LOCK := 0.54
+const GS_ROLL_ATK_STEP_TIME := 0.24
+const GS_ROLL_ATK_STEP_SPEED := 8.0
+const GS_ROLL_ATK_DRAG := 28.0
+const GS_ROLL_ATK_KB := 8.0
+const GS_ROLL_ATK_KB_UP := 3.5
+const GS_ROLL_ATK_POISE := 22.0
+const GS_ROLL_ATK_STAMINA := 18.0
+const GS_BACKSTEP_LUNGE_MULT := 1.5
+const GS_BACKSTEP_LUNGE_CONTACT := 0.18
+const GS_BACKSTEP_LUNGE_ACTIVE := 0.15
+const GS_BACKSTEP_LUNGE_CHAIN := 0.42
+const GS_BACKSTEP_LUNGE_LOCK := 0.54
+const GS_BACKSTEP_LUNGE_STEP_TIME := 0.28
+const GS_BACKSTEP_LUNGE_STEP_SPEED := 15.0
+const GS_BACKSTEP_LUNGE_DRAG := 36.0
+const GS_BACKSTEP_LUNGE_KB := 10.0
+const GS_BACKSTEP_LUNGE_KB_UP := 0.5
+const GS_BACKSTEP_LUNGE_POISE := 26.0
+const GS_BACKSTEP_LUNGE_STAMINA := 20.0
+const BATON_ROLL_ATK_MULT := 1.35
 
 @export var player: Node3D
 @export var barrier: Barrier
@@ -126,6 +153,7 @@ var _gs_charge_via_aim: bool = false
 var _gs_charge_release_tier: int = 0
 var _gs_is_charged_hit: bool = false
 var _gs_is_dash_slash: bool = false
+var _gs_roll_attack_kind: int = 0
 var _hit_shape: CollisionShape3D
 var _base_shape: Shape3D
 var _base_shape_pos: Vector3
@@ -259,15 +287,22 @@ func try_attack() -> bool:
 	if stamina and not stamina.try_use(attack_stamina_cost):
 		return false
 
-	if _combo_reset_left <= 0.0:
+	var is_roll_atk := player != null and player.has_method(&"in_roll_attack_window") \
+		and bool(player.call(&"in_roll_attack_window")) \
+		and player.has_method(&"consume_roll_attack") and int(player.call(&"consume_roll_attack")) != 0
+	if is_roll_atk:
+		combo_step = 0
+	elif _combo_reset_left <= 0.0:
 		combo_step = 0
 	var step := clampi(combo_step, 0, COMBO_MULT.size() - 1)
 	var base_dmg := loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage)
 	_pending_bonus_poise = 16.0 if step == 2 else 0.0
+	var dmg_mult := BATON_ROLL_ATK_MULT if is_roll_atk else COMBO_MULT[step]
+	var kb_up := 1.8 if is_roll_atk else (2.0 if step == 2 else 0.0)
 	_activate_swing(
-		base_dmg * COMBO_MULT[step],
+		base_dmg * dmg_mult,
 		COMBO_KNOCKBACKS[step],
-		2.0 if step == 2 else 0.0,
+		kb_up,
 		COMBO_SCALES[step],
 		COMBO_COOLDOWNS[step]
 	)
@@ -367,7 +402,15 @@ func _execute_riposte() -> bool:
 func is_swinging() -> bool:
 	if _gs_time < 0.0:
 		return false
-	var lock_t := GS_CHARGE_LOCK if _gs_is_charged_hit else (GS_DASH_LOCK if _gs_is_dash_slash else GS_LOCK[_gs_step])
+	var lock_t := GS_LOCK[_gs_step]
+	if _gs_is_charged_hit:
+		lock_t = GS_CHARGE_LOCK
+	elif _gs_is_dash_slash:
+		lock_t = GS_DASH_LOCK
+	elif _gs_roll_attack_kind == 1:
+		lock_t = GS_ROLL_ATK_LOCK
+	elif _gs_roll_attack_kind == 2:
+		lock_t = GS_BACKSTEP_LUNGE_LOCK
 	return _gs_time < lock_t
 
 
@@ -384,7 +427,23 @@ func gs_contact_time() -> float:
 		return GS_CHARGE_CONTACT
 	if _gs_is_dash_slash:
 		return GS_DASH_CONTACT
+	if _gs_roll_attack_kind == 1:
+		return GS_ROLL_ATK_CONTACT
+	if _gs_roll_attack_kind == 2:
+		return GS_BACKSTEP_LUNGE_CONTACT
 	return GS_CONTACT[_gs_step]
+
+
+func _gs_chain_time() -> float:
+	if _gs_is_charged_hit:
+		return GS_CHARGE_LOCK
+	if _gs_is_dash_slash:
+		return GS_DASH_CHAIN
+	if _gs_roll_attack_kind == 1:
+		return GS_ROLL_ATK_CHAIN
+	if _gs_roll_attack_kind == 2:
+		return GS_BACKSTEP_LUNGE_CHAIN
+	return GS_CHAIN[_gs_step]
 
 
 ## Nối với `rolled`, `knocked_down` của Player; cũng gọi khi ngã ragdoll, bay, đổi đồ, mở túi.
@@ -399,6 +458,7 @@ func cancel_swing() -> void:
 	_gs_is_charged_hit = false
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
+	_gs_roll_attack_kind = 0
 	if _active_left > 0.0:
 		_end_swing_window()
 	if player and player.has_method(&"cancel_melee_swing"):
@@ -426,18 +486,62 @@ func _try_greatsword() -> bool:
 		return false
 	if sword_guard and sword_guard.is_guarding():
 		return false
+	var rushing := player != null and player.has_method(&"is_rushing") and bool(player.call(&"is_rushing"))
+	if _gs_time < 0.0 and not rushing and player != null \
+			and player.has_method(&"in_roll_attack_window") and bool(player.call(&"in_roll_attack_window")):
+		var on_floor := not (player is CharacterBody3D) or (player as CharacterBody3D).is_on_floor()
+		var plunging := player.has_method(&"is_plunging") and bool(player.call(&"is_plunging"))
+		if on_floor and not plunging:
+			return _try_gs_roll_attack()
 	if player and player.has_method(&"can_melee") and not bool(player.call(&"can_melee")):
 		return false
-	if _gs_time < 0.0 and player and player.has_method(&"is_rushing") and bool(player.call(&"is_rushing")):
+	if _gs_time < 0.0 and rushing:
 		return _try_gs_dash_slash()
 	var step := 0
 	if _gs_time >= 0.0:
-		var chain_t := GS_CHARGE_LOCK if _gs_is_charged_hit else (GS_DASH_CHAIN if _gs_is_dash_slash else GS_CHAIN[_gs_step])
+		var chain_t := _gs_chain_time()
 		if _gs_time < chain_t:
 			_gs_queued = true  # bấm sớm: nối ngay khi tới lượt
 			return false
-		step = 1 if _gs_is_dash_slash else ((_gs_step + 1) % GS_CONTACT.size())
+		step = 1 if (_gs_is_dash_slash or _gs_roll_attack_kind > 0) else ((_gs_step + 1) % GS_CONTACT.size())
 	return _start_swing(step)
+
+
+func _try_gs_roll_attack() -> bool:
+	var kind := int(player.call(&"roll_attack_kind")) if player.has_method(&"roll_attack_kind") else 0
+	if kind != 1 and kind != 2:
+		return false
+	var cost := GS_BACKSTEP_LUNGE_STAMINA if kind == 2 else GS_ROLL_ATK_STAMINA
+	if stamina and not stamina.try_use(cost):
+		return false
+	var consumed := int(player.call(&"consume_roll_attack")) if player.has_method(&"consume_roll_attack") else 0
+	if consumed != 1 and consumed != 2:
+		if stamina:
+			stamina.restore(cost)
+		return false
+	if _active_left > 0.0:
+		_end_swing_window()
+	_gs_step = 0
+	_gs_time = 0.0
+	_gs_hit_done = false
+	_gs_queued = false
+	_gs_slammed = false
+	_gs_hold_armed = false
+	_gs_is_charged_hit = false
+	_gs_charge_release_tier = 0
+	_gs_is_dash_slash = false
+	_gs_roll_attack_kind = consumed
+	var lock_t := GS_BACKSTEP_LUNGE_LOCK if consumed == 2 else GS_ROLL_ATK_LOCK
+	var step_time := GS_BACKSTEP_LUNGE_STEP_TIME if consumed == 2 else GS_ROLL_ATK_STEP_TIME
+	var step_speed := GS_BACKSTEP_LUNGE_STEP_SPEED if consumed == 2 else GS_ROLL_ATK_STEP_SPEED
+	var drag := GS_BACKSTEP_LUNGE_DRAG if consumed == 2 else GS_ROLL_ATK_DRAG
+	var step_emit := 6 if consumed == 2 else 5
+	if body:
+		body.rotation.y = _yaw
+	if player and player.has_method(&"begin_melee_swing"):
+		player.call(&"begin_melee_swing", lock_t, step_time, step_speed, drag)
+	greatsword_swung.emit(step_emit)
+	return true
 
 
 func _try_gs_dash_slash() -> bool:
@@ -454,6 +558,7 @@ func _try_gs_dash_slash() -> bool:
 	_gs_is_charged_hit = false
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = true
+	_gs_roll_attack_kind = 0
 	if body:
 		body.rotation.y = _yaw
 	if player and player.has_method(&"begin_melee_swing"):
@@ -476,6 +581,7 @@ func _start_swing(step: int) -> bool:
 	_gs_is_charged_hit = false
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
+	_gs_roll_attack_kind = 0
 	_gs_hold_armed = (step == 0)
 	if body:
 		body.rotation.y = _yaw
@@ -497,6 +603,7 @@ func _start_gs_charge() -> void:
 	_gs_hold_armed = false
 	_gs_time = -1.0
 	_gs_queued = false
+	_gs_roll_attack_kind = 0
 	if _active_left > 0.0:
 		_end_swing_window()
 	if player and player.has_method(&"cancel_melee_swing"):
@@ -540,6 +647,7 @@ func _release_gs_charge() -> void:
 	_gs_is_charged_hit = true
 	_gs_charge_release_tier = tier
 	_gs_is_dash_slash = false
+	_gs_roll_attack_kind = 0
 	if body:
 		body.rotation.y = _yaw
 	if player and player.has_method(&"begin_melee_swing"):
@@ -565,7 +673,7 @@ func _process_greatsword(delta: float) -> void:
 		cancel_swing()
 		return
 	_gs_time += delta
-	if _gs_hold_armed and _gs_step == 0 and not _gs_is_dash_slash and not _gs_is_charged_hit:
+	if _gs_hold_armed and _gs_step == 0 and not _gs_is_dash_slash and not _gs_is_charged_hit and _gs_roll_attack_kind == 0:
 		if Input.is_action_pressed(&"attack") and _gs_time >= GS_CHARGE_HOLD:
 			if stamina == null or stamina.current >= maxf(GS_CHARGE_STAMINA - GS_STAMINA[0], 0.0):
 				_start_gs_charge()
@@ -580,26 +688,50 @@ func _process_greatsword(delta: float) -> void:
 	if _gs_step == GS_CONTACT.size() - 1 and not _gs_slammed and _gs_time >= slam_t:
 		_gs_slammed = true
 		_slam_ground()
-	var chain_t := GS_CHARGE_LOCK if _gs_is_charged_hit else (GS_DASH_CHAIN if _gs_is_dash_slash else GS_CHAIN[_gs_step])
+	var chain_t := _gs_chain_time()
 	if _gs_finisher_hit and (_gs_step == GS_CONTACT.size() - 1 or _gs_is_charged_hit):
 		chain_t = maxf(chain_t - 0.15, slam_t)
 	if _gs_queued and _gs_time >= chain_t:
-		var next_step := 1 if _gs_is_dash_slash else ((_gs_step + 1) % GS_CONTACT.size())
+		var next_step := 1 if (_gs_is_dash_slash or _gs_roll_attack_kind > 0) else ((_gs_step + 1) % GS_CONTACT.size())
 		_start_swing(next_step)
 	elif _gs_time >= chain_t + GS_WINDOW:
 		_gs_time = -1.0
 		_gs_is_charged_hit = false
 		_gs_charge_release_tier = 0
 		_gs_is_dash_slash = false
+		_gs_roll_attack_kind = 0
+		greatsword_combo_ended.emit()
 
 
 func _land_swing(item: ItemData, step: int) -> void:
 	_gs_finisher_hit = false
 	var finisher := (step == GS_CONTACT.size() - 1) or _gs_is_charged_hit
 	var tier_idx := clampi(_gs_charge_release_tier - 1, 0, GS_CHARGE_MULTS.size() - 1)
-	var mult := GS_CHARGE_MULTS[tier_idx] if _gs_is_charged_hit else (GS_DASH_MULT if _gs_is_dash_slash else GS_DAMAGE_MULT[step])
-	var kb := GS_CHARGE_KNOCKBACK if _gs_is_charged_hit else (GS_DASH_KNOCKBACK if _gs_is_dash_slash else GS_KNOCKBACK[step])
-	var poise := GS_CHARGE_POISES[tier_idx] if _gs_is_charged_hit else (GS_DASH_POISE if _gs_is_dash_slash else GS_POISE[step])
+	var mult := GS_DAMAGE_MULT[step]
+	var kb := GS_KNOCKBACK[step]
+	var kb_up := 2.0 if finisher else 0.0
+	var poise := GS_POISE[step]
+	var active_dur := GS_ACTIVE[step]
+	if _gs_is_charged_hit:
+		mult = GS_CHARGE_MULTS[tier_idx]
+		kb = GS_CHARGE_KNOCKBACK
+		poise = GS_CHARGE_POISES[tier_idx]
+	elif _gs_is_dash_slash:
+		mult = GS_DASH_MULT
+		kb = GS_DASH_KNOCKBACK
+		poise = GS_DASH_POISE
+	elif _gs_roll_attack_kind == 1:
+		mult = GS_ROLL_ATK_MULT
+		kb = GS_ROLL_ATK_KB
+		kb_up = GS_ROLL_ATK_KB_UP
+		poise = GS_ROLL_ATK_POISE
+		active_dur = GS_ROLL_ATK_ACTIVE
+	elif _gs_roll_attack_kind == 2:
+		mult = GS_BACKSTEP_LUNGE_MULT
+		kb = GS_BACKSTEP_LUNGE_KB
+		kb_up = GS_BACKSTEP_LUNGE_KB_UP
+		poise = GS_BACKSTEP_LUNGE_POISE
+		active_dur = GS_BACKSTEP_LUNGE_ACTIVE
 	var hb_scale := GS_CHARGE_SCALES[tier_idx] if _gs_is_charged_hit else GS_HITBOX_SCALE[step]
 	_pending_bonus_poise = poise
 	if (not finisher or _gs_is_dash_slash) and _hit_shape:
@@ -608,7 +740,7 @@ func _land_swing(item: ItemData, step: int) -> void:
 		_hit_shape.shape = box
 		_hit_shape.position = GS_SWEEP_OFFSET
 	_activate_swing(loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * mult,
-			kb, 2.0 if finisher else 0.0, hb_scale, 0.0, false, GS_ACTIVE[step])
+			kb, kb_up, hb_scale, 0.0, false, active_dur)
 	attacked.emit()
 	combo_attacked.emit(step, finisher, false)
 
@@ -777,7 +909,7 @@ func _on_hitbox_hit_landed(hb: Hurtbox) -> void:
 			owner_node.call(&"register_jump_slash_hit")
 	if rage and _greatsword() != null and (is_swinging() or _gs_riposte_active or _jump_slash_hit_pending):
 		var gain := 25.0 if (_gs_is_charged_hit or _gs_riposte_active) else (
-			18.0 if (_gs_step == 2 or _gs_is_dash_slash or _jump_slash_hit_pending) else 12.0)
+			18.0 if (_gs_step == 2 or _gs_is_dash_slash or _jump_slash_hit_pending or _gs_roll_attack_kind > 0) else 12.0)
 		rage.add(gain)
 	if _pending_bonus_poise <= 0.0:
 		return

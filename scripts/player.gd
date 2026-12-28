@@ -11,8 +11,10 @@ signal recovered
 ## Báo animator tắt AnimationTree để xương do vật lý điều khiển.
 signal ragdoll_started(velocity: Vector3)
 signal rolled
+signal chain_dashed(dir: Vector3, step_index: int)
 ## Phát khi cú lăn kết thúc (để hiệu ứng dừng vệt và bụi).
 signal roll_ended
+signal slide_braked(pos: Vector3, dir: Vector3)
 ## Đang chạy nước rút thật sự (đang đi và giữ phím sprint). Chỉ phát khi trạng thái đổi.
 signal sprint_changed(is_sprinting: bool)
 ## Vừa chạm đất sau khi rơi nhanh hơn `landing_min_speed` (m/s).
@@ -119,6 +121,12 @@ const FLIGHT_WALL_COOLDOWN := 0.25
 const WALL_HIT_STOP_ANIM_SCALE := 0.05
 const FLIGHT_WALL_PROP_MIN_DMG := 18.0
 const FLIGHT_WALL_PROP_MAX_DMG := 45.0
+const CHAIN_DASH_WINDOW := 0.25
+const CHAIN_DASH_STAMINA := 20.0
+const CHAIN_DASH_MAX_STEPS := 1
+const DOUBLE_DASH_DURATION := 0.34
+const SLIDE_BRAKE_DURATION := 0.22
+const ROLL_ATTACK_WINDOW := 0.28
 
 @onready var _body: Node3D = $Body
 @onready var _camera_rig: Node3D = $CameraRig
@@ -176,7 +184,14 @@ var _melee_step_speed: float = 0.0
 var _melee_drag: float = -1.0
 var _roll_direction: Vector3 = Vector3.ZERO
 var _roll_flip: float = 1.0  # +1 lăn tới trước, -1 né lùi
+var _last_roll_flip: float = 0.0
 var _roll_invulnerable: bool = false
+var _chain_dash_count: int = 0
+var _is_chain_dashing: bool = false
+var _slide_brake_left: float = 0.0
+var _slide_brake_speed: float = 0.0
+var _slide_brake_dir: Vector3 = Vector3.ZERO
+var _roll_attack_window_left: float = 0.0
 var _body_rest_position: Vector3 = Vector3.ZERO
 var _build_scale: Vector3 = Vector3.ONE
 var _base_radius: float = 0.35
@@ -236,6 +251,53 @@ func _action_just_pressed(action: StringName) -> bool:
 	return _input_enabled and Input.is_action_just_pressed(action)
 
 
+func _move_input() -> Vector2:
+	if not _input_enabled:
+		return Vector2.ZERO
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+
+
+func has_move_input() -> bool:
+	return _move_input().length_squared() >= 0.01
+
+
+func is_chain_dashing() -> bool:
+	return _state == State.ROLL and _is_chain_dashing
+
+
+func is_slide_braking() -> bool:
+	return _state == State.NORMAL and _slide_brake_left > 0.0
+
+
+func in_roll_attack_window() -> bool:
+	if _state == State.ROLL:
+		return _state_timer <= ROLL_ATTACK_WINDOW
+	return _state == State.NORMAL and _roll_attack_window_left > 0.0
+
+
+func roll_attack_kind() -> int:
+	if not in_roll_attack_window():
+		return 0
+	var flip := _roll_flip if _state == State.ROLL else _last_roll_flip
+	if flip < 0.0:
+		return 2
+	if flip > 0.0:
+		return 1
+	return 0
+
+
+func consume_roll_attack() -> int:
+	var kind := roll_attack_kind()
+	if kind == 0:
+		return 0
+	_roll_attack_window_left = 0.0
+	_last_roll_flip = 0.0
+	_cancel_slide_brake()
+	if _state == State.ROLL:
+		_exit_roll_state()
+	return kind
+
+
 func _physics_process(delta: float) -> void:
 	if _state == State.RAGDOLL:
 		_process_ragdoll(delta)
@@ -243,6 +305,7 @@ func _physics_process(delta: float) -> void:
 
 	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
 	_flight_wall_cd = maxf(_flight_wall_cd - delta, 0.0)
+	_roll_attack_window_left = maxf(_roll_attack_window_left - delta, 0.0)
 	if _wall_hold_left > 0.0:
 		if _state == State.FLY:
 			_wall_hold_left -= delta
@@ -310,6 +373,9 @@ func knock_down(auto_recover: bool = true) -> void:
 		return
 	_plunging = false
 	_jump_slash_left = 0.0
+	_roll_attack_window_left = 0.0
+	_last_roll_flip = 0.0
+	_cancel_slide_brake()
 	_set_crouching(false)
 	_set_aiming(false)
 	_set_sprinting(false)
@@ -324,6 +390,9 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = V
 		duration_range: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	_plunging = false
 	_jump_slash_left = 0.0
+	_roll_attack_window_left = 0.0
+	_last_roll_flip = 0.0
+	_cancel_slide_brake()
 	var was_flying := _state == State.FLY
 	if was_flying and _flight:
 		_flight.stop(FlightController.Reason.INTERRUPTED)  # tắt bay trước, rồi mới ngã
@@ -335,6 +404,8 @@ func ragdoll(impulse_velocity: Vector3 = Vector3.ZERO, hit_position: Vector3 = V
 			_roll_invulnerable = false
 			invulnerable_changed.emit(false)
 		_state = State.NORMAL
+		_chain_dash_count = 0
+		_is_chain_dashing = false
 	if (_state != State.NORMAL and _state != State.DOWN) or _ragdoll == null:
 		return
 	_set_crouching(false)
@@ -414,13 +485,16 @@ func _process_normal(delta: float) -> void:
 	_set_aiming(_action_pressed("aim") and not _crouching and not _heavy_weapon)
 
 	if _jump_buffer_left > 0.0 and _coyote_left > 0.0 and not _crouching and not _casting and not _guarding and not _gs_charging and _can_stand_up():
+		_cancel_slide_brake()
+		_roll_attack_window_left = 0.0
+		_last_roll_flip = 0.0
 		velocity.y = jump_velocity
 		_jump_buffer_left = 0.0
 		_coyote_left = 0.0
 
-	var input := Vector2.ZERO
-	if _input_enabled:
-		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := _move_input()
+	if input.length_squared() >= 0.01 or _crouching or _guarding or _gs_charging or _casting or not is_on_floor() or not _heavy_weapon or _knockback_stun_left > 0.0:
+		_cancel_slide_brake()
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
 	var speed := walk_speed
 	if _gs_charging:
@@ -442,6 +516,9 @@ func _process_normal(delta: float) -> void:
 	if _rushing:
 		speed = rush_speed
 	_set_sprinting(moving_fast)
+	if _slide_brake_left > 0.0:
+		_process_slide_brake(delta)
+		return
 	var target := direction * speed
 
 	var horiz := Vector2(velocity.x, velocity.z)
@@ -507,6 +584,9 @@ func is_plunging() -> bool:
 func set_guarding(active: bool) -> void:
 	_guarding = active
 	if active:
+		_roll_attack_window_left = 0.0
+		_last_roll_flip = 0.0
+		_cancel_slide_brake()
 		_set_crouching(false)
 		_set_sprinting(false)
 
@@ -514,6 +594,9 @@ func set_guarding(active: bool) -> void:
 func set_gs_charging(active: bool) -> void:
 	_gs_charging = active
 	if active:
+		_roll_attack_window_left = 0.0
+		_last_roll_flip = 0.0
+		_cancel_slide_brake()
 		_set_crouching(false)
 		_set_sprinting(false)
 
@@ -662,12 +745,19 @@ func _update_rush(moving_fast: bool, delta: float) -> void:
 	if not moving_fast:
 		if _rushing and Vector2(velocity.x, velocity.z).length() > sprint_speed:
 			rush_braked.emit()
+			if _heavy_weapon and is_on_floor() and not has_move_input() and _melee_lock_left <= 0.0 and not _crouching:
+				var cur_speed := Vector2(velocity.x, velocity.z).length()
+				_start_slide_brake(cur_speed, Vector3(velocity.x, 0.0, velocity.z))
 		_set_rushing(false)
 	elif can_start:
 		_set_rushing(true)
 
 
 func _set_rushing(value: bool) -> void:
+	if value:
+		_roll_attack_window_left = 0.0
+		_last_roll_flip = 0.0
+		_cancel_slide_brake()
 	if value == _rushing:
 		return
 	_rushing = value
@@ -718,10 +808,15 @@ func _apply_capsule_shape(base_height: float) -> void:
 ## chạy kể cả lúc khóa mục tiêu (bộ dáng chỉ có chạy tới).
 func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 	if slot == &"hand_right":
+		var was_heavy := _heavy_weapon
 		_heavy_weapon = item != null and item.two_handed_heavy
+		if item == null or was_heavy != _heavy_weapon:
+			_roll_attack_window_left = 0.0
+			_last_roll_flip = 0.0
 		if not _heavy_weapon:
 			_rush_window_left = 0.0
 			_jump_slash_left = 0.0
+			_cancel_slide_brake()
 			_set_rushing(false)
 		elif _state == State.FLY and _flight:
 			_flight.stop(FlightController.Reason.INTERRUPTED)
@@ -735,6 +830,7 @@ func can_melee() -> bool:
 ## Khóa chân trong lúc vung (không đi, nhảy, ngồi, xoay), bước tới theo hướng mặt `step_time` giây. Vẫn lăn được.
 ## Nếu `drag >= 0.0` thì trượt giảm dần từ `step_speed` (dùng cho Chém đà).
 func begin_melee_swing(lock_time: float, step_time: float, step_speed: float, drag: float = -1.0) -> void:
+	_cancel_slide_brake()
 	_melee_lock_left = lock_time
 	_melee_step_left = step_time
 	_melee_step_speed = step_speed
@@ -779,9 +875,7 @@ func set_lock_target(target: Node3D) -> void:
 
 ## Lăn né: theo hướng đang bấm, không bấm thì bước lùi ra sau. Thu gọn capsule và dùng clip `roll`.
 func _try_roll() -> bool:
-	var input := Vector2.ZERO
-	if _input_enabled:
-		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := _move_input()
 	var backward := input.length_squared() < 0.01
 	var direction := _body.global_basis.z if backward \
 		else Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
@@ -790,12 +884,17 @@ func _try_roll() -> bool:
 		return false
 	if _stamina and not _stamina.try_use(roll_stamina_cost):
 		return false
+	_cancel_slide_brake()
+	_roll_attack_window_left = 0.0
+	_chain_dash_count = 0
+	_is_chain_dashing = false
 	_set_crouching(false)
 	_stand_forced_crouch = false
 	_set_aiming(false)
 	_set_sprinting(false)
 	_roll_direction = direction.normalized()
 	_roll_flip = -1.0 if backward else 1.0
+	_last_roll_flip = _roll_flip
 	if not backward:
 		_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
 	_state = State.ROLL
@@ -807,8 +906,41 @@ func _try_roll() -> bool:
 	return true
 
 
+func _try_chain_dash() -> bool:
+	if not _action_just_pressed("roll") or _state_timer > CHAIN_DASH_WINDOW:
+		return false
+	if _chain_dash_count >= CHAIN_DASH_MAX_STEPS or _plunging:
+		return false
+	if _stamina and not _stamina.try_use(CHAIN_DASH_STAMINA):
+		return false
+	_chain_dash_count += 1
+	_is_chain_dashing = true
+	_roll_time = DOUBLE_DASH_DURATION
+	_roll_base_speed = boost_roll_speed * 1.05 if _heavy_weapon else roll_speed * 1.1
+	_state_timer = _roll_time
+	_roll_attack_window_left = 0.0
+	_cancel_slide_brake()
+	if _roll_invulnerable:
+		_roll_invulnerable = false
+		invulnerable_changed.emit(false)
+	var input := _move_input()
+	if input.length_squared() >= 0.01:
+		var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _camera_yaw)
+		dir.y = 0.0
+		if dir.length_squared() >= 0.0001:
+			_roll_direction = dir.normalized()
+			_roll_flip = 1.0
+			_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
+	elif _roll_flip > 0.0:
+		_body.rotation.y = atan2(-_roll_direction.x, -_roll_direction.z)
+	_last_roll_flip = _roll_flip
+	chain_dashed.emit(_roll_direction, _chain_dash_count)
+	return true
+
+
 func _process_roll(delta: float) -> void:
 	_state_timer = maxf(_state_timer - delta, 0.0)
+	_try_chain_dash()
 	var t := 1.0 - _state_timer / _roll_time
 	# Bứt nhanh lúc đầu rồi chậm dần (quãng đường tổng gần như cũ).
 	var speed := _roll_base_speed * (1.7 * pow(1.0 - t, 1.5) + 0.35)
@@ -824,7 +956,7 @@ func _process_roll(delta: float) -> void:
 		_end_roll()
 
 
-func _end_roll() -> void:
+func _exit_roll_state() -> void:
 	roll_ended.emit()
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position
@@ -832,13 +964,51 @@ func _end_roll() -> void:
 		_roll_invulnerable = false
 		invulnerable_changed.emit(false)
 	_state = State.NORMAL
-	_rush_window_left = rush_window if _heavy_weapon else 0.0
+	_chain_dash_count = 0
+	_is_chain_dashing = false
 	if not _can_stand_up():
 		_stand_forced_crouch = true
 		_set_crouching(true)
 	else:
 		_stand_forced_crouch = false
 		_apply_capsule_shape(stand_height)
+
+
+func _end_roll() -> void:
+	_exit_roll_state()
+	_rush_window_left = rush_window if _heavy_weapon else 0.0
+	_roll_attack_window_left = ROLL_ATTACK_WINDOW
+	if _heavy_weapon and _roll_flip > 0.0 and not _action_pressed("sprint") and not _rushing \
+			and not has_move_input() and is_on_floor() and not _crouching:
+		var cur_speed := Vector2(velocity.x, velocity.z).length()
+		_start_slide_brake(cur_speed, _roll_direction)
+
+
+func _start_slide_brake(cur_speed: float, dir: Vector3) -> void:
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() < 0.0001 and _body:
+		flat = -_body.global_basis.z
+		flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		return
+	_slide_brake_dir = flat.normalized()
+	_slide_brake_speed = clampf(cur_speed, 4.5, 8.5)
+	_slide_brake_left = SLIDE_BRAKE_DURATION
+	velocity.x = _slide_brake_dir.x * _slide_brake_speed
+	velocity.z = _slide_brake_dir.z * _slide_brake_speed
+	slide_braked.emit(global_position, _slide_brake_dir)
+
+
+func _process_slide_brake(delta: float) -> void:
+	_slide_brake_left = maxf(_slide_brake_left - delta, 0.0)
+	var ratio := _slide_brake_left / SLIDE_BRAKE_DURATION
+	var speed := _slide_brake_speed * ratio
+	velocity.x = _slide_brake_dir.x * speed
+	velocity.z = _slide_brake_dir.z * speed
+
+
+func _cancel_slide_brake() -> void:
+	_slide_brake_left = 0.0
 
 
 # ------------------------------------------------------------ bay
@@ -857,6 +1027,11 @@ func begin_flight(_duration: float = 0.0) -> void:
 	if _state != State.NORMAL or _heavy_weapon:
 		_flight.stop(FlightController.Reason.INTERRUPTED)
 		return
+	_roll_attack_window_left = 0.0
+	_last_roll_flip = 0.0
+	_chain_dash_count = 0
+	_is_chain_dashing = false
+	_cancel_slide_brake()
 	_set_crouching(false)
 	_set_sprinting(false)
 	_state = State.FLY
@@ -1043,6 +1218,11 @@ func reset_to_spawn(spawn_transform: Transform3D) -> void:
 	_jump_slash_left = 0.0
 	_jump_slash_used = false
 	_guarding = false
+	_chain_dash_count = 0
+	_is_chain_dashing = false
+	_roll_attack_window_left = 0.0
+	_last_roll_flip = 0.0
+	_cancel_slide_brake()
 	_collision.disabled = false
 	_body.rotation.x = 0.0
 	_body.position = _body_rest_position
