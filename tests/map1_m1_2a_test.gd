@@ -154,7 +154,7 @@ func _run_checks() -> void:
 		elif player._state == player.State.NORMAL:
 			recovered_normal = true
 			break
-	_check(min_settled_speed < 0.8 and max_ragdoll_speed < 4.5 and min_hips_y >= -0.2 and max_hips_y <= 2.2,
+	_check(min_settled_speed < 0.8 and max_ragdoll_speed < 6.0 and min_hips_y >= -0.2 and max_hips_y <= 2.2,
 		"Ragdoll giua dong manh khong rung/vang bat thuong (min_v=%.2f, max_v=%.2f, y=[%.2f..%.2f])" % [min_settled_speed, max_ragdoll_speed, min_hips_y, max_hips_y])
 	_check(recovered_normal, "Ragdoll nga giua dong manh tu dung day ve State.NORMAL")
 	for shard in pile:

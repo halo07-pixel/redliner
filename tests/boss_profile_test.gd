@@ -38,8 +38,8 @@ func _test_profiles_and_glbs() -> void:
 		var skel := inst.find_child("Skeleton3D", true, false) as Skeleton3D
 		_check(anim != null and anim.has_animation(&"guard") and anim.has_animation(&"stagger") and anim.has_animation(&"throw_boulder"),
 			"boss.glb co clip guard, stagger, throw_boulder")
-		_check(skel != null and skel.get_bone_count() == 55 and skel.find_bone(&"Weapon_R") >= 0,
-			"boss.glb co 55 xuong (54 goc + Weapon_R)")
+		_check(skel != null and skel.get_bone_count() == 61 and skel.find_bone(&"Weapon_R") >= 0,
+			"boss.glb co 61 xuong (60 goc + Weapon_R)")
 		inst.queue_free()
 		await process_frame
 
@@ -50,8 +50,8 @@ func _test_profiles_and_glbs() -> void:
 		var skel := inst.find_child("Skeleton3D", true, false) as Skeleton3D
 		_check(anim != null and anim.has_animation(&"cast_frost") and anim.has_animation(&"frost_rain") and anim.has_animation(&"frost_dash"),
 			"boss_frost.glb co clip cast_frost, frost_rain, frost_dash")
-		_check(skel != null and skel.get_bone_count() == 56 and skel.find_bone(&"Weapon_R") >= 0 and skel.find_bone(&"Halo_Back") >= 0,
-			"boss_frost.glb co 56 xuong (54 goc + Weapon_R + Halo_Back)")
+		_check(skel != null and skel.get_bone_count() == 62 and skel.find_bone(&"Weapon_R") >= 0 and skel.find_bone(&"Halo_Back") >= 0,
+			"boss_frost.glb co 62 xuong (60 goc + Weapon_R + Halo_Back)")
 		inst.queue_free()
 		await process_frame
 
@@ -68,8 +68,8 @@ func _test_profiles_and_glbs() -> void:
 			var wr := skel.find_bone(&"Wing_R")
 			var wtr := skel.find_bone(&"WingTip_R")
 			var chest := skel.find_bone(&"Chest")
-			_check(skel.get_bone_count() == 60 and wl >= 0 and wtl >= 0 and wr >= 0 and wtr >= 0,
-				"boss_sky.glb co 60 xuong (54 goc + 2 vu khi + canh 2 khop)")
+			_check(skel.get_bone_count() == 66 and wl >= 0 and wtl >= 0 and wr >= 0 and wtr >= 0,
+				"boss_sky.glb co 66 xuong (60 goc + 2 vu khi + canh 2 khop)")
 			_check(wl >= 0 and wr >= 0 and skel.get_bone_parent(wl) == chest and skel.get_bone_parent(wtl) == wl,
 				"Wing_L la con cua Chest va WingTip_L la con cua Wing_L")
 			_check(skel.find_bone(&"UpperArm_L") >= 0 and skel.find_bone(&"UpperArm_R") >= 0,
