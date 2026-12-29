@@ -49,6 +49,14 @@ func try_use(cost: float) -> bool:
 	return true
 
 
+func drain(amount: float) -> void:
+	if amount <= 0.0 or current <= 0.0:
+		return
+	current = maxf(current - amount, 0.0)
+	_idle_time = 0.0
+	changed.emit(current, max_rage)
+
+
 func reset() -> void:
 	current = 0.0
 	_idle_time = 0.0

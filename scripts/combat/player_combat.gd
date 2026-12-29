@@ -49,6 +49,7 @@ const GS_STAMINA: Array[float] = [16.0, 16.0, 22.0]
 const GS_STEP_TIME: Array[float] = [0.3, 0.3, 0.45]  # bước tới trong lúc lấy đà
 const GS_STEP_SPEED: Array[float] = [2.0, 2.0, 1.4]
 const GS_WINDOW := 0.4  # sau GS_CHAIN còn bấm nối được trong bao lâu
+const ATTACK_BUFFER_TIME := 0.15
 # Đòn 1-2 quét ngang: hộp rộng thay cho quả cầu (lưỡi kiếm quét tới ±1,8 m, tầm trước ~2,2 m).
 const GS_SWEEP_SIZE := Vector3(3.6, 1.6, 2.0)
 const GS_SWEEP_OFFSET := Vector3(0.0, 0.0, -0.1)  # so với gốc Hitbox
@@ -145,6 +146,7 @@ var _gs_time: float = -1.0  # < 0: không vung đại kiếm
 var _gs_step: int = 0
 var _gs_hit_done: bool = false
 var _gs_queued: bool = false
+var _attack_buffer_left: float = 0.0
 var _gs_slammed: bool = false
 var _gs_hold_armed: bool = false
 var _gs_charging: bool = false
@@ -228,8 +230,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _greatsword() != null:
 			if sword_guard and sword_guard.has_riposte_window():
 				try_riposte()
-			else:
-				try_attack()
+			elif not try_attack() and not _gs_queued and not _gs_charging:
+				_attack_buffer_left = ATTACK_BUFFER_TIME
 			return
 		if barrier and barrier.has_riposte_window():
 			try_riposte()
@@ -418,6 +420,20 @@ func is_gs_charging() -> bool:
 	return _gs_charging
 
 
+func is_gs_recovery() -> bool:
+	if _gs_time < 0.0 or _gs_charging:
+		return false
+	return _gs_time >= gs_contact_time() + 0.10
+
+
+func _black_asta_active() -> bool:
+	var p := get_parent()
+	if p == null:
+		return false
+	var sk := p.get_node_or_null("GreatswordSkills")
+	return sk != null and sk.has_method(&"is_black_asta") and bool(sk.call(&"is_black_asta"))
+
+
 func last_heavy_hit_enemy() -> bool:
 	return _last_heavy_hit_enemy
 
@@ -455,6 +471,7 @@ func cancel_swing() -> void:
 		return
 	_gs_time = -1.0
 	_gs_queued = false
+	_attack_buffer_left = 0.0
 	_gs_is_charged_hit = false
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
@@ -603,6 +620,7 @@ func _start_gs_charge() -> void:
 	_gs_hold_armed = false
 	_gs_time = -1.0
 	_gs_queued = false
+	_attack_buffer_left = 0.0
 	_gs_roll_attack_kind = 0
 	if _active_left > 0.0:
 		_end_swing_window()
@@ -732,7 +750,10 @@ func _land_swing(item: ItemData, step: int) -> void:
 		kb_up = GS_BACKSTEP_LUNGE_KB_UP
 		poise = GS_BACKSTEP_LUNGE_POISE
 		active_dur = GS_BACKSTEP_LUNGE_ACTIVE
-	var hb_scale := GS_CHARGE_SCALES[tier_idx] if _gs_is_charged_hit else GS_HITBOX_SCALE[step]
+	var hb_scale := (GS_CHARGE_SCALES[tier_idx] + 0.20) if _gs_is_charged_hit else GS_HITBOX_SCALE[step]
+	var black_asta := _black_asta_active()
+	if black_asta:
+		mult *= GreatswordSkills.BLACK_ASTA_DAMAGE_MULT
 	_pending_bonus_poise = poise
 	if (not finisher or _gs_is_dash_slash) and _hit_shape:
 		var box := BoxShape3D.new()
@@ -741,6 +762,10 @@ func _land_swing(item: ItemData, step: int) -> void:
 		_hit_shape.position = GS_SWEEP_OFFSET
 	_activate_swing(loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * mult,
 			kb, kb_up, hb_scale, 0.0, false, active_dur)
+	if not finisher or _gs_is_dash_slash:
+		var sdir := _attack_forward()
+		var sorigin := _attack_origin(sdir)
+		_sweep_debris_and_projectiles(sorigin, sdir, DEBRIS_SWEEP_RADIUS, 18.0, 16.0, black_asta)
 	attacked.emit()
 	combo_attacked.emit(step, finisher, false)
 
@@ -803,6 +828,11 @@ func trigger_jump_slash(_target: Node3D = null) -> void:
 	_pending_bonus_poise = 20.0
 	var dmg := loadout.stat(StatModifier.Stat.MELEE_DAMAGE, item.damage) * 1.25
 	_activate_swing(dmg, 8.0, 0.0, 1.3, 0.25, false, 0.22)
+	if player and is_inside_tree():
+		var origin := player.global_position + Vector3.UP * 1.0
+		for node in get_tree().get_nodes_in_group(&"boss_projectile"):
+			if node is BossProjectile and is_instance_valid(node) and node.global_position.distance_to(origin) <= 2.8:
+				(node as BossProjectile).shatter_by_clash(Color(0.88, 0.10, 0.22))
 	greatsword_swung.emit(3)
 	attacked.emit()
 	combo_attacked.emit(0, false, false)
@@ -943,16 +973,18 @@ func _blast_radial_debris_and_props(center: Vector3, radius: float, dmg: float) 
 	var tree := get_tree() if is_inside_tree() else null
 	if tree == null:
 		return
+	var burst_col := Color(0.92, 0.12, 0.25) if _greatsword() != null else Color(1.0, 0.72, 0.25)
+	var proj_col := Color(0.92, 0.12, 0.25) if _greatsword() != null else Color(1.0, 0.85, 0.35)
 	for node in tree.get_nodes_in_group(&"destructible_prop"):
 		if node is DestructibleProp and is_instance_valid(node):
 			var prop := node as DestructibleProp
 			if prop.is_intact() and prop.global_position.distance_to(center) <= radius + 1.2:
-				prop.apply_impact(dmg, center, 15.0, Color(1.0, 0.72, 0.25))
+				prop.apply_impact(dmg, center, 15.0, burst_col)
 	for node in tree.get_nodes_in_group(&"boss_projectile"):
 		if node is BossProjectile and is_instance_valid(node):
 			var p := node as BossProjectile
 			if p.global_position.distance_to(center) <= radius:
-				p.shatter_by_clash(Color(1.0, 0.85, 0.35))
+				p.shatter_by_clash(proj_col)
 
 
 func _attack_forward() -> Vector3:
@@ -972,6 +1004,11 @@ func _attack_origin(dir: Vector3) -> Vector3:
 func _physics_process(delta: float) -> void:
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_combo_reset_left = maxf(_combo_reset_left - delta, 0.0)
+	if _attack_buffer_left > 0.0:
+		_attack_buffer_left = maxf(_attack_buffer_left - delta, 0.0)
+		if _greatsword() != null and _gs_time < 0.0 and not _gs_charging:
+			if try_attack():
+				_attack_buffer_left = 0.0
 	if _hold_active:
 		if blocked or _casting or _spell_selected or _flying or (health and health.is_dead):
 			_hold_active = false

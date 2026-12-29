@@ -29,6 +29,9 @@ func _run() -> void:
 			["đại kiếm đánh hụt", Vector3.FORWARD, true, false, false, false],
 			["đại kiếm trúng địch", Vector3.FORWARD, true, false, true, true],
 			["đại kiếm đáp từ trên không", Vector3.UP, true, true, true, false]]:
+		if not case[2] and combat.loadout.main_weapon().id != &"baton":
+			inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+			await _frames(5)
 		if case[2] and combat.loadout.main_weapon().id != &"greatsword":
 			inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/greatsword.tres")))
 			await _frames(5)

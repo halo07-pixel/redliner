@@ -550,6 +550,24 @@ func _bind_player_fx_signals() -> void:
 			combat.heavy_smashed.connect(_on_combat_heavy_smashed)
 		if not combat.riposte_landed.is_connected(_on_combat_riposte_landed):
 			combat.riposte_landed.connect(_on_combat_riposte_landed)
+		if combat.has_signal(&"greatsword_charge_progress") and not combat.is_connected(&"greatsword_charge_progress", _on_greatsword_charge_progress):
+			combat.connect(&"greatsword_charge_progress", _on_greatsword_charge_progress)
+		if not combat.combo_attacked.is_connected(_on_combat_combo_attacked):
+			combat.combo_attacked.connect(_on_combat_combo_attacked)
+		if combat.has_signal(&"greatsword_wave_launched") and not combat.is_connected(&"greatsword_wave_launched", _on_greatsword_wave_launched):
+			combat.connect(&"greatsword_wave_launched", _on_greatsword_wave_launched)
+	var sword_guard := player.get_node_or_null("SwordGuard") as SwordGuard
+	if sword_guard:
+		if not sword_guard.parried.is_connected(_on_sword_parried):
+			sword_guard.parried.connect(_on_sword_parried)
+	var gs_skills := player.get_node_or_null("GreatswordSkills") as GreatswordSkills
+	if gs_skills:
+		if gs_skills.has_signal(&"black_asta_activated") and not gs_skills.is_connected(&"black_asta_activated", _on_black_asta_activated):
+			gs_skills.connect(&"black_asta_activated", _on_black_asta_activated)
+		if gs_skills.has_signal(&"black_asta_changed") and not gs_skills.is_connected(&"black_asta_changed", _on_black_asta_changed):
+			gs_skills.connect(&"black_asta_changed", _on_black_asta_changed)
+		if not gs_skills.skill_used.is_connected(_on_greatsword_skill_used):
+			gs_skills.skill_used.connect(_on_greatsword_skill_used)
 	var kinetic := player.get_node_or_null("KineticGrasp") as KineticGrasp
 	if kinetic:
 		if not kinetic.launched.is_connected(_on_kinetic_launched):
@@ -721,9 +739,102 @@ func _on_prop_debris_slammed(impact_pos: Vector3, strength: float) -> void:
 	_play_combat_sfx(&"play_stone_collapse")
 
 
-func _trigger_impact_frame(pos: Vector3, dur: float, invert: bool) -> void:
-	if impact_frame and impact_frame.trigger(pos, dur, invert):
+func _trigger_impact_frame(pos: Vector3, dur: float, invert: bool, crimson_tint: float = 0.0) -> void:
+	if impact_frame and impact_frame.trigger(pos, dur, invert, crimson_tint):
 		_play_combat_sfx(&"play_impact_frame")
+
+
+func _on_sword_parried(src: Node, _dmg: float) -> void:
+	var pos := (src as Node3D).global_position if src is Node3D else (player.global_position + Vector3.UP * 1.25)
+	if impact_burst:
+		impact_burst.spawn_starburst(pos, GreatswordSkills.ANTI_MAGIC_COLOR, Color.WHITE, 2.4, int(pos.length_squared()) + 3)
+		impact_burst.spawn_shock_disc(pos, Vector3.FORWARD, 2.4, GreatswordSkills.ANTI_MAGIC_COLOR)
+	_trigger_impact_frame(pos, 0.055, true, 1.0)
+
+
+func _on_black_asta_activated(origin: Vector3) -> void:
+	if ground_physics:
+		ground_physics.blast_nearby_debris(origin, GreatswordSkills.BLACK_ASTA_BURST_RADIUS, 16.0)
+	if impact_burst:
+		impact_burst.spawn_shock_disc(origin, Vector3.UP, 4.4, GreatswordSkills.ANTI_MAGIC_COLOR)
+		impact_burst.spawn_starburst(origin, GreatswordSkills.ANTI_MAGIC_COLOR, Color(0.05, 0.01, 0.03), 2.8, 91)
+	_trigger_impact_frame(origin, 0.075, true, 1.0)
+	if player and player.get_node_or_null("CameraRig"):
+		(player.get_node("CameraRig") as CameraRig).shake(0.085, 0.28)
+
+
+func _on_black_asta_changed(active: bool) -> void:
+	_update_black_vignette(0.0, 0, active)
+
+
+func _on_greatsword_charge_progress(_ratio: float, tier: int) -> void:
+	var gs_skills := player.get_node_or_null("GreatswordSkills") as GreatswordSkills if player else null
+	var active := gs_skills != null and gs_skills.is_black_asta()
+	_update_black_vignette(_ratio, tier, active)
+
+
+func _update_black_vignette(_ratio: float, tier: int, black_asta: bool) -> void:
+	if impact_frame == null:
+		return
+	var str_val := 0.36 if black_asta else 0.0
+	if tier >= 2:
+		str_val = maxf(str_val, 0.24 + 0.14 * float(tier - 1))
+	impact_frame.set_ambient_vignette(str_val, Color(0.42, 0.01, 0.06))
+
+
+func _on_greatsword_skill_used(skill_id: int) -> void:
+	if player == null:
+		return
+	var pos := Vector3(player.global_position.x, player.global_position.y + 0.7, player.global_position.z)
+	var body_node := player.get_node_or_null("Body") as Node3D
+	var fwd := (-body_node.global_basis.z) if body_node else Vector3.FORWARD
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	if skill_id == GreatswordSkills.SkillId.WHIRLWIND:
+		if ground_physics:
+			var s := int(absf(pos.x * 11.0 + pos.z * 19.0)) + 17
+			ground_physics.spawn_gouge_trail(pos - fwd * 1.9, pos + fwd * 1.9, 1.05, GreatswordSkills.ANTI_MAGIC_COLOR, s)
+			ground_physics.spawn_gouge_trail(pos - right * 1.9, pos + right * 1.9, 1.05, GreatswordSkills.ANTI_MAGIC_COLOR, s + 31)
+			ground_physics.blast_nearby_debris(pos, 4.5, 16.0)
+	elif skill_id == GreatswordSkills.SkillId.THRUST:
+		_trigger_impact_frame(player.global_position + Vector3.UP * 1.1, 0.062, true, 1.0)
+		if ground_physics:
+			var p := player.global_position + Vector3.UP * 0.7
+			var f := fwd
+			get_tree().create_timer(0.18).timeout.connect(func() -> void:
+				if is_instance_valid(ground_physics) and is_instance_valid(player):
+					var origin := Vector3(player.global_position.x, player.global_position.y + 0.7, player.global_position.z)
+					ground_physics.spawn_gouge_trail(p, origin + f * 3.8, 1.25, GreatswordSkills.ANTI_MAGIC_COLOR, 79)
+					ground_physics.blast_nearby_debris(origin + f * 1.8, 4.6, 18.0))
+
+
+func _on_combat_combo_attacked(step: int, finisher: bool, _riposte: bool) -> void:
+	if finisher or ground_physics == null or player == null or not _is_sword_slam(Vector3.FORWARD):
+		return
+	var gs_skills := player.get_node_or_null("GreatswordSkills") as GreatswordSkills
+	var black_asta := gs_skills != null and gs_skills.is_black_asta()
+	var combat := player.get_node_or_null("Combat") as PlayerCombat
+	var charged := combat != null and (bool(combat.get("_gs_is_charged_hit")) or bool(combat.get("_gs_is_dash_slash")))
+	if not black_asta and not charged:
+		return
+	var body_node := player.get_node_or_null("Body") as Node3D
+	var fwd := (-body_node.global_basis.z) if body_node else Vector3.FORWARD
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var center := Vector3(player.global_position.x, player.global_position.y + 0.7, player.global_position.z) + fwd * 1.65
+	var dir_sign := 1.0 if (step % 2 == 0) else -1.0
+	var p0 := center - right * (1.35 * dir_sign) - fwd * 0.35
+	var p1 := center + right * (1.35 * dir_sign) + fwd * 0.45
+	ground_physics.spawn_gouge_trail(p0, p1, 0.92, GreatswordSkills.ANTI_MAGIC_COLOR, step * 53 + int(absf(center.x * 7.0)) + 9)
+
+
+func _on_greatsword_wave_launched(origin: Vector3, dir: Vector3) -> void:
+	if ground_physics == null:
+		return
+	var flat_d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var start := Vector3(origin.x, origin.y + 0.5, origin.z)
+	ground_physics.spawn_gouge_trail(start, start + flat_d * 5.8, 1.48, GreatswordSkills.ANTI_MAGIC_COLOR, int(absf(start.z * 29.0)) + 47)
+	ground_physics.blast_nearby_debris(start + flat_d * 2.5, 4.5, 16.0)
 
 
 ## Cú bổ kết đại kiếm là đòn vật lý: impact frame + hố đất + bụi, không chớp nổ phép.
@@ -744,8 +855,15 @@ func _on_combat_heavy_smashed(origin: Vector3, dir: Vector3, power: float) -> vo
 	var sword := _is_sword_slam(dir)
 	var floor_pos := Vector3(origin.x, 0.0, origin.z)
 	if ground_physics:
+		var crater_tint := GreatswordSkills.ANTI_MAGIC_COLOR if sword else SPELL_SLAM_CRATER
 		ground_physics.spawn_crater(floor_pos, 3.2 * power, clampf(power, 0.7, 1.3),
-				SWORD_SLAM_CRATER if sword else SPELL_SLAM_CRATER, int(absf(origin.x * 13.0 + origin.z * 7.0)) + 11)
+				crater_tint, int(absf(origin.x * 13.0 + origin.z * 7.0)) + 11)
+		if sword:
+			var flat_d := Vector3(dir.x, 0.0, dir.z)
+			flat_d = flat_d.normalized() if flat_d.length_squared() > 0.001 else Vector3.FORWARD
+			var lift_pos := Vector3(origin.x, origin.y + 0.7, origin.z)
+			ground_physics.spawn_gouge_trail(lift_pos - flat_d * 0.9, lift_pos + flat_d * (3.2 * power),
+					1.35 * clampf(power, 0.85, 1.25), GreatswordSkills.ANTI_MAGIC_COLOR, int(absf(origin.x * 17.0 + origin.z * 23.0)) + 3)
 		ground_physics.blast_nearby_debris(origin, 5.2, 22.0)
 	if impact_burst:
 		if not sword:
@@ -754,7 +872,7 @@ func _on_combat_heavy_smashed(origin: Vector3, dir: Vector3, power: float) -> vo
 	var combat := player.get_node_or_null("Combat") as PlayerCombat if player else null
 	var allow_impact := (not sword) or combat == null or combat.last_heavy_hit_enemy()
 	if allow_impact and (dir == Vector3.UP or power >= 0.9):
-		_trigger_impact_frame(origin, SWORD_SLAM_FRAME if sword else 0.052, true)
+		_trigger_impact_frame(origin, SWORD_SLAM_FRAME if sword else 0.052, true, 1.0 if sword else 0.0)
 	if player and player.get_node_or_null("CameraRig"):
 		(player.get_node("CameraRig") as CameraRig).shake(0.06 * power, 0.26)
 
@@ -763,7 +881,7 @@ func _on_combat_riposte_landed(origin: Vector3, dir: Vector3) -> void:
 	if impact_burst:
 		impact_burst.spawn_starburst(origin, Color(1.0, 0.92, 0.42), Color.WHITE, 3.0, 67)
 		impact_burst.spawn_shock_disc(origin, dir, 2.8, Color(1.0, 0.85, 0.35))
-	_trigger_impact_frame(origin, 0.055, true)
+	_trigger_impact_frame(origin, 0.055, true, 1.0 if _is_sword_slam(Vector3.FORWARD) else 0.0)
 	if player and player.get_node_or_null("CameraRig"):
 		(player.get_node("CameraRig") as CameraRig).shake(0.075, 0.28)
 

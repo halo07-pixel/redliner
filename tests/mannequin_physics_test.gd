@@ -23,6 +23,10 @@ func _run_all() -> void:
 	var director := world.get_node("ArenaDirector") as ArenaDirector
 	director.set_boss_ai_enabled(false)
 	var player := director.player as CharacterBody3D
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 
 	_check(await _test_ragdoll_joints_and_variant(player) == true, "Hoan thanh _test_ragdoll_joints_and_variant")
 	_check(await _test_ragdoll_standup_clearance(world, player) == true, "Hoan thanh _test_ragdoll_standup_clearance")

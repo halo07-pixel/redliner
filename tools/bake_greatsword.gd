@@ -166,7 +166,12 @@ func apply(p: Dictionary) -> void:
 	_apply_body(p)
 	var dir: Vector3 = p.dir.normalized()
 	hold(true, p.grip, dir, p.rpole, roll_r)
-	hold(false, p.grip - dir * GRIP_GAP, dir, p.lpole, roll_l)
+	if p.has("lhand"):
+		var lh_pos: Vector3 = p.lhand
+		var lh_dir: Vector3 = p.get("ldir", Vector3(0.0, -0.9, -0.4))
+		hold(false, lh_pos, lh_dir.normalized(), p.lpole, roll_l)
+	else:
+		hold(false, p.grip - dir * GRIP_GAP, dir, p.lpole, roll_l)
 	_apply_head()
 
 
@@ -182,12 +187,25 @@ func _apply_body(p: Dictionary) -> void:
 	sk.reset_bone_poses()
 	sk.set_bone_pose_position(id("Hips"), sk.get_bone_rest(id("Hips")).origin + p.hips)
 	twist("Hips", p.hyaw)
+	var hbank: float = p.get("hip_bank", 0.0)
+	if absf(hbank) > 0.01 and id("Hips") >= 0:
+		var hid := id("Hips")
+		sk.set_bone_pose_rotation(hid, sk.get_bone_pose_rotation(hid) * Quaternion(Vector3.FORWARD, deg_to_rad(hbank)))
 	foot("_L", p.fr, p.frp, p.krp)
 	foot("_R", p.fl, p.flp, p.klp)
 	aim("Spine", "Chest", Vector3(0, 1, p.lean * 0.6))
 	twist("Spine", p.cyaw * 0.45)
 	aim("Chest", "Neck", Vector3(0.02, 1, p.lean))
 	twist("Chest", p.cyaw * 0.55)
+	var cy: float = p.get("clav_yaw", 0.0)
+	var cp: float = p.get("clav_pitch", 0.0)
+	if absf(cy) > 0.01 or absf(cp) > 0.01:
+		if id("Clavicle_L") >= 0:
+			var cr := sk.get_bone_pose_rotation(id("Clavicle_L"))
+			sk.set_bone_pose_rotation(id("Clavicle_L"), cr * Quaternion.from_euler(Vector3(deg_to_rad(cp), deg_to_rad(cy), 0.0)))
+		if id("Clavicle_R") >= 0:
+			var cl := sk.get_bone_pose_rotation(id("Clavicle_R"))
+			sk.set_bone_pose_rotation(id("Clavicle_R"), cl * Quaternion.from_euler(Vector3(deg_to_rad(-cp * 0.35), deg_to_rad(-cy * 0.45), 0.0)))
 	fingers()
 
 
@@ -204,24 +222,42 @@ static func smooth(x: float) -> float:
 
 func key(hy: float, hz: float, hyaw: float, lean: float, cyaw: float, fr: Vector3, frp: float,
 		fl: Vector3, flp: float, grip: Vector3, dir: Vector3) -> Dictionary:
-	return {"hips": Vector3(0, hy, hz), "hyaw": hyaw, "lean": lean, "cyaw": cyaw, "fr": fr, "frp": frp,
+	return {"hips": Vector3(0, hy, hz), "hyaw": hyaw, "hip_bank": 0.0, "lean": lean, "cyaw": cyaw,
+		"clav_yaw": 0.0, "clav_pitch": 0.0, "fr": fr, "frp": frp,
 		"fl": fl, "flp": flp, "grip": grip, "dir": dir.normalized(),
 		"krp": Vector3(0.6, 0, -0.7), "klp": Vector3(-0.2, 0, -1),
 		"rpole": Vector3(0.7, 0.1, 0.7), "lpole": Vector3(-0.8, -0.5, -0.2)}
 
 
+static func with_lag(p: Dictionary, hip_bank: float, clav_yaw: float, clav_pitch: float) -> Dictionary:
+	p.hip_bank = hip_bank
+	p.clav_yaw = clav_yaw
+	p.clav_pitch = clav_pitch
+	return p
+
+
 func stance() -> Dictionary:
-	var p := key(-0.28, 0.02, -30, -0.46, -36, Vector3(0.34, 0.09, 0.46), 0.0, Vector3(-0.24, 0.09, -0.46), 0.0,
-		Vector3(0.22, 1.36, -0.14), Vector3(0.28, 0.56, 0.78).normalized())
-	p.rpole = Vector3(0.85, -0.25, 0.35)
-	p.lpole = Vector3(-0.75, -0.45, -0.25)
+	# Dáng đứng chuẩn Asta: đứng hiên ngang không ngồi xổm, chân trái bước nhẹ trước,
+	# 1 tay phải vác Demon-Slayer Sword trên vai phải, vai trái thả lỏng giữ thăng bằng.
+	var p := key(-0.08, 0.0, -14.0, -0.14, -20.0,
+		Vector3(0.22, 0.09, 0.24), 0.04,
+		Vector3(-0.19, 0.09, -0.26), -0.04,
+		Vector3(0.24, 1.44, -0.08), Vector3(0.24, 0.42, 0.87).normalized())
+	p.krp = Vector3(0.24, 0, -1.0)
+	p.klp = Vector3(-0.18, 0, -1.0)
+	p.rpole = Vector3(0.85, -0.25, 0.30)
+	p.lhand = Vector3(-0.29, 0.89, -0.05)
+	p.ldir = Vector3(-0.10, -0.92, -0.38)
+	p.lpole = Vector3(-0.75, -0.35, 0.45)
 	return p
 
 
 func guard(t: float) -> Dictionary:
 	var breath := sin(t / 1.2 * TAU) * 0.008
-	var p := key(-0.32 + breath, 0.02, -22, -0.35, -18, Vector3(0.32, 0.09, 0.45), 0.0,
-		Vector3(-0.24, 0.09, -0.44), 0.0, Vector3(-0.14, 1.18 + breath, -0.46), Vector3(0.68, 0.62, -0.25).normalized())
+	var p := key(-0.18 + breath, 0.02, -18, -0.24, -14, Vector3(0.24, 0.09, 0.34), 0.0,
+		Vector3(-0.20, 0.09, -0.34), 0.0, Vector3(-0.12, 1.24 + breath, -0.46), Vector3(0.66, 0.65, -0.22).normalized())
+	p.krp = Vector3(0.26, 0, -0.95)
+	p.klp = Vector3(-0.22, 0, -0.95)
 	p.rpole = Vector3(0.85, -0.35, 0.25)
 	p.lpole = Vector3(-0.85, -0.25, -0.15)
 	return p
@@ -241,10 +277,11 @@ func charge_hold(t: float) -> Dictionary:
 func idle(t: float) -> Dictionary:
 	var p := stance()
 	var w := sin(TAU * t / IDLE_T)
-	var w2 := sin(TAU * t / IDLE_T - 0.6)
-	p.hips += Vector3(0, 0.014 * w, 0)
-	p.grip += Vector3(0, 0.010 * w2, 0)
-	p.dir = (p.dir + Vector3(0, 0.02 * w2, 0)).normalized()
+	var w2 := sin(TAU * t / IDLE_T - 0.65)
+	p.hips += Vector3(0, 0.012 * w, 0)
+	p.grip += Vector3(0, 0.012 * w2, 0)
+	p.dir = (p.dir + Vector3(0, 0.022 * w2, 0)).normalized()
+	p.lhand = p.lhand + Vector3(0, 0.010 * w, -0.008 * w2)
 	return p
 
 
@@ -261,21 +298,26 @@ func run_foot(u: float, x: float) -> Array:
 	return [Vector3(x, y, lerpf(front + travel, front, smooth(s))), pitch]
 
 
-## Chạy kéo kiếm, ph = pha 0..1 của một chu kỳ hai bước.
+## Chạy kéo kiếm 1 tay (chuẩn Asta): thân đổ tới tự nhiên, tay phải duỗi dọc sườn kéo kiếm thấp,
+## tay trái đánh đối trọng ngược pha bước chân (không vắt chéo qua bụng).
 func run(ph: float) -> Dictionary:
-	var r := run_foot(fposmod(ph, 1.0), 0.13)
-	var l := run_foot(fposmod(ph + 0.5, 1.0), -0.13)
+	var r := run_foot(fposmod(ph, 1.0), 0.14)
+	var l := run_foot(fposmod(ph + 0.5, 1.0), -0.14)
 	var bob := -cos(2.0 * TAU * (ph - DUTY * 0.5))
 	var c := cos(TAU * ph)
-	# Chuôi đặt trước hông phải đủ xa để cẳng tay trái vắt qua mà không cắt vào bụng.
-	var grip := Vector3(0.25, 0.83 + 0.025 * bob, -0.14 + 0.02 * c)
-	var tip_h := 0.07 + 0.04 * maxf(sin(2.0 * TAU * ph - 0.6), 0.0)
+	var grip := Vector3(0.30, 0.88 + 0.026 * bob, -0.04 + 0.04 * c)
+	var tip_h := 0.06 + 0.035 * maxf(sin(2.0 * TAU * ph - 0.6), 0.0)
 	var dy := -(grip.y - tip_h) / 1.6
-	var side := 0.24
-	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1], "krp": Vector3(0.15, 0, -1), "klp": Vector3(-0.15, 0, -1),
-		"hips": Vector3(0, -0.2 + 0.035 * bob, -0.02), "lean": -0.72, "hyaw": -8.0 + 8.0 * c, "cyaw": -26.0 - 4.0 * c,
+	var side := 0.30
+	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
+		"krp": Vector3(0.18, 0, -1), "klp": Vector3(-0.18, 0, -1),
+		"hips": Vector3(0.015 * sin(TAU * ph), -0.15 + 0.032 * bob, -0.02), "lean": -0.58,
+		"hyaw": -10.0 + 9.0 * c, "cyaw": -22.0 - 6.0 * c,
 		"grip": grip, "dir": Vector3(side, dy, sqrt(maxf(1.0 - dy * dy - side * side, 0.05))),
-		"rpole": Vector3(0.7, 0.1, 0.7), "lpole": Vector3(-0.7, -0.45, -0.6)}
+		"rpole": Vector3(0.65, 0.1, 0.65),
+		"lhand": Vector3(-0.30, 1.04 + 0.02 * bob, -0.14 - 0.18 * c),
+		"ldir": Vector3(-0.15, -0.65, -0.74 - 0.12 * c),
+		"lpole": Vector3(-0.70, -0.25, 0.65)}
 
 
 func walk_foot(u: float, x: float, z_start: float, z_end: float, lift: float = 0.16) -> Array:
@@ -301,20 +343,23 @@ func strafe_foot(u: float, x_start: float, x_end: float, z: float, lift: float =
 	return [Vector3(lerpf(x_end, x_start, smooth(s)), y, z), pitch]
 
 
-## Đi bộ chậm vác đại kiếm trên vai phải, vai trái đánh nhẹ giữ thăng bằng.
+## Đi bộ chậm 1 tay vác đại kiếm trên vai phải, tay trái đánh nhẹ tự nhiên giữ thăng bằng.
 func walk(ph: float) -> Dictionary:
-	var r := walk_foot(fposmod(ph, 1.0), 0.15, -0.30, 0.30, 0.09)
-	var l := walk_foot(fposmod(ph + 0.5, 1.0), -0.15, -0.30, 0.30, 0.09)
+	var r := walk_foot(fposmod(ph, 1.0), 0.15, -0.28, 0.28, 0.09)
+	var l := walk_foot(fposmod(ph + 0.5, 1.0), -0.15, -0.28, 0.28, 0.09)
 	var bob := -cos(2.0 * TAU * (ph - WALK_DUTY * 0.5))
 	var c := cos(TAU * ph)
 	var s := sin(TAU * ph)
 	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
-		"krp": Vector3(0.14, 0, -0.95), "klp": Vector3(-0.14, 0, -0.95),
-		"hips": Vector3(0.02 * s, -0.24 + 0.016 * bob, 0.0), "lean": -0.40,
-		"hyaw": -22.0 + 6.0 * c, "cyaw": -30.0 - 7.0 * c,
-		"grip": Vector3(0.22, 1.35 + 0.016 * bob + 0.006 * s, -0.13 + 0.012 * c),
-		"dir": Vector3(0.28, 0.56 + 0.015 * bob, 0.78).normalized(),
-		"rpole": Vector3(0.85, -0.25, 0.35), "lpole": Vector3(-0.75, -0.45, -0.25)}
+		"krp": Vector3(0.16, 0, -0.98), "klp": Vector3(-0.16, 0, -0.98),
+		"hips": Vector3(0.022 * s, -0.09 + 0.015 * bob, 0.0), "lean": -0.18,
+		"hyaw": -14.0 + 6.0 * c, "cyaw": -20.0 - 7.0 * c,
+		"grip": Vector3(0.24, 1.43 + 0.015 * bob + 0.008 * s, -0.08 + 0.014 * c),
+		"dir": Vector3(0.24, 0.42 + 0.018 * bob, 0.87).normalized(),
+		"rpole": Vector3(0.85, -0.25, 0.30),
+		"lhand": Vector3(-0.28, 0.96 + 0.012 * bob, -0.06 - 0.12 * c),
+		"ldir": Vector3(-0.12, -0.86, -0.49 - 0.08 * c),
+		"lpole": Vector3(-0.75, -0.35, 0.50)}
 
 
 ## Bước lùi giữ kiếm chéo trước/vai, trọng tâm hạ thấp.
@@ -362,19 +407,32 @@ func rush_foot(u: float, x: float) -> Array:
 	return [Vector3(x, y, lerpf(front + travel, front, smooth(s))), pitch]
 
 
+## Chạy bứt kiểu Black Asta Surge: chúi cực thấp lao về trước, 1 tay phải ghì kiếm chéo sau lưng,
+## tay trái giữ thăng bằng sườn trái.
 func rush(ph: float) -> Dictionary:
 	var r := rush_foot(fposmod(ph, 1.0), 0.15)
 	var l := rush_foot(fposmod(ph + 0.5, 1.0), -0.15)
 	var bob := -cos(2.0 * TAU * (ph - DUTY * 0.5))
 	var c := cos(TAU * ph)
-	var grip := Vector3(0.28 + sin(TAU * ph) * 0.04, 0.74 + 0.028 * bob, -0.18 + 0.025 * c)
-	var tip_h := 0.14 + 0.05 * maxf(sin(2.0 * TAU * ph - 0.5), 0.0)
+	var grip := Vector3(0.32 + sin(TAU * ph) * 0.03, 0.78 + 0.024 * bob, -0.06 + 0.03 * c)
+	var tip_h := 0.22 + 0.05 * maxf(sin(2.0 * TAU * ph - 0.5), 0.0)
 	var dy := -(grip.y - tip_h) / 1.6
-	var side := 0.38
+	var side := 0.40
 	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1], "krp": Vector3(0.18, 0, -1), "klp": Vector3(-0.18, 0, -1),
-		"hips": Vector3(0, -0.36 + 0.04 * bob, -0.06), "lean": -1.05, "hyaw": -12.0 + 10.0 * c, "cyaw": -32.0 - 5.0 * c,
+		"hips": Vector3(0, -0.24 + 0.035 * bob, -0.05), "lean": -0.96, "hyaw": -14.0 + 10.0 * c, "cyaw": -30.0 - 5.0 * c,
 		"grip": grip, "dir": Vector3(side, dy, sqrt(maxf(1.0 - dy * dy - side * side, 0.05))),
-		"rpole": Vector3(0.75, 0.05, 0.7), "lpole": Vector3(-0.75, -0.45, -0.6)}
+		"rpole": Vector3(0.75, 0.05, 0.7),
+		"lhand": Vector3(-0.30, 0.92 + 0.02 * bob, -0.24 - 0.14 * c),
+		"ldir": Vector3(-0.18, -0.55, -0.82),
+		"lpole": Vector3(-0.75, -0.25, 0.60)}
+
+
+func stance_two_handed() -> Dictionary:
+	var p := stance()
+	p.erase("lhand")
+	p.erase("ldir")
+	p.lpole = Vector3(-0.75, -0.45, -0.25)
+	return p
 
 
 ## Lướt tới. Di chuyển do Player lo (lăn 0,55 s), clip chỉ có dáng; 0,2 s cuối để hòa ra.
@@ -385,7 +443,7 @@ func dash_keys() -> Array:
 		Vector3(0.33, 0.7, -0.2), Vector3(0.24, -0.38, 0.9))
 	var brake := key(-0.38, 0.08, -34, -0.28, -30, Vector3(0.34, 0.09, 0.46), 0.0, Vector3(-0.22, 0.09, -0.58), 0.3,
 		Vector3(0.24, 0.73, -0.06), Vector3(0.34, -0.42, 0.84))
-	return [[0.0, stance()], [0.08, lunge], [0.26, glide], [0.42, brake], [0.55, brake], [0.75, stance()]]
+	return [[0.0, stance_two_handed()], [0.08, lunge], [0.26, glide], [0.42, brake], [0.55, brake], [0.75, stance_two_handed()]]
 
 
 ## Né lùi khi bấm Q mà không bấm hướng.
@@ -394,7 +452,7 @@ func back_keys() -> Array:
 		Vector3(0.26, 0.86, -0.1), Vector3(0.24, -0.46, 0.84))
 	var land := key(-0.36, 0.08, -30, -0.55, -34, Vector3(0.32, 0.09, 0.52), 0.0, Vector3(-0.2, 0.09, -0.36), 0.0,
 		Vector3(0.26, 0.76, -0.06), Vector3(0.26, -0.44, 0.84))
-	return [[0.0, stance()], [0.14, hop], [0.34, land], [0.5, land], [0.75, stance()]]
+	return [[0.0, stance_two_handed()], [0.14, hop], [0.34, land], [0.5, land], [0.75, stance_two_handed()]]
 
 
 ## Phanh trượt cuối cú lướt: trụ chân rộng thấp, vặn hông hãm đà, quét mũi kiếm sát đất rồi hất về vai.
@@ -480,44 +538,57 @@ func ak(hy: float, hz: float, hyaw: float, lean: float, cyaw: float, front: Vect
 
 
 func stance_attack() -> Dictionary:
-	var p := stance()
+	var p := stance_two_handed()
 	p.q = dq(p.dir, FLAT)
 	return p
 
 
-func slash_right_follow() -> Dictionary:  # hết nhát 1: kiếm bên trái, thấp
-	return ak(-0.36, -0.14, 2, -0.6, 32, Vector3(-0.22, 0.09, -0.62), Vector3(-0.16, 0.86, -0.34),
-		dq(Vector3(-0.86, -0.34, -0.36), Vector3(0.3, -0.9, 0.2)), Vector3(0.6, -0.8, -0.2), Vector3(-0.8, -0.4, 0.4))
+func slash_right_follow() -> Dictionary:  # hết nhát 1: kiếm bên trái, thấp + vai phải bị kéo trễ xuống
+	return with_lag(ak(-0.36, -0.14, 2, -0.6, 32, Vector3(-0.22, 0.09, -0.62), Vector3(-0.16, 0.86, -0.34),
+		dq(Vector3(-0.86, -0.34, -0.36), Vector3(0.3, -0.9, 0.2)), Vector3(0.6, -0.8, -0.2), Vector3(-0.8, -0.4, 0.4)),
+		5.0, 15.0, -9.0)
 
 
-func slash_left_follow() -> Dictionary:  # hết nhát 2: kiếm bên phải, thấp
-	return ak(-0.36, -0.14, -30, -0.6, -40, Vector3(-0.22, 0.09, -0.62), Vector3(0.38, 0.94, -0.24),
-		dq(Vector3(0.9, -0.22, -0.2), Vector3(0.1, 0.95, -0.2)), Vector3(0.8, -0.4, 0.4), Vector3(-0.6, -0.8, -0.2))
+func slash_left_follow() -> Dictionary:  # hết nhát 2: kiếm bên phải, thấp + lực văng sang phải
+	return with_lag(ak(-0.36, -0.14, -30, -0.6, -40, Vector3(-0.22, 0.09, -0.62), Vector3(0.38, 0.94, -0.24),
+		dq(Vector3(0.9, -0.22, -0.2), Vector3(0.1, 0.95, -0.2)), Vector3(0.8, -0.4, 0.4), Vector3(-0.6, -0.8, -0.2)),
+		-5.5, -14.0, -8.0)
 
 
-## Nhát 1: chéo từ vai phải xuống trái. Kiếm quét qua phía trước ở 0,30-0,44 s.
+## Nhát 1: quật chéo cực nặng từ vai phải xuống trái bằng lực vặn phân tầng hông -> ngực -> vai -> kiếm.
 func attack1_keys() -> Array:
-	var f := Vector3(-0.2, 0.09, -0.42)
-	var wind := ak(-0.3, 0.06, -36, -0.3, -46, Vector3(-0.2, 0.14, -0.5), Vector3(0.34, 1.42, 0.02),
-		dq(Vector3(0.4, 0.55, 0.73), Vector3(0.8, -0.1, -0.45)), Vector3(1, -0.4, 0.2), Vector3(-0.6, -0.8, -0.3))
-	var mid := ak(-0.34, -0.06, -22, -0.45, -22, Vector3(-0.22, 0.13, -0.58), Vector3(0.24, 1.28, -0.36),
-		dq(Vector3(0.78, 0.36, -0.5), Vector3(-0.4, 0.9, 0.0)), Vector3(1, -0.5, 0.2), Vector3(-0.7, -0.7, -0.2))
-	var hit := ak(-0.38, -0.14, -10, -0.7, 6, Vector3(-0.22, 0.09, -0.62), Vector3(0.04, 1.08, -0.52),
-		dq(Vector3(-0.1, 0.0, -1.0), Vector3(-0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2))
+	var wind := with_lag(ak(-0.23, 0.06, -44, -0.24, -58, Vector3(-0.20, 0.12, -0.46), Vector3(0.36, 1.46, 0.06),
+		dq(Vector3(0.46, 0.56, 0.68), Vector3(0.8, -0.1, -0.45)), Vector3(1, -0.4, 0.2), Vector3(-0.6, -0.8, -0.3)),
+		-4.5, -18.0, 10.0)
+	var mid := with_lag(ak(-0.30, -0.06, -20, -0.44, -18, Vector3(-0.22, 0.12, -0.58), Vector3(0.24, 1.28, -0.38),
+		dq(Vector3(0.78, 0.34, -0.52), Vector3(-0.4, 0.9, 0.0)), Vector3(1, -0.5, 0.2), Vector3(-0.7, -0.7, -0.2)),
+		1.0, 8.0, 2.0)
+	var hit := with_lag(ak(-0.36, -0.14, -6, -0.70, 14, Vector3(-0.22, 0.09, -0.62), Vector3(0.02, 1.08, -0.54),
+		dq(Vector3(-0.12, 0.0, -0.99), Vector3(-0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2)),
+		4.0, 14.0, -4.0)
+	var follow_over := with_lag(ak(-0.39, -0.17, 4, -0.72, 38, Vector3(-0.22, 0.09, -0.62), Vector3(-0.22, 0.80, -0.32),
+		dq(Vector3(-0.90, -0.36, -0.24), Vector3(0.3, -0.9, 0.2)), Vector3(0.55, -0.85, -0.2), Vector3(-0.8, -0.4, 0.4)),
+		6.5, 20.0, -13.0)
 	return [[0.0, stance_attack(), 0], [0.2, wind, 0], [0.3, mid, 1], [0.37, hit, 2],
-		[0.46, slash_right_follow(), 2], [0.62, slash_right_follow(), 0], [0.95, stance_attack(), 0]]
+		[0.46, follow_over, 2], [0.62, slash_right_follow(), 0], [0.95, stance_attack(), 0]]
 
 
-## Nhát 2: nối từ cuối nhát 1, chéo từ trái sang phải.
+## Nhát 2: nối từ cuối nhát 1, vặn hông quét ngược rộng từ trái sang phải.
 func attack2_keys() -> Array:
-	var wind := ak(-0.3, -0.08, 6, -0.4, 36, Vector3(-0.22, 0.09, -0.62), Vector3(-0.18, 1.34, -0.18),
-		dq(Vector3(-0.75, 0.48, 0.45), Vector3(0.3, -0.4, 0.85)), Vector3(0.5, -0.9, 0.0), Vector3(-1, -0.4, 0.2))
-	var mid := ak(-0.34, -0.12, -2, -0.55, 18, Vector3(-0.22, 0.09, -0.62), Vector3(-0.1, 1.24, -0.44),
-		dq(Vector3(-0.8, 0.22, -0.56), Vector3(0.3, 0.95, 0.0)), Vector3(0.7, -0.7, 0.0), Vector3(-1, -0.4, 0.2))
-	var hit := ak(-0.38, -0.16, -18, -0.7, -10, Vector3(-0.22, 0.09, -0.62), Vector3(0.1, 1.08, -0.52),
-		dq(Vector3(0.05, 0.0, -1.0), Vector3(0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2))
+	var wind := with_lag(ak(-0.26, -0.08, 16, -0.38, 48, Vector3(-0.22, 0.09, -0.60), Vector3(-0.20, 1.34, -0.14),
+		dq(Vector3(-0.78, 0.44, 0.44), Vector3(0.3, -0.4, 0.85)), Vector3(0.5, -0.9, 0.0), Vector3(-1, -0.4, 0.2)),
+		4.5, 16.0, 6.0)
+	var mid := with_lag(ak(-0.32, -0.12, -4, -0.54, 16, Vector3(-0.22, 0.09, -0.62), Vector3(-0.10, 1.24, -0.46),
+		dq(Vector3(-0.80, 0.20, -0.56), Vector3(0.3, 0.95, 0.0)), Vector3(0.7, -0.7, 0.0), Vector3(-1, -0.4, 0.2)),
+		-1.5, -6.0, 0.0)
+	var hit := with_lag(ak(-0.36, -0.16, -22, -0.70, -16, Vector3(-0.22, 0.09, -0.62), Vector3(0.12, 1.08, -0.54),
+		dq(Vector3(0.08, 0.0, -0.99), Vector3(0.45, 0.9, 0.0)), Vector3(0.9, -0.6, 0.2), Vector3(-0.8, -0.6, 0.2)),
+		-4.5, -14.0, -4.0)
+	var follow_over := with_lag(ak(-0.39, -0.17, -32, -0.70, -46, Vector3(-0.22, 0.09, -0.62), Vector3(0.42, 0.88, -0.18),
+		dq(Vector3(0.92, -0.26, -0.14), Vector3(0.1, 0.95, -0.2)), Vector3(0.8, -0.4, 0.4), Vector3(-0.6, -0.8, -0.2)),
+		-7.0, -19.0, -11.0)
 	return [[0.0, slash_right_follow(), 0], [0.2, wind, 0], [0.29, mid, 1], [0.36, hit, 2],
-		[0.46, slash_left_follow(), 2], [0.62, slash_left_follow(), 0], [0.95, stance_attack(), 0]]
+		[0.46, follow_over, 2], [0.62, slash_left_follow(), 0], [0.95, stance_attack(), 0]]
 
 
 static func pitch_dir(deg: float, side: float) -> Vector3:
@@ -569,19 +640,19 @@ func thrust_keys() -> Array:
 	return [[0.0, stance_attack(), 0], [0.12, pull, 0], [0.22, lunge, 2], [0.38, lunge, 0], [0.46, stance_attack(), 0]]
 
 
-## Chém nhảy bổ xuống từ trên không trong 0,75 s.
+## Chém nhảy bổ xuống từ trên không kiểu Black Meteorite trong 0,75 s.
 func jump_slash_keys() -> Array:
-	var tuck := ak(-0.12, 0.04, -20, -0.25, -18, Vector3(-0.22, 0.38, -0.22), Vector3(0.12, 1.70, -0.06),
-		dq(pitch_dir(25, 0.05), FLAT), Vector3(1.0, -0.2, -0.2), Vector3(-1.0, -0.2, -0.2))
-	tuck.fr = Vector3(0.24, 0.34, 0.18)
+	var tuck := ak(-0.08, 0.04, -22, -0.35, -20, Vector3(-0.22, 0.36, -0.20), Vector3(0.14, 1.66, -0.12),
+		dq(Vector3(0.06, 0.22, -0.97).normalized(), FLAT), Vector3(1.0, -0.2, -0.2), Vector3(-1.0, -0.2, -0.2))
+	tuck.fr = Vector3(0.24, 0.34, 0.22)
 	tuck.frp = -0.5
 	tuck.flp = -0.4
-	var plunge := ak(-0.28, -0.12, -10, -0.85, 4, Vector3(-0.22, 0.16, -0.56), Vector3(0.06, 0.92, -0.52),
-		dq(pitch_dir(195, 0.02), FLAT), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
+	var plunge := ak(-0.26, -0.14, -10, -0.90, 4, Vector3(-0.22, 0.16, -0.56), Vector3(0.06, 0.92, -0.54),
+		dq(pitch_dir(196, 0.02), FLAT), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
 	plunge.fr = Vector3(0.26, 0.22, 0.44)
 	plunge.frp = -0.4
 	plunge.flp = 0.1
-	var impact := ak(-0.48, -0.20, -8, -1.0, 6, Vector3(-0.22, 0.09, -0.68), Vector3(0.06, 0.80, -0.54),
+	var impact := ak(-0.46, -0.20, -8, -1.0, 6, Vector3(-0.22, 0.09, -0.68), Vector3(0.06, 0.80, -0.54),
 		dq(pitch_dir(206, 0.02), FLAT), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
 	impact.fr = Vector3(0.30, 0.09, 0.50)
 	return [[0.0, stance_attack(), 0], [0.16, tuck, 0], [0.32, plunge, 1], [0.42, impact, 2],
@@ -590,42 +661,52 @@ func jump_slash_keys() -> Array:
 
 ## Chém lướt hất chéo lên từ tư thế chạy bứt thấp trong 0,65 s.
 func dash_slash_keys() -> Array:
-	var low_rush := ak(-0.36, -0.14, -20, -1.05, -36, Vector3(-0.22, 0.09, -0.76), Vector3(0.35, 0.78, -0.10),
-		dq(Vector3(0.42, -0.28, 0.86).normalized(), FLAT), Vector3(0.75, 0.05, 0.7), Vector3(-0.75, -0.45, -0.6))
+	var low_rush := with_lag(ak(-0.36, -0.14, -20, -1.05, -36, Vector3(-0.22, 0.09, -0.76), Vector3(0.35, 0.78, -0.10),
+		dq(Vector3(0.42, -0.28, 0.86).normalized(), FLAT), Vector3(0.75, 0.05, 0.7), Vector3(-0.75, -0.45, -0.6)),
+		-4.0, -14.0, -6.0)
 	low_rush.fr = Vector3(0.28, 0.14, 0.62)
 	low_rush.frp = -0.6
-	var sweep_mid := ak(-0.38, -0.22, -12, -1.0, -10, Vector3(-0.22, 0.09, -0.76), Vector3(0.14, 0.96, -0.44),
-		dq(Vector3(0.68, 0.12, -0.72).normalized(), Vector3(-0.3, 0.9, 0.1)), Vector3(0.8, -0.5, 0.2), Vector3(-0.8, -0.5, -0.2))
+	var sweep_mid := with_lag(ak(-0.38, -0.22, -10, -1.0, -8, Vector3(-0.22, 0.09, -0.76), Vector3(0.14, 0.96, -0.44),
+		dq(Vector3(0.68, 0.12, -0.72).normalized(), Vector3(-0.3, 0.9, 0.1)), Vector3(0.8, -0.5, 0.2), Vector3(-0.8, -0.5, -0.2)),
+		2.0, 6.0, 2.0)
 	sweep_mid.fr = Vector3(0.28, 0.12, 0.60)
 	sweep_mid.frp = -0.5
-	var sweep_high := ak(-0.34, -0.22, 0, -0.85, 22, Vector3(-0.22, 0.09, -0.74), Vector3(-0.22, 1.12, -0.48),
-		dq(Vector3(-0.55, 0.58, -0.60).normalized(), Vector3(0.2, 0.95, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2))
+	var sweep_high := with_lag(ak(-0.34, -0.22, 2, -0.85, 24, Vector3(-0.22, 0.09, -0.74), Vector3(-0.22, 1.12, -0.48),
+		dq(Vector3(-0.55, 0.58, -0.60).normalized(), Vector3(0.2, 0.95, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2)),
+		5.0, 14.0, 8.0)
 	sweep_high.fr = Vector3(0.28, 0.10, 0.58)
 	sweep_high.frp = -0.3
-	var follow := ak(-0.34, -0.16, 4, -0.70, 26, Vector3(-0.22, 0.09, -0.68), Vector3(-0.24, 1.16, -0.44),
-		dq(Vector3(-0.62, 0.62, -0.48).normalized(), Vector3(0.2, 0.95, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2))
+	var follow := with_lag(ak(-0.34, -0.16, 4, -0.70, 28, Vector3(-0.22, 0.09, -0.68), Vector3(-0.26, 1.18, -0.42),
+		dq(Vector3(-0.62, 0.62, -0.48).normalized(), Vector3(0.2, 0.95, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2)),
+		4.0, 16.0, 4.0)
 	return [[0.0, low_rush, 0], [0.18, sweep_mid, 1], [0.28, sweep_high, 2], [0.42, follow, 0], [0.65, stance_attack(), 0]]
 
 
 ## Đòn nối từ lướt tới (Roll-Attack): cuộn thấp, xoay hông/ngực hất chéo lên (0,20..0,34 s) rồi thu về vai.
 func roll_attack_keys() -> Array:
-	var coil_start := ak(-0.44, -0.10, -34, -0.90, -46, Vector3(-0.20, 0.09, -0.58), Vector3(0.32, 0.74, -0.18),
-		dq(Vector3(0.44, -0.24, 0.86), FLAT), Vector3(0.80, -0.15, 0.55), Vector3(-0.75, -0.45, -0.40))
+	var coil_start := with_lag(ak(-0.44, -0.10, -34, -0.90, -46, Vector3(-0.20, 0.09, -0.58), Vector3(0.32, 0.74, -0.18),
+		dq(Vector3(0.44, -0.24, 0.86), FLAT), Vector3(0.80, -0.15, 0.55), Vector3(-0.75, -0.45, -0.40)),
+		-5.0, -14.0, -4.0)
 	coil_start.fr = Vector3(0.28, 0.09, 0.52)
-	var coil_deep := ak(-0.46, -0.06, -58, -0.78, -76, Vector3(-0.22, 0.09, -0.56), Vector3(0.36, 0.78, 0.08),
-		dq(Vector3(0.85, -0.26, 0.45), Vector3(0.1, 0.9, 0.0)), Vector3(0.95, -0.35, 0.25), Vector3(-0.65, -0.75, -0.30))
+	var coil_deep := with_lag(ak(-0.46, -0.06, -58, -0.78, -76, Vector3(-0.22, 0.09, -0.56), Vector3(0.36, 0.78, 0.08),
+		dq(Vector3(0.85, -0.26, 0.45), Vector3(0.1, 0.9, 0.0)), Vector3(0.95, -0.35, 0.25), Vector3(-0.65, -0.75, -0.30)),
+		-7.0, -20.0, -8.0)
 	coil_deep.fr = Vector3(0.32, 0.09, 0.54)
-	var hook_in := ak(-0.38, -0.18, -16, -0.68, -10, Vector3(-0.22, 0.09, -0.66), Vector3(0.14, 0.88, -0.48),
-		dq(Vector3(0.56, -0.16, -0.81), Vector3(-0.35, 0.92, 0.1)), Vector3(0.9, -0.5, 0.2), Vector3(-0.8, -0.5, -0.1))
+	var hook_in := with_lag(ak(-0.38, -0.18, -16, -0.68, -10, Vector3(-0.22, 0.09, -0.66), Vector3(0.14, 0.88, -0.48),
+		dq(Vector3(0.56, -0.16, -0.81), Vector3(-0.35, 0.92, 0.1)), Vector3(0.9, -0.5, 0.2), Vector3(-0.8, -0.5, -0.1)),
+		-2.0, -4.0, 2.0)
 	hook_in.fr = Vector3(0.30, 0.11, 0.54)
-	var hook_mid := ak(-0.32, -0.20, 6, -0.52, 24, Vector3(-0.22, 0.09, -0.66), Vector3(-0.10, 1.12, -0.52),
-		dq(Vector3(-0.34, 0.32, -0.88), Vector3(0.3, 0.95, 0.0)), Vector3(0.75, -0.55, 0.2), Vector3(-0.9, -0.35, 0.2))
+	var hook_mid := with_lag(ak(-0.32, -0.20, 6, -0.52, 24, Vector3(-0.22, 0.09, -0.66), Vector3(-0.10, 1.12, -0.52),
+		dq(Vector3(-0.34, 0.32, -0.88), Vector3(0.3, 0.95, 0.0)), Vector3(0.75, -0.55, 0.2), Vector3(-0.9, -0.35, 0.2)),
+		4.0, 12.0, 6.0)
 	hook_mid.fr = Vector3(0.32, 0.10, 0.52)
-	var hook_top := ak(-0.30, -0.14, 12, -0.45, 36, Vector3(-0.22, 0.09, -0.62), Vector3(-0.22, 1.24, -0.40),
-		dq(Vector3(-0.76, 0.46, -0.45), Vector3(0.3, 0.92, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2))
+	var hook_top := with_lag(ak(-0.30, -0.14, 12, -0.45, 36, Vector3(-0.22, 0.09, -0.62), Vector3(-0.22, 1.24, -0.40),
+		dq(Vector3(-0.76, 0.46, -0.45), Vector3(0.3, 0.92, 0.2)), Vector3(0.6, -0.6, 0.1), Vector3(-0.9, -0.3, 0.2)),
+		6.0, 18.0, 8.0)
 	hook_top.fr = Vector3(0.32, 0.09, 0.50)
-	var follow := ak(-0.32, -0.08, -4, -0.50, 16, Vector3(-0.22, 0.09, -0.56), Vector3(-0.16, 1.16, -0.34),
-		dq(Vector3(-0.42, 0.70, -0.58), Vector3(0.2, 0.95, 0.2)), Vector3(0.65, -0.55, 0.15), Vector3(-0.85, -0.35, 0.1))
+	var follow := with_lag(ak(-0.32, -0.08, -4, -0.50, 16, Vector3(-0.22, 0.09, -0.56), Vector3(-0.16, 1.16, -0.34),
+		dq(Vector3(-0.42, 0.70, -0.58), Vector3(0.2, 0.95, 0.2)), Vector3(0.65, -0.55, 0.15), Vector3(-0.85, -0.35, 0.1)),
+		3.0, 10.0, -4.0)
 	follow.fr = Vector3(0.33, 0.09, 0.48)
 	return [[0.0, coil_start, 0], [0.12, coil_deep, 0], [0.20, hook_in, 1], [0.27, hook_mid, 2],
 		[0.34, hook_top, 2], [0.42, follow, 0], [0.55, stance_attack(), 0]]
@@ -633,22 +714,27 @@ func roll_attack_keys() -> Array:
 
 ## Đòn phản lao từ né lùi (Backstep-Lunge): thu nhẹ về sau rồi đâm/chém thẳng về trước -Z (0,18..0,32 s).
 func backstep_lunge_keys() -> Array:
-	var coil_start := ak(-0.36, 0.08, -30, -0.55, -34, Vector3(-0.20, 0.09, -0.36), Vector3(0.26, 0.78, -0.06),
-		dq(Vector3(0.34, -0.30, 0.89), FLAT), Vector3(0.8, -0.3, 0.5), Vector3(-0.7, -0.6, -0.2))
+	var coil_start := with_lag(ak(-0.36, 0.08, -30, -0.55, -34, Vector3(-0.20, 0.09, -0.36), Vector3(0.26, 0.78, -0.06),
+		dq(Vector3(0.34, -0.30, 0.89), FLAT), Vector3(0.8, -0.3, 0.5), Vector3(-0.7, -0.6, -0.2)),
+		-4.0, -12.0, -2.0)
 	coil_start.fr = Vector3(0.32, 0.09, 0.52)
-	var coil_back := ak(-0.40, 0.12, -44, -0.45, -52, Vector3(-0.22, 0.10, -0.42), Vector3(0.34, 0.94, 0.16),
-		dq(Vector3(0.76, 0.12, -0.64), FLAT), Vector3(0.85, -0.3, 0.5), Vector3(-0.6, -0.7, 0.2))
+	var coil_back := with_lag(ak(-0.40, 0.12, -44, -0.45, -52, Vector3(-0.22, 0.10, -0.42), Vector3(0.34, 0.94, 0.16),
+		dq(Vector3(0.76, 0.12, -0.64), FLAT), Vector3(0.85, -0.3, 0.5), Vector3(-0.6, -0.7, 0.2)),
+		-6.0, -18.0, 6.0)
 	coil_back.fr = Vector3(0.32, 0.09, 0.58)
-	var lunge_in := ak(-0.45, -0.22, -18, -1.08, -14, Vector3(-0.22, 0.09, -0.78), Vector3(0.08, 0.98, -0.60),
-		dq(Vector3(0.04, 0.02, -1.0), Vector3(0.15, 1.0, 0.0)), Vector3(0.8, -0.4, 0.3), Vector3(-0.8, -0.4, 0.3))
+	var lunge_in := with_lag(ak(-0.45, -0.22, -18, -1.08, -14, Vector3(-0.22, 0.09, -0.78), Vector3(0.08, 0.98, -0.60),
+		dq(Vector3(0.04, 0.02, -1.0), Vector3(0.15, 1.0, 0.0)), Vector3(0.8, -0.4, 0.3), Vector3(-0.8, -0.4, 0.3)),
+		2.0, 6.0, -4.0)
 	lunge_in.fr = Vector3(0.28, 0.14, 0.64)
 	lunge_in.frp = -0.6
-	var lunge_ext := ak(-0.46, -0.26, -12, -1.12, -8, Vector3(-0.22, 0.09, -0.82), Vector3(0.02, 0.94, -0.68),
-		dq(Vector3(-0.08, -0.04, -1.0), Vector3(0.2, 0.98, 0.0)), Vector3(0.8, -0.4, 0.3), Vector3(-0.8, -0.4, 0.3))
+	var lunge_ext := with_lag(ak(-0.46, -0.26, -12, -1.12, -8, Vector3(-0.22, 0.09, -0.82), Vector3(0.02, 0.94, -0.68),
+		dq(Vector3(-0.08, -0.04, -1.0), Vector3(0.2, 0.98, 0.0)), Vector3(0.8, -0.4, 0.3), Vector3(-0.8, -0.4, 0.3)),
+		4.0, 12.0, -8.0)
 	lunge_ext.fr = Vector3(0.28, 0.14, 0.66)
 	lunge_ext.frp = -0.68
-	var recoil := ak(-0.36, -0.08, -24, -0.70, -24, Vector3(-0.22, 0.09, -0.56), Vector3(0.20, 1.14, -0.34),
-		dq(Vector3(0.32, 0.42, -0.85), FLAT), Vector3(0.85, -0.3, 0.35), Vector3(-0.75, -0.45, -0.2))
+	var recoil := with_lag(ak(-0.36, -0.08, -24, -0.70, -24, Vector3(-0.22, 0.09, -0.56), Vector3(0.20, 1.14, -0.34),
+		dq(Vector3(0.32, 0.42, -0.85), FLAT), Vector3(0.85, -0.3, 0.35), Vector3(-0.75, -0.45, -0.2)),
+		1.0, 4.0, -6.0)
 	recoil.fr = Vector3(0.32, 0.09, 0.54)
 	return [[0.0, coil_start, 0], [0.09, coil_back, 0], [0.18, lunge_in, 2], [0.32, lunge_ext, 2],
 		[0.42, recoil, 0], [0.55, stance_attack(), 0]]
@@ -712,15 +798,17 @@ func gs_land_heavy_keys() -> Array:
 	return [[0.0, touch, 0], [0.12, brace, 1], [0.24, absorb, 0], [0.42, stance_attack(), 0]]
 
 
-## Thở dốc cạn thể lực (1,6 s lặp): khom người chống kiếm phía trước sàn (tip_min >= 0,04), thở sâu.
+## Thở dốc cạn thể lực (1,6 s lặp): cắm thẳng mũi Demon-Slayer xuống đất trước mặt, hai tay chống lên chuôi thở sâu.
 func gs_exhausted_idle(t: float) -> Dictionary:
 	var br := sin(TAU * t / 1.6)
 	var br2 := sin(TAU * t / 1.6 - 0.35)
-	var p := ak(-0.22 - 0.015 * br, 0.02, -14, -0.52 - 0.04 * br, -16,
-		Vector3(-0.24, 0.09, -0.36), Vector3(0.06, 1.18 - 0.018 * br2, -0.36),
-		dq(Vector3(-0.04, -0.68, -0.73).normalized(), FLAT),
-		Vector3(0.80, -0.35, 0.25), Vector3(-0.80, -0.35, 0.25))
-	p.fr = Vector3(0.28, 0.09, 0.32)
+	var p := ak(-0.14 - 0.014 * br, 0.02, -10, -0.48 - 0.035 * br, -8,
+		Vector3(-0.18, 0.09, -0.22), Vector3(0.02, 1.46 - 0.018 * br2, -0.34),
+		dq(Vector3(0.0, -0.88, -0.47).normalized(), FLAT),
+		Vector3(0.75, -0.30, 0.25), Vector3(-0.75, -0.30, 0.25))
+	p.fr = Vector3(0.20, 0.09, 0.22)
+	p.krp = Vector3(0.18, 0, -0.95)
+	p.klp = Vector3(-0.16, 0, -0.95)
 	p.home = 0.0
 	var dir := Basis(p.q as Quaternion).y
 	stats.tip = minf(stats.tip, float(p.grip.y) + dir.y * 1.6)
@@ -744,24 +832,33 @@ func settle_keys() -> Array:
 	return [[0.0, low_fwd, 0], [0.18, flick_out, 1], [0.36, half_spin, 2], [0.54, arc_over, 0], [0.75, stance_attack(), 0]]
 
 
-## Đòn kết: bổ từ trên đầu, chạm đất ở ~0,54 s rồi khựng.
+## Đòn kết (Black Divider Smash): vung vòng lên cao quá đầu rồi giáng sập xuống đất ở ~0,52 s.
 func attack3_keys() -> Array:
 	var x := Vector3(1, 0.3, 0)
 	var step := Vector3(-0.2, 0.09, -0.68)
-	var lift := ak(-0.24, 0.0, -28, -0.15, -20, Vector3(-0.22, 0.13, -0.6), Vector3(0.28, 1.46, -0.14),
-		dq(pitch_dir(30, 0.2), x), Vector3(1, -0.3, 0.2), Vector3(-0.6, -0.8, -0.3))
-	var top := ak(-0.14, 0.06, -24, 0.14, -18, Vector3(-0.2, 0.2, -0.5), Vector3(0.13, 1.74, 0.02),
-		dq(pitch_dir(14, 0.1), x), Vector3(1, -0.1, -0.3), Vector3(-1, -0.1, -0.3))
-	var over := ak(-0.18, -0.08, -16, -0.15, -6, Vector3(-0.2, 0.18, -0.6), Vector3(0.1, 1.72, -0.24),
-		dq(pitch_dir(100, 0.05), x), Vector3(1, -0.3, 0), Vector3(-1, -0.3, 0))
-	var hit := ak(-0.44, -0.2, -8, -0.92, 6, step, Vector3(0.06, 0.84, -0.55),
-		dq(pitch_dir(209, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
-	var sink := ak(-0.48, -0.2, -8, -0.98, 6, step, Vector3(0.06, 0.81, -0.55),
-		dq(pitch_dir(209, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3))
-	var drag := ak(-0.36, -0.02, -24, -0.55, -22, Vector3(-0.2, 0.09, -0.56), Vector3(0.34, 0.92, -0.2),
-		dq(Vector3(0.9, -0.42, -0.1), Vector3(0, 1, 0)), Vector3(0.6, 0, 0.8), Vector3(-0.8, -0.6, -0.4))
+	var lift := with_lag(ak(-0.18, 0.0, -32, -0.12, -26, Vector3(-0.22, 0.12, -0.56), Vector3(0.28, 1.50, -0.12),
+		dq(pitch_dir(30, 0.2), x), Vector3(1, -0.3, 0.2), Vector3(-0.6, -0.8, -0.3)),
+		-3.0, -10.0, 8.0)
+	var top := with_lag(ak(-0.04, 0.06, -26, 0.18, -20, Vector3(-0.2, 0.18, -0.46), Vector3(0.12, 1.80, 0.04),
+		dq(pitch_dir(14, 0.1), x), Vector3(1, -0.1, -0.3), Vector3(-1, -0.1, -0.3)),
+		-2.0, 0.0, 14.0)
+	var over := with_lag(ak(-0.14, -0.08, -16, -0.18, -6, Vector3(-0.2, 0.18, -0.6), Vector3(0.1, 1.72, -0.24),
+		dq(pitch_dir(100, 0.05), x), Vector3(1, -0.3, 0), Vector3(-1, -0.3, 0)),
+		0.0, 4.0, 6.0)
+	var hit := with_lag(ak(-0.42, -0.2, -8, -0.94, 6, step, Vector3(0.06, 0.84, -0.55),
+		dq(pitch_dir(209, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3)),
+		2.0, 8.0, -10.0)
+	var sink := with_lag(ak(-0.48, -0.22, -8, -1.02, 6, step, Vector3(0.06, 0.80, -0.55),
+		dq(pitch_dir(206, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3)),
+		3.0, 10.0, -14.0)
+	var bounce := with_lag(ak(-0.44, -0.18, -10, -0.92, 4, step, Vector3(0.08, 0.86, -0.52),
+		dq(pitch_dir(200, 0.02), x), Vector3(0.8, -0.5, 0.3), Vector3(-0.8, -0.5, 0.3)),
+		2.0, 6.0, -8.0)
+	var drag := with_lag(ak(-0.34, -0.02, -24, -0.52, -22, Vector3(-0.2, 0.09, -0.56), Vector3(0.34, 0.92, -0.2),
+		dq(Vector3(0.9, -0.42, -0.1), Vector3(0, 1, 0)), Vector3(0.6, 0, 0.8), Vector3(-0.8, -0.6, -0.4)),
+		-3.0, -8.0, -6.0)
 	return [[0.0, slash_left_follow(), 0], [0.18, lift, 0], [0.34, top, 0], [0.45, over, 1], [0.52, hit, 2],
-		[0.62, sink, 0], [0.85, sink, 0], [1.14, drag, 0], [1.42, stance_attack(), 0]]
+		[0.62, sink, 0], [0.85, bounce, 0], [1.14, drag, 0], [1.42, stance_attack(), 0]]
 
 
 func attack_pose(keys: Array, t: float, return_home: bool = true) -> Dictionary:
@@ -771,11 +868,17 @@ func attack_pose(keys: Array, t: float, return_home: bool = true) -> Dictionary:
 	var w := clampf((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), 0.0, 1.0)
 	var mode: int = keys[i + 1][2]
 	w = smooth(w) if mode == 0 else (w * w if mode == 1 else w)
+	var w_body := clampf(pow(maxf(w, 0.0001), 0.72), 0.0, 1.0) if (mode == 1 and w > 0.0) else w
 	var out := {}
 	for n in keys[i][1]:
 		var a = keys[i][1][n]
 		var b = keys[i + 1][1][n]
-		out[n] = (a as Quaternion).slerp(b, w) if n == "q" else lerp(a, b, w)
+		if n == "q":
+			out[n] = (a as Quaternion).slerp(b, w)
+		elif n in ["hips", "hyaw", "hip_bank", "cyaw", "lean", "fr", "fl"]:
+			out[n] = lerp(a, b, w_body)
+		else:
+			out[n] = lerp(a, b, w)
 	# không cho mũi kiếm chui xuống đất khi nội suy
 	var dir := Basis(out.q as Quaternion).y
 	var low: float = (0.04 - out.grip.y) / 1.6
@@ -834,8 +937,8 @@ func setup() -> Node3D:
 	for child in sk.get_children():
 		if child is SkeletonModifier3D:
 			child.active = false
-	roll_r = best_roll(true, stance())
-	roll_l = best_roll(false, stance())
+	roll_r = best_roll(true, stance_two_handed())
+	roll_l = best_roll(false, stance_two_handed())
 	return player
 
 

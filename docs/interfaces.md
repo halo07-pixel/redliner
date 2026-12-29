@@ -489,3 +489,20 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
   - `MotionFx`: thêm `_step_dust: GPUParticles3D` (`amount = 8`, `lifetime = 0.35`), nối `Animator.foot_planted` (`_on_foot_planted`) và `Animator.weapon_scraped` (`_on_weapon_scraped`).
   - `SoundSynth`: `static func make_footstep(heavy: bool = false) -> AudioStreamWAV` (`BASE_SEED + 32` / `+ 33`).
   - `CombatAudio`: nạp sẵn `_footstep_light` & `_footstep_heavy`, nối `Animator.foot_planted` phát trên bus `&"SFX"`.
+
+### Hoàn thiện Đại kiếm Asta & Trọng lượng Kiếm (`feature/sword-weight-prototype`, bổ sung)
+- `Player` (`scripts/player.gd`): thêm `is_rolling() -> bool`, `const ROLL_BUFFER_TIME := 0.15`; thu `ROLL_ATTACK_WINDOW` từ `0.28` còn `0.15`.
+- `PlayerCombat` (`scripts/combat/player_combat.gd`): thêm `const ATTACK_BUFFER_TIME := 0.15` cho đòn nối/chém; `trigger_jump_slash` xóa đạn phép trong `2.8 m`; đòn tụ lực nới scale hitbox `+0.20`.
+- `GreatswordSkills` (`scripts/combat/greatsword_skills.gd`): thêm `signal black_hurricane_deflected(origin: Vector3, count: int)` — `WHIRLWIND` chém vỡ `BossProjectile` trong bán kính `3.4 m` (+`4.0` Nộ/đạn).
+- `LookAtModifier` (`scripts/anim/look_at_modifier.gd`): thêm `const MAX_TARGET_YAW_DEG := 100.0` (nhả look-at khi lệch `> 100°`), dùng `wrapf` và `is_rolling()` (bỏ fallback `_state == 4`).
+- `SwordWeightModifier` & `SwordWeightRig` (`scripts/anim/sword_weight_modifier.gd`, `scripts/anim/sword_weight_rig.gd`, gắn trong `player.tscn`): mô phỏng trọng lượng mũi kiếm (`enabled` toggle bằng `F8`), phát `blade_scraped(hit_pos, prev_pos, normal)` và `toggled(is_enabled)`.
+- `FootstepEvents` (`scripts/anim/footstep_events.gd`): tách gắn Call Method track & tọa độ quẹt kiếm khỏi `PlayerAnimation` (giữ nguyên signal `foot_planted` & `weapon_scraped` trên `PlayerAnimation`).
+- `GreatswordVisual` (`scripts/items/greatsword_visual.gd`, gắn trong `greatsword.tscn`) & `BlackAstaAura` (`scripts/fx/black_asta_aura.gd`, gắn trong `player.tscn`): thuần hiển thị theo Nộ/Tụ lực/Kỹ năng; V2 thêm 6 chùm lửa lỏng (`black_wing.gdshader`), mạch/lớp phủ cánh tay phải (`anti_magic_arm.gdshader`), sét 3D `AntiMagicLightning` (`scripts/fx/anti_magic_lightning.gd`).
+- `SoundSynth` & `CombatAudio`: `make_footstep(heavy, variant = 0)` hỗ trợ `4` biến thể (`_footsteps_light` / `_footsteps_heavy`), `make_heavy_parry()`, `make_black_hurricane()`, `make_black_asta_burst()`.
+- **Bổ sung Plan V2 (`feature/sword-weight-prototype`)**:
+  - `Inventory.worn_items` mặc định `[pack, greatsword]` (`baton` trong `starting_items`); `Inventory.quick_transfer()` ưu tiên đổi chỗ `hand_right` khi đang cầm món `two_handed_heavy`.
+  - `Player`: `set_black_asta_boost(active: bool)` (`+15%` tốc độ di chuyển/bứt), `can_melee()` bao gồm `_coyote_left > 0.0`.
+  - `PlayerCombat`: `is_gs_recovery() -> bool` kích hoạt `~0.45` trọng số quán tính `SwordWeightModifier` ở pha hậu kỳ; `SpellCaster._on_loadout_changed()` tự xóa `selected_slot = -1` khi rời vũ khí niệm phép.
+  - `GreatswordSkills` & `Rage`: thêm `Rage.drain(amount)`, `signal black_asta_changed(active)`, `signal black_asta_activated(origin)`, `is_black_asta()`, `try_toggle_black_asta()` (phím `E`, `Rage >= 40`, đốt `8/s`, `+25%` sát thương, cắt `BossProjectile`); `GreatswordHud` thêm ô `[E] Black Asta`.
+  - `ImpactFrameOverlay`: `trigger(world_pos, duration = 0.048, invert_flash = true, crimson_tint = 0.0)` hỗ trợ 3 tông Đen-Trắng-Đỏ; `set_ambient_vignette(strength, color)`.
+  - `GroundPhysicsFx`: chuyển decal sang `PlaneMesh` với `SCAR_LIFT := 0.055`, nổi rãnh rạch lửa đỏ-đen khi chém Đại kiếm.

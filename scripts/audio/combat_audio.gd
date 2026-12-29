@@ -7,6 +7,7 @@ const POOL_SIZE := 8
 const PITCH_MIN := 0.93
 const PITCH_MAX := 1.07
 const SFX_DB := -4.0
+const FOOTSTEP_VARIANTS := 4
 
 @export var player: CharacterBody3D
 @export var combat: PlayerCombat
@@ -33,12 +34,16 @@ var _slide_brake: AudioStreamWAV
 var _hard_stop: AudioStreamWAV
 var _land: AudioStreamWAV
 var _heavy_land: AudioStreamWAV
-var _footstep_light: AudioStreamWAV
-var _footstep_heavy: AudioStreamWAV
+var _footsteps_light: Array[AudioStreamWAV] = []
+var _footsteps_heavy: Array[AudioStreamWAV] = []
+var _last_footstep_idx: int = -1
 var _charge: AudioStreamWAV
 var _beam: AudioStreamWAV
 var _bolt: AudioStreamWAV
 var _parry: AudioStreamWAV
+var _heavy_parry: AudioStreamWAV
+var _black_hurricane: AudioStreamWAV
+var _black_asta_burst: AudioStreamWAV
 var _impact_drop: AudioStreamWAV
 var _stone_cleave: AudioStreamWAV
 var _stone_collapse: AudioStreamWAV
@@ -67,12 +72,16 @@ func _ready() -> void:
 	_hard_stop = SoundSynth.make_hard_stop()
 	_land = SoundSynth.make_land_thud()
 	_heavy_land = SoundSynth.make_heavy_land()
-	_footstep_light = SoundSynth.make_footstep(false)
-	_footstep_heavy = SoundSynth.make_footstep(true)
+	for v in FOOTSTEP_VARIANTS:
+		_footsteps_light.append(SoundSynth.make_footstep(false, v))
+		_footsteps_heavy.append(SoundSynth.make_footstep(true, v))
 	_charge = SoundSynth.make_spell_charge()
 	_beam = SoundSynth.make_spell_beam()
 	_bolt = SoundSynth.make_barrage_bolt()
 	_parry = SoundSynth.make_parry_ring()
+	_heavy_parry = SoundSynth.make_heavy_parry()
+	_black_hurricane = SoundSynth.make_black_hurricane()
+	_black_asta_burst = SoundSynth.make_black_asta_burst()
 	_impact_drop = SoundSynth.make_impact_frame_drop()
 	_stone_cleave = SoundSynth.make_stone_cleave()
 	_stone_collapse = SoundSynth.make_stone_collapse()
@@ -127,11 +136,17 @@ func _connect_signals() -> void:
 			player.connect(&"flight_wall_impacted", _on_flight_wall_impacted)
 		var anim := player.get_node_or_null("Animator")
 		if anim and anim.has_signal(&"foot_planted"):
-			anim.connect(&"foot_planted", func(foot_side: StringName, intensity: float) -> void:
-				var wav := _footstep_heavy if intensity >= 0.85 else _footstep_light
+			anim.connect(&"foot_planted", func(_foot_side: StringName, intensity: float) -> void:
+				var bank := _footsteps_heavy if intensity >= 0.85 else _footsteps_light
+				if bank.is_empty():
+					return
+				var idx := randi() % bank.size()
+				if bank.size() > 1 and idx == _last_footstep_idx:
+					idx = (idx + 1 + (randi() % (bank.size() - 1))) % bank.size()
+				_last_footstep_idx = idx
 				var db := lerpf(-13.0, -7.5, clampf(intensity, 0.0, 1.0))
-				var pitch := 0.96 if foot_side == &"left" else 1.04
-				_play(wav, db, pitch))
+				var pitch := randf_range(0.92, 1.08)
+				_play(bank[idx], db, pitch))
 	if spell_caster:
 		spell_caster.phase_changed.connect(_on_spell_phase_changed)
 		spell_caster.released.connect(func(_lvl: int, _yaw: float) -> void: _play(_beam, -2.0))
@@ -158,7 +173,8 @@ func _connect_signals() -> void:
 			_play(_parry, -1.0))
 		barrier.broken.connect(func() -> void: _play(_ward[&"break"], -2.0))
 	if sword_guard:
-		sword_guard.parried.connect(func(_src: Node, _dmg: float) -> void: _play(_parry, -0.5, 1.05))
+		sword_guard.parried.connect(func(_src: Node, _dmg: float) -> void:
+			_play(_heavy_parry, -0.5, randf_range(0.95, 1.05)))
 		sword_guard.blocked.connect(func(_dmg: float, _dir: Vector3) -> void:
 			if _impacts.size() > 1:
 				_play(_impacts[1], -3.0, 1.25))
@@ -167,10 +183,13 @@ func _connect_signals() -> void:
 				_play(_impacts[2], -1.0, 0.8))
 	if greatsword_skills:
 		greatsword_skills.skill_used.connect(func(skill_id: int) -> void:
-			if skill_id == GreatswordSkills.SkillId.WHIRLWIND and not _heavy_swings.is_empty():
-				_play(_heavy_swings[0], -0.5, 1.15)
+			if skill_id == GreatswordSkills.SkillId.WHIRLWIND:
+				_play(_black_hurricane, -0.5, 1.0)
 			else:
 				_play(_heavy_dash, -1.0, 1.1))
+		if greatsword_skills.has_signal(&"black_asta_activated"):
+			greatsword_skills.connect(&"black_asta_activated", func(_o: Vector3) -> void:
+				_play(_black_asta_burst, 0.0, randf_range(0.96, 1.04)))
 
 
 func _on_spell_phase_changed(phase: int, _level: int) -> void:

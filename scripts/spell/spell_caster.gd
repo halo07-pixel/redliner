@@ -381,8 +381,11 @@ func _tick_cooldowns(delta: float) -> void:
 
 
 func _on_loadout_changed() -> void:
-	if phase != Phase.IDLE and not loadout.can_cast():
-		cancel()
+	if not loadout.can_cast():
+		if phase != Phase.IDLE:
+			cancel()
+		if selected_slot >= 0:
+			_set_selected_slot(-1)
 
 
 func _deny(reason: String) -> void:

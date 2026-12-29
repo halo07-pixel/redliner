@@ -23,6 +23,10 @@ func _run_all() -> void:
 	var director := world.get_node("ArenaDirector") as ArenaDirector
 	director.set_boss_ai_enabled(false)
 	var player := director.player as CharacterBody3D
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	var anim := player.get_node("Animator")
 	var skel: Skeleton3D = player.find_children("*", "Skeleton3D", true, false)[0]
 	var breath := skel.get_node_or_null("IdleBreathing") as IdleBreathing

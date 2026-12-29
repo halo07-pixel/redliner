@@ -74,12 +74,17 @@ func quick_transfer(kind: StringName, index: Variant) -> bool:
 		var free := bag.find(null)
 		return free >= 0 and move(&"equip", index, &"bag", free)
 	var target: StringName = &""
-	for slot in item.first_equip_slots():
-		if target == &"":
-			target = slot
-		if equipment.get(slot) == null:
-			target = slot
-			break
+	var right_item: ItemData = equipment.get(&"hand_right")
+	var slots: Array[StringName] = item.first_equip_slots()
+	if right_item and right_item.two_handed_heavy and slots.has(&"hand_right") and (item.damage > 0.0 or item.enables_casting):
+		target = &"hand_right"
+	else:
+		for slot in slots:
+			if target == &"":
+				target = slot
+			if equipment.get(slot) == null:
+				target = slot
+				break
 	return target != &"" and move(&"bag", index, &"equip", target)
 
 

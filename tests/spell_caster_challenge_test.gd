@@ -276,6 +276,10 @@ func _test_barrage() -> void:
 func _test_player_scene() -> void:
 	var player: Node = load("res://scenes/player/player.tscn").instantiate()
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await process_frame
 	await process_frame
 	var caster: SpellCaster = player.get_node("Spell")

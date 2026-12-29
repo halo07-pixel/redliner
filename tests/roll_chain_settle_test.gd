@@ -113,8 +113,8 @@ func _run() -> void:
 	_check(combat_audio.get("_chain_dash") != null and combat_audio.get("_slide_brake") != null,
 		"CombatAudio khởi tạo sẵn stream _chain_dash & _slide_brake")
 
-	# Trang bị đại kiếm.
-	_check(inventory.quick_transfer(&"bag", inventory.bag.find(sword)), "Trang bị được đại kiếm")
+	# Đại kiếm mặc sẵn từ đầu trận.
+	_check(_player.get_node("Loadout").main_weapon() == sword, "Mặc sẵn đại kiếm")
 	await _frames(20)
 
 	for clip: StringName in [&"gs/double_dash", &"gs/slide_brake", &"gs/roll_attack", &"gs/backstep_lunge", &"gs/settle"]:
@@ -291,9 +291,9 @@ func _run() -> void:
 	await _frames(2)
 	Input.action_release(&"roll")
 	Input.action_release(&"move_forward")
-	await _frames(10)  # ~0.20 s trong dash 0.35 s -> còn ~0.15 s <= 0.28 s
+	await _frames(14)  # ~0.27 s trong dash 0.35 s -> còn ~0.08 s <= 0.15 s
 	_check(_player.in_roll_attack_window() and _player.roll_attack_kind() == 1,
-		"Trong 0.28 s cuối forward dash: in_roll_attack_window() == true & kind == 1")
+		"Trong 0.15 s cuối forward dash: in_roll_attack_window() == true & kind == 1")
 
 	swung_steps.clear()
 	_hits.clear()
@@ -338,7 +338,7 @@ func _run() -> void:
 	await _frames(2)
 	Input.action_release(&"roll")
 	Input.action_release(&"move_forward")
-	await _frames(7)  # trong 0.28 s cuối của Double-Dash
+	await _frames(13)  # trong 0.15 s cuối của Double-Dash
 	swung_steps.clear()
 	_send_action(&"attack", true)
 	await _frames(1)
@@ -357,7 +357,7 @@ func _run() -> void:
 	Input.action_press(&"roll")  # không bấm di chuyển -> backstep
 	await _frames(2)
 	Input.action_release(&"roll")
-	await _frames(10)  # vào 0.28 s cuối của backstep
+	await _frames(14)  # vào 0.15 s cuối của backstep
 	_check(_player.in_roll_attack_window() and _player.roll_attack_kind() == 2,
 		"Cuối backstep: roll_attack_kind() == 2")
 
@@ -395,7 +395,7 @@ func _run() -> void:
 	await _frames(2)
 	Input.action_release(&"roll")
 	Input.action_release(&"move_forward")
-	await _frames(22)  # ~0.40 s trong roll 0.55 s -> còn ~0.15 s <= 0.28 s
+	await _frames(26)  # ~0.46 s trong roll 0.55 s -> còn ~0.09 s <= 0.15 s
 	_hits.clear()
 	dummy.global_position = _player.global_position + Vector3(0.0, 1.0, -1.2)
 	_send_action(&"attack", true)

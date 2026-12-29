@@ -103,6 +103,8 @@ func _run() -> void:
 	# ----------------------------------------------------------------
 	# 2) Gậy (Baton): run_started, pivoted_180, hard_stopped, heavy_landed, exhausted_idle
 	# ----------------------------------------------------------------
+	inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+	await _frames(5)
 	_release_all()
 	_player.global_position = Vector3(0.0, 0.1, 6.0)
 	_player.velocity = Vector3.ZERO

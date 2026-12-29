@@ -24,6 +24,10 @@ func _run_checks() -> void:
 	var arena := world.get_node("Arena") as ArenaBuilder
 	var built := arena.get_node("BuiltArena")
 	var player := director.player as CharacterBody3D
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	var boss := director.boss as Boss
 	var rig := player.get_node("CameraRig") as CameraRig
 	var arm := rig.get_node("SpringArm3D") as SpringArm3D

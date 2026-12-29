@@ -59,10 +59,10 @@ static func make_swing_whoosh() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
-## Tiếng vung đại kiếm theo đòn: rít trầm, nặng dần; đòn kết dài hơn.
+## Tiếng vung đại kiếm (Anti-Magic): sub-bass drop + gió rít trầm đặc, nặng dần theo đòn.
 static func make_heavy_swing(step: int) -> AudioStreamWAV:
 	var index := clampi(step, 0, 2)
-	var length: float = [0.28, 0.30, 0.42][index]
+	var length: float = [0.29, 0.31, 0.44][index]
 	var pitch: float = [1.0, 0.86, 0.72][index]
 	var total := int(length * MIX_RATE)
 	var rng := RandomNumberGenerator.new()
@@ -71,12 +71,79 @@ static func make_heavy_swing(step: int) -> AudioStreamWAV:
 	samples.resize(total)
 	var lp := 0.0
 	var phase := 0.0
+	var sub_p := 0.0
 	for i in total:
 		var t := float(i) / float(total)
-		var env := pow(sin(t * PI), 1.6)
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.03 + 0.14 * sin(t * PI)) * pitch
-		phase += TAU * lerpf(130.0, 48.0, t) * pitch / MIX_RATE
-		samples[i] = (lp * 2.0 + sin(phase) * 0.45) * env
+		var env := pow(sin(t * PI), 1.55)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.04 + 0.16 * sin(t * PI)) * pitch
+		phase += TAU * lerpf(135.0, 44.0, t) * pitch / MIX_RATE
+		sub_p += TAU * lerpf(88.0, 26.0, pow(t, 0.6)) / MIX_RATE
+		samples[i] = (lp * 1.9 + sin(phase) * 0.42 + sin(sub_p) * 0.46) * env
+	return _make_wav(samples)
+
+
+## Tiếng đập bản đại kiếm thép nặng khi Parry phản phép/đòn.
+static func make_heavy_parry() -> AudioStreamWAV:
+	var length := 0.38
+	var total := int(length * MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p1 := 0.0
+	var p2 := 0.0
+	var sub_p := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var attack := minf(float(i) / 14.0, 1.0)
+		var env := pow(1.0 - t, 1.75) * attack
+		p1 += TAU * 420.0 / MIX_RATE
+		p2 += TAU * 645.0 / MIX_RATE
+		sub_p += TAU * lerpf(115.0, 32.0, pow(t, 0.5)) / MIX_RATE
+		var clang := (sin(p1) * 0.45 + sin(p2) * 0.35) * pow(1.0 - t, 2.4)
+		var thud := sin(sub_p) * 0.62
+		samples[i] = (clang + thud) * env
+	return _make_wav(samples)
+
+
+## Tiếng xoáy gió phản ma của kỹ năng Black Hurricane.
+static func make_black_hurricane() -> AudioStreamWAV:
+	var length := 0.62
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 119
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var p := 0.0
+	var mod_p := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := sin(t * PI) * 0.92
+		mod_p += TAU * 6.5 / MIX_RATE
+		var cut := 0.06 + 0.14 * (0.5 + 0.5 * sin(mod_p))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * cut
+		p += TAU * lerpf(92.0, 42.0, t) / MIX_RATE
+		samples[i] = (lp * 1.8 + sin(p) * 0.45) * env
+	return _make_wav(samples)
+
+
+## Tiếng bật Black Asta (phím E): tiếng rền trầm tụ áp + sét phản ma xé không khí.
+static func make_black_asta_burst() -> AudioStreamWAV:
+	var length := 0.48
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 157
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var p_sub := 0.0
+	var p_buzz := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var env := pow(1.0 - t, 1.45) * minf(float(i) / 18.0, 1.0)
+		p_sub += TAU * lerpf(145.0, 36.0, pow(t, 0.45)) / MIX_RATE
+		p_buzz += TAU * lerpf(260.0, 82.0, t) / MIX_RATE
+		var crackle := (rng.randf_range(-1.0, 1.0) * 0.45) if (i % 7 < 2) else 0.0
+		var rumble := sin(p_sub) * 0.65 + clampf(sin(p_buzz) * 1.9, -0.8, 0.8) * 0.35
+		samples[i] = clampf((rumble + crackle) * env, -0.98, 0.98)
 	return _make_wav(samples)
 
 
@@ -146,18 +213,19 @@ static func make_heavy_dash() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
-## Tiếng bước chân chạm đất (nhẹ khi đi bộ, nặng khi chạy/phanh).
-static func make_footstep(heavy: bool = false) -> AudioStreamWAV:
-	var length := 0.11 if heavy else 0.085
+## Tiếng bước chân chạm đất (nhẹ khi đi bộ, nặng khi chạy/phanh), có 4 biến thể.
+static func make_footstep(heavy: bool = false, variant: int = 0) -> AudioStreamWAV:
+	var v := clampi(variant, 0, 3)
+	var length := (0.11 if heavy else 0.085) + float(v) * 0.004
 	var total := int(length * MIX_RATE)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = BASE_SEED + (33 if heavy else 32)
+	rng.seed = BASE_SEED + (33 if heavy else 32) + v * 17
 	var samples := PackedFloat32Array()
 	samples.resize(total)
 	var lp := 0.0
 	var phase := 0.0
-	var f0 := 105.0 if heavy else 135.0
-	var f1 := 36.0 if heavy else 52.0
+	var f0 := (105.0 if heavy else 135.0) * (0.94 + 0.04 * float(v))
+	var f1 := (36.0 if heavy else 52.0) * (0.95 + 0.03 * float(v))
 	for i in total:
 		var t := float(i) / float(total)
 		var attack := minf(float(i) / 18.0, 1.0)

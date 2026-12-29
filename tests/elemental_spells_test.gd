@@ -15,6 +15,10 @@ func _test_catalog_and_player_wiring() -> void:
 	var player := load("res://scenes/player/player.tscn").instantiate() as Node3D
 	root.add_child(player)
 	await process_frame
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await process_frame
 
 	var book := player.get_node_or_null("SpellBook") as SpellBook
@@ -77,6 +81,10 @@ func _test_elemental_gameplay() -> void:
 	await _wait_physics(2)
 
 	var player := director.player
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	var boss := director.boss
 	var book := player.get_node("SpellBook") as SpellBook
 	var arsenal := player.get_node("ElementalArsenal") as ElementalArsenal

@@ -124,7 +124,7 @@ func pitch() -> float:
 
 ## Xoay camera theo độ dời chuột đã nhân độ nhạy (radian).
 func look(motion: Vector2) -> void:
-	_yaw -= motion.x
+	_yaw = wrapf(_yaw - motion.x, -PI, PI)
 	# Vừa rời bay còn đang ngẩng quá `max_pitch`: không cho ngẩng thêm nhưng cũng không giật xuống.
 	var upper := fly_max_pitch if _flying else maxf(max_pitch, _pitch)
 	rotation.y = _yaw
@@ -258,7 +258,7 @@ func _process(delta: float) -> void:
 			lock_pos += _lock_target.get_global_transform_interpolated().origin - _lock_target.global_position
 		var to := lock_pos - global_position
 		var weight := 1.0 - exp(-lock_turn_speed * delta)
-		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), weight)
+		_yaw = wrapf(lerp_angle(_yaw, atan2(-to.x, -to.z), weight), -PI, PI)
 		rotation.y = _yaw
 		_set_pitch(lerpf(_pitch, _locked_pitch(to), weight))
 		yaw_changed.emit(_yaw)

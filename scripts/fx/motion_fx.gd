@@ -15,7 +15,7 @@ const STREAK_OFFSETS: Array[Vector3] = [
 
 const AFTERIMAGE_ENABLED := true
 const AFTERIMAGE_COLOR := Color(0.55, 0.75, 1.0, 0.3)
-const HEAVY_AFTERIMAGE_COLOR := Color(0.65, 0.67, 0.72, 0.35)
+const HEAVY_AFTERIMAGE_COLOR := Color(0.24, 0.22, 0.24, 0.55)
 const AFTERIMAGE_COUNT := 5
 const AFTERIMAGE_INTERVAL := 0.08
 const AFTERIMAGE_FADE := 0.35
@@ -104,6 +104,7 @@ var _rushing: bool = false
 var _kick_tween: Tween
 var _flight_level: int = 0
 var _fov_token: int = 0
+var _tilt_token: int = 0
 var _trail_token: int = 0
 var _last_brake_frame: int = -1
 
@@ -136,6 +137,16 @@ func _ready() -> void:
 	var combat := player.get_node_or_null(^"Combat")
 	if combat and combat.has_signal(&"greatsword_charge_changed"):
 		combat.connect(&"greatsword_charge_changed", _on_gs_charge_changed)
+	if combat and combat.has_signal(&"greatsword_swung"):
+		combat.connect(&"greatsword_swung", _on_gs_swung)
+	var skills := player.get_node_or_null(^"GreatswordSkills")
+	if skills:
+		if skills.has_signal(&"skill_used"):
+			skills.connect(&"skill_used", _on_gs_skill_used)
+		if skills.has_signal(&"black_asta_activated"):
+			skills.connect(&"black_asta_activated", _on_black_asta_activated)
+	if player.has_signal(&"jump_slash_started"):
+		player.connect(&"jump_slash_started", _on_jump_slash_started)
 	if player.has_signal(&"flight_speed_changed"):
 		player.connect(&"flight_speed_changed", _on_flight_speed_changed)
 	if player.has_signal(&"landed"):
@@ -399,6 +410,85 @@ func _on_foot_planted(foot_side: StringName, intensity: float) -> void:
 
 func _on_weapon_scraped(pos: Vector3) -> void:
 	_play_dust(pos)
+
+
+func on_blade_scraped(pos: Vector3) -> void:
+	_fire_burst(pos + Vector3.UP * 0.04, 0.22, 0.42, 0.75)
+
+
+func _on_gs_swung(step: int) -> void:
+	if camera_rig == null:
+		return
+	if FOV_ENABLED and step == 3:
+		camera_rig.boost_fov(FOV_CHARGE_RELEASE + 1.5, 0.14)
+		_schedule_fov_restore(0.32)
+	if SHAKE_ENABLED:
+		if step == 0:
+			camera_rig.tilt_to(2.8, 0.11)
+			_schedule_tilt_restore(0.28)
+		elif step == 1:
+			camera_rig.tilt_to(-2.8, 0.11)
+			_schedule_tilt_restore(0.28)
+		elif step >= 2:
+			camera_rig.tilt_to(3.6, 0.12)
+			_schedule_tilt_restore(0.34)
+
+
+func _on_gs_skill_used(skill_id: int) -> void:
+	if camera_rig == null:
+		return
+	if skill_id == GreatswordSkills.SkillId.WHIRLWIND:
+		if FOV_ENABLED:
+			camera_rig.boost_fov(4.5, 0.16)
+			_schedule_fov_restore(0.56)
+		if SHAKE_ENABLED:
+			camera_rig.tilt_to(-3.8, 0.16)
+			_schedule_tilt_restore(0.54)
+	elif skill_id == GreatswordSkills.SkillId.THRUST:
+		if FOV_ENABLED:
+			camera_rig.boost_fov(-3.5, 0.10)
+			if is_inside_tree():
+				var tk := _fov_token + 1
+				_fov_token = tk
+				get_tree().create_timer(0.13).timeout.connect(func() -> void:
+					if is_instance_valid(camera_rig) and tk == _fov_token:
+						camera_rig.boost_fov(7.5, 0.12)
+						_schedule_fov_restore(0.28))
+		if SHAKE_ENABLED:
+			camera_rig.tilt_to(4.6, 0.14)
+			_schedule_tilt_restore(0.42)
+
+
+func _on_black_asta_activated(_origin: Vector3) -> void:
+	if camera_rig == null:
+		return
+	if FOV_ENABLED:
+		camera_rig.boost_fov(5.5, 0.12)
+		_schedule_fov_restore(0.36)
+	if SHAKE_ENABLED:
+		camera_rig.tilt_to(-3.4, 0.12)
+		_schedule_tilt_restore(0.34)
+
+
+func _on_jump_slash_started(_target: Node3D) -> void:
+	if camera_rig == null:
+		return
+	if FOV_ENABLED:
+		camera_rig.boost_fov(6.0, 0.14)
+		_schedule_fov_restore(0.35)
+	if SHAKE_ENABLED:
+		camera_rig.tilt_to(4.2, 0.13)
+		_schedule_tilt_restore(0.35)
+
+
+func _schedule_tilt_restore(delay: float) -> void:
+	_tilt_token += 1
+	if not is_inside_tree():
+		return
+	var token := _tilt_token
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if token == _tilt_token and is_instance_valid(camera_rig):
+			camera_rig.tilt_to(0.0, 0.24))
 
 
 ## Nối với signal `ground_impact` của Boss (khai báo connection trong world.tscn).

@@ -11,8 +11,6 @@ signal weapon_scraped(pos: Vector3)
 
 const STEP_EVENT_DEBOUNCE := 0.14
 const SCRAPE_EVENT_DEBOUNCE := 0.10
-const LOCO_CYCLE_SEC := 0.80
-const RUSH_CYCLE_SEC := 0.48
 
 @export var character: CharacterBody3D
 @export var model: Node3D
@@ -144,7 +142,6 @@ var _attack_index: int = 0
 var _foot_cd: float = 0.0
 var _scrape_cd: float = 0.0
 var _skeleton: Skeleton3D = null
-var _loco_phase: float = 0.0
 
 
 func _ready() -> void:
@@ -228,7 +225,8 @@ func _ready() -> void:
 		attachments.equipped.connect(_on_item_equipped)
 		attachments.unequipped.connect(_on_item_unequipped)
 
-	_attach_motion_event_tracks()
+	_skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	FootstepEvents.attach_tracks(_anim_player, NodePath("../../Animator"))
 	_build_tree()
 	if pivot:
 		_prev_yaw = pivot.rotation.y
@@ -520,7 +518,6 @@ func _physics_process(delta: float) -> void:
 	if not _down:
 		_update_state(speed, delta)
 		_update_locomotion(speed)
-		_update_footstep_phase(speed, delta)
 	_update_settle(speed, delta)
 	_update_lean(speed, delta)
 	_update_grip(delta)
@@ -1131,54 +1128,6 @@ func _on_getting_up(face_down: bool) -> void:
 		_playback.travel(clip)
 
 
-func _attach_motion_event_tracks() -> void:
-	if _anim_player == null or model == null:
-		return
-	_skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
-	var target_path := NodePath("../../Animator")
-	var step_specs: Array = [
-		[&"walk", 0.55],
-		[&"run", 0.95],
-		[&"gs/walk", 0.60],
-		[&"gs/run", 0.95],
-	]
-	for spec: Array in step_specs:
-		var clip_name: StringName = spec[0]
-		if not _anim_player.has_animation(clip_name):
-			continue
-		var anim := _anim_player.get_animation(clip_name)
-		var len_s := maxf(anim.length, 0.1)
-		_ensure_method_keys(anim, target_path, [
-			[len_s * 0.02, &"_on_anim_foot_planted", [&"left", float(spec[1])]],
-			[len_s * 0.52, &"_on_anim_foot_planted", [&"right", float(spec[1])]],
-		])
-	for stop_clip: StringName in [&"hard_stop", &"gs/hard_stop"]:
-		if not _anim_player.has_animation(stop_clip):
-			continue
-		var anim := _anim_player.get_animation(stop_clip)
-		var len_s := maxf(anim.length, 0.1)
-		_ensure_method_keys(anim, target_path, [
-			[minf(0.08, len_s * 0.22), &"_on_anim_foot_planted", [&"right", 1.0]],
-			[minf(0.22, len_s * 0.58), &"_on_anim_foot_planted", [&"left", 0.85]],
-		])
-	if _anim_player.has_animation(&"gs/slide_brake"):
-		var brake_anim := _anim_player.get_animation(&"gs/slide_brake")
-		_ensure_method_keys(brake_anim, target_path, [
-			[0.06, &"_on_anim_weapon_scraped", []],
-			[0.16, &"_on_anim_weapon_scraped", []],
-		])
-
-
-func _ensure_method_keys(anim: Animation, target_path: NodePath, keys: Array) -> void:
-	for i in anim.get_track_count():
-		if anim.track_get_type(i) == Animation.TYPE_METHOD and anim.track_get_path(i) == target_path:
-			return
-	var track := anim.add_track(Animation.TYPE_METHOD)
-	anim.track_set_path(track, target_path)
-	for entry: Array in keys:
-		anim.track_insert_key(track, float(entry[0]), {"method": entry[1], "args": entry[2]})
-
-
 func _on_anim_foot_planted(foot_side: StringName, intensity: float) -> void:
 	if _down or _flying or character == null or not character.is_on_floor():
 		return
@@ -1188,42 +1137,13 @@ func _on_anim_foot_planted(foot_side: StringName, intensity: float) -> void:
 	foot_planted.emit(foot_side, intensity)
 
 
-func _update_footstep_phase(speed: float, delta: float) -> void:
-	if _flying or not character.is_on_floor() or speed <= move_threshold or _playback == null:
-		_loco_phase = 0.0
-		return
-	var state := _playback.get_current_node()
-	if state != &"Move" and state != &"HeavyMove" and state != &"HeavyRush":
-		return
-	if _any_heavy_action_shot_active() or (_has_roll and bool(_tree.get("parameters/RollShot/active"))):
-		return
-	var min_ref := minf(walk_reference_speed, strafe_reference_speed)
-	var cycle := RUSH_CYCLE_SEC if state == &"HeavyRush" else LOCO_CYCLE_SEC
-	var time_scale := clampf(speed / HEAVY_RUSH_SPEED, 0.7, 1.5) if state == &"HeavyRush" \
-		else (speed / clampf(speed, min_ref, run_reference_speed))
-	var prev := _loco_phase
-	_loco_phase = fposmod(_loco_phase + delta * time_scale / cycle, 1.0)
-	var intensity := clampf(speed / run_reference_speed, 0.5, 1.0)
-	if _loco_phase < prev:
-		_on_anim_foot_planted(&"left", intensity)
-	elif prev < 0.5 and _loco_phase >= 0.5:
-		_on_anim_foot_planted(&"right", intensity)
-
-
 func _on_anim_weapon_scraped() -> void:
 	if _down or _flying or character == null or not character.is_on_floor():
 		return
 	if _scrape_cd > 0.0:
 		return
 	_scrape_cd = SCRAPE_EVENT_DEBOUNCE
-	var pos := character.global_position + Vector3.UP * 0.06
-	if _skeleton:
-		var idx := _skeleton.find_bone(&"Socket_HandRight")
-		if idx >= 0:
-			var xf := _skeleton.global_transform * _skeleton.get_bone_global_pose(idx)
-			pos = xf.origin + xf.basis.y.normalized() * 1.35
-			pos.y = maxf(pos.y, character.global_position.y + 0.05)
-	weapon_scraped.emit(pos)
+	weapon_scraped.emit(FootstepEvents.compute_scrape_position(character, _skeleton))
 
 
 func _on_recovered() -> void:
@@ -1238,7 +1158,12 @@ func is_pure_idle() -> bool:
 		return false
 	if _spell_weight > 0.01 or _spell_target > 0.01:
 		return false
-	if _playback.get_current_node() != &"Idle":
+	var st := _playback.get_current_node()
+	if st != &"Idle" and st != &"HeavyIdle":
+		return false
+	if _any_heavy_action_shot_active():
+		return false
+	if _has_heavy and bool(_tree.get("parameters/SettleShot/active")):
 		return false
 	if _has_hit and bool(_tree.get("parameters/HitShot/active")):
 		return false

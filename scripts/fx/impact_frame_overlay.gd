@@ -27,6 +27,7 @@ var _chroma_left: float = 0.0
 var _seed_counter: float = 1.0
 var _last_ticks_usec: int = 0
 var _fov_token: int = 0
+var _ambient_vignette: float = 0.0
 
 
 func _ready() -> void:
@@ -56,7 +57,8 @@ func set_reduced_flashes(enabled: bool) -> void:
 		_mat.set_shader_parameter(&"strength", 0.0)
 
 
-func trigger(world_pos: Vector3, duration: float = DEFAULT_DURATION, invert_flash: bool = true) -> bool:
+func trigger(world_pos: Vector3, duration: float = DEFAULT_DURATION, invert_flash: bool = true,
+		crimson_tint: float = 0.0) -> bool:
 	if _cooldown_left > 0.0:
 		return false
 	_cooldown_left = MIN_COOLDOWN
@@ -64,6 +66,7 @@ func trigger(world_pos: Vector3, duration: float = DEFAULT_DURATION, invert_flas
 	var uv := _project_uv(world_pos)
 	_mat.set_shader_parameter(&"impact_uv", uv)
 	_mat.set_shader_parameter(&"seed", _seed_counter)
+	_mat.set_shader_parameter(&"tint_mix", clampf(crimson_tint, 0.0, 1.0))
 
 	_active = true
 	_elapsed = 0.0
@@ -85,16 +88,28 @@ func trigger(world_pos: Vector3, duration: float = DEFAULT_DURATION, invert_flas
 	return true
 
 
+func set_ambient_vignette(strength: float, color: Color = Color(0.45, 0.02, 0.08)) -> void:
+	_ambient_vignette = clampf(strength, 0.0, 1.0)
+	if _mat:
+		_mat.set_shader_parameter(&"vignette_strength", _ambient_vignette)
+		_mat.set_shader_parameter(&"vignette_color", color)
+	if _rect:
+		_rect.visible = _active or _chroma_left > 0.0 or _ambient_vignette > 0.005
+
+
 func clear_active() -> void:
 	_active = false
 	_elapsed = 0.0
 	_cooldown_left = 0.0
 	_chroma_left = 0.0
+	_ambient_vignette = 0.0
 	_fov_token += 1
 	if _mat:
 		_mat.set_shader_parameter(&"strength", 0.0)
 		_mat.set_shader_parameter(&"invert", 0.0)
 		_mat.set_shader_parameter(&"chroma", 0.0)
+		_mat.set_shader_parameter(&"tint_mix", 0.0)
+		_mat.set_shader_parameter(&"vignette_strength", 0.0)
 	if _rect:
 		_rect.visible = false
 	if is_instance_valid(camera_rig):
@@ -136,7 +151,7 @@ func tick_realtime(real_dt: float) -> void:
 		_mat.set_shader_parameter(&"chroma", c)
 	if not _active and _chroma_left <= 0.0:
 		_mat.set_shader_parameter(&"chroma", 0.0)
-		_rect.visible = false
+		_rect.visible = _ambient_vignette > 0.005
 		if _cooldown_left <= 0.0:
 			set_process(false)
 
