@@ -60,14 +60,14 @@ func _run() -> void:
 	_tree = _player.get_node("Animator").find_children("*", "AnimationTree", true, false)[0]
 	_skeleton = _player.find_children("*", "Skeleton3D", true, false)[0]
 
-	# Trang bị đại kiếm
-	_check(inventory.quick_transfer(&"bag", inventory.bag.find(sword)), "Trang bị được đại kiếm")
+	# Đại kiếm đã mặc sẵn từ đầu trận
+	_check(_player.get_node("Loadout").main_weapon() == sword, "Mặc sẵn đại kiếm")
 	await _frames(30)
 
-	# 1) Dáng HeavyIdle vác vai + JumpSlashShot & DashSlashShot clips
+	# 1) Dáng HeavyIdle vác vai 1 tay + JumpSlashShot & DashSlashShot clips
 	var gap := _hands_gap()
 	var rh_y := _bone("Socket_HandRight").y - _player.global_position.y
-	_check(absf(gap - 0.17) < 0.04, "HeavyIdle vác vai: _hands_gap ~ 0.17 (đang %.3f)" % gap)
+	_check(gap > 0.45, "HeavyIdle vác vai 1 tay: tay trái thả tự nhiên (gap=%.3f)" % gap)
 	_check(rh_y > 1.1, "HeavyIdle vác vai: tay phải cao > 1.1m (đang %.3f)" % rh_y)
 	_check(_tree.tree_root.has_node(&"JumpSlashShot"), "AnimationTree có node JumpSlashShot")
 	_check(_tree.tree_root.has_node(&"DashSlashShot"), "AnimationTree có node DashSlashShot")

@@ -12,11 +12,11 @@ const CHUNK_LIFE := 6.5
 const CHUNK_FADE := 0.45
 const SCAR_LIFE := 10.0
 const SCAR_FADE := 1.8
-const SCAR_LIFT := 0.035
+const SCAR_LIFT := 0.055
 
 const SCAR_SHADER_CODE := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 glow_color : source_color = vec4(1.0, 0.5, 0.15, 1.0);
 uniform float heat = 1.0;
 uniform float alpha = 1.0;
@@ -25,17 +25,23 @@ void fragment() {
 	vec2 c = UV - vec2(0.5);
 	float r = length(c) * 2.0;
 	float ang = atan(c.y, c.x);
-	float cracks = pow(max(0.0, cos(ang * 7.0 + r * 6.0)), 6.0) * smoothstep(0.15, 0.85, r) * (1.0 - smoothstep(0.85, 1.0, r));
+	float ring_cracks = pow(max(0.0, cos(ang * 7.0 + r * 6.0)), 6.0) * smoothstep(0.15, 0.85, r) * (1.0 - smoothstep(0.85, 1.0, r));
+	float jagged = sin(c.y * 34.0) * 0.06 + cos(c.y * 62.0) * 0.03;
+	float seam_dist = abs(c.x + jagged);
+	float trail_cracks = pow(max(0.0, cos(c.y * 24.0 + abs(c.x) * 14.0)), 5.0) * (1.0 - smoothstep(0.06, 0.42, seam_dist));
+	float cracks = is_ring > 0.5 ? ring_cracks : trail_cracks;
 	float mask = is_ring > 0.5
 		? (1.0 - smoothstep(0.62, 1.0, r)) * (0.45 + 0.55 * smoothstep(0.25, 0.72, r))
-		: (1.0 - smoothstep(0.32, 0.5, abs(c.x))) * (1.0 - smoothstep(0.40, 0.5, abs(c.y)));
+		: (1.0 - smoothstep(0.18, 0.48, abs(c.x))) * (1.0 - smoothstep(0.38, 0.5, abs(c.y)));
 	float rim_hot = is_ring > 0.5
 		? smoothstep(0.55, 0.78, r) * (1.0 - smoothstep(0.82, 0.96, r))
-		: (1.0 - smoothstep(0.12, 0.36, abs(c.x)));
-	vec3 dark_scorch = vec3(0.05, 0.045, 0.055);
-	vec3 ember = glow_color.rgb * (cracks * 1.6 + rim_hot * 0.95) * heat;
-	ALBEDO = dark_scorch * (1.0 - cracks * 0.5 * heat) + ember;
-	ALPHA = clamp(mask * alpha * 0.88, 0.0, 1.0);
+		: (1.0 - smoothstep(0.06, 0.24, seam_dist)) * (1.0 - smoothstep(0.36, 0.5, abs(c.y)));
+	float center_seam = is_ring > 0.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.09, seam_dist)) * (1.0 - smoothstep(0.36, 0.5, abs(c.y)));
+	vec3 dark_scorch = vec3(0.02, 0.015, 0.025);
+	vec3 hot_col = mix(glow_color.rgb, vec3(1.0, 0.42, 0.48), center_seam * 0.5);
+	vec3 ember = hot_col * (cracks * 2.2 + rim_hot * 1.45 + center_seam * 4.2) * heat;
+	ALBEDO = dark_scorch * (1.0 - cracks * 0.4 * heat) + ember;
+	ALPHA = clamp(mask * alpha * 0.96, 0.0, 1.0);
 }
 """
 
@@ -263,9 +269,8 @@ func _spawn_scar(at: Vector3, size: Vector2, yaw: float, tint: Color, is_ring: b
 	mat.set_shader_parameter(&"alpha", 1.0)
 	mat.set_shader_parameter(&"is_ring", 1.0 if is_ring else 0.0)
 
-	var quad := QuadMesh.new()
+	var quad := PlaneMesh.new()
 	quad.size = size
-	quad.orientation = PlaneMesh.FACE_Y
 	var decal := MeshInstance3D.new()
 	decal.mesh = quad
 	decal.material_override = mat

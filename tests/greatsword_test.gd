@@ -49,17 +49,19 @@ func _run() -> void:
 	var body: Node3D = _player.get_node("Body")
 	var sword: ItemData = load("res://data/items/greatsword.tres")
 
-	_check(_state() == &"Idle", "chưa mặc kiếm: Idle thường, đang %s" % _state())
+	inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+	await _frames(15)
+	_check(_state() == &"Idle", "đổi sang gậy: Idle thường, đang %s" % _state())
 	_check(inventory.quick_transfer(&"bag", inventory.bag.find(sword)), "mặc được đại kiếm từ ba lô")
 	await _frames(30)
 	_check(_state() == &"HeavyIdle", "mặc kiếm: HeavyIdle, đang %s" % _state())
-	_check(absf(_hands_gap() - 0.17) < 0.03, "đứng: hai tay cùng trên chuôi (cách %.3f)" % _hands_gap())
+	_check(_hands_gap() > 0.45, "đứng vác vai 1 tay: tay trái buông tự nhiên (cách %.3f)" % _hands_gap())
 	_check(_player.get_node("Loadout").main_weapon() == sword, "đại kiếm là vũ khí chính")
 
 	Input.action_press("move_forward")
 	await _frames(40)
 	_check(_state() == &"HeavyMove", "chạy: HeavyMove, đang %s" % _state())
-	_check(absf(_hands_gap() - 0.17) < 0.03, "chạy: hai tay cùng trên chuôi (cách %.3f)" % _hands_gap())
+	_check(_hands_gap() > 0.45, "chạy kéo kiếm 1 tay: tay trái đánh đối trọng (cách %.3f)" % _hands_gap())
 
 	var before := stamina.current
 	var from := _player.global_position

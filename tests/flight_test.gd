@@ -448,6 +448,10 @@ func _spawn() -> void:
 	root.add_child(floor_body)
 	_player = load("res://scenes/player/player.tscn").instantiate()
 	root.add_child(_player)
+	var inv := _player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(20)
 	_flight = _player.get_node("Flight")
 	_mana = _player.get_node("Mana")

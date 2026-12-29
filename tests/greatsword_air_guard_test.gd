@@ -62,6 +62,8 @@ func _test_world_dot_a() -> void:
 	var lock_on: LockOn = _player.get_node("LockOn")
 	var sword: ItemData = load("res://data/items/greatsword.tres")
 	var baton: ItemData = load("res://data/items/baton.tres")
+	inventory.quick_transfer(&"bag", inventory.bag.find(baton))
+	await _frames(5)
 
 	# Đảm bảo mặc định cầm gậy thì HUD phép hiện.
 	_check(skill_hud.visible and ward_hud.visible, "Cầm gậy: 5 ô phép và ô F hiện")

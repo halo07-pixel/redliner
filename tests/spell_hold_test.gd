@@ -21,6 +21,10 @@ func _initialize() -> void:
 func _test_select_slot_and_combat_lock() -> void:
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(4)
 
 	var caster := player.get_node("Spell") as SpellCaster
@@ -47,6 +51,10 @@ func _test_select_slot_and_combat_lock() -> void:
 func _test_hold_charge_and_ready_hold() -> void:
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(4)
 
 	var caster := player.get_node("Spell") as SpellCaster
@@ -104,6 +112,10 @@ func _test_hold_charge_and_ready_hold() -> void:
 func _test_hit_full_cooldown_and_rune_toggle() -> void:
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(4)
 
 	var caster := player.get_node("Spell") as SpellCaster
@@ -137,6 +149,10 @@ func _test_player_scene_layout_and_double_space() -> void:
 
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(15)
 
 	var bar := player.get_node("SkillBar") as SkillBar

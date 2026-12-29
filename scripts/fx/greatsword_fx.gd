@@ -20,8 +20,8 @@ const BRAKE_DRAG_SIDE := 0.45
 const BRAKE_DRAG_BACK := 0.35
 const BRAKE_DRAG_HEIGHT := 0.06
 const BRAKE_CLEANUP_TIME := 0.6
-const BRAKE_SPARK_COLOR := Color(1.0, 0.72, 0.25, 0.90)
-const BRAKE_DUST_COLOR := Color(0.66, 0.65, 0.68, 0.34)
+const BRAKE_SPARK_COLOR := Color(0.96, 0.16, 0.28, 0.92)
+const BRAKE_DUST_COLOR := Color(0.28, 0.24, 0.28, 0.42)
 const WAVE_DISTANCE := 14.0
 const WAVE_DURATION := 0.35
 const WHOOSH_LEAD := 0.05
@@ -32,8 +32,9 @@ const FINISHER_STOP_SCALE := 0.08
 const LIGHT_STOP_TIME := 0.045
 const LIGHT_STOP_SCALE := 0.12
 const TRAIL_SHADER := preload("res://shaders/greatsword_trail.gdshader")
-const COLOR_HOT := Color(1.0, 0.97, 0.9)
-const COLOR_BODY := Color(0.95, 0.55, 0.22)
+const WAVE_SHADER := preload("res://shaders/black_divider_shell.gdshader")
+const COLOR_HOT := Color(0.95, 0.12, 0.24)
+const COLOR_BODY := Color(0.08, 0.02, 0.05)
 
 @export var combat: PlayerCombat
 @export var sword_guard: SwordGuard
@@ -81,6 +82,8 @@ func _ready() -> void:
 	if skills:
 		skills.skill_used.connect(_on_skill_used)
 		skills.skill_cancelled.connect(func() -> void: _time = -1.0)
+		if skills.has_signal(&"black_hurricane_deflected"):
+			skills.connect(&"black_hurricane_deflected", _on_hurricane_deflected)
 	if hitbox:
 		hitbox.hit_landed.connect(_on_hit_landed)
 	if sword_guard:
@@ -119,7 +122,7 @@ func _spawn_guard_sparks(is_parry: bool) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = Color(1.0, 0.92, 0.55) if is_parry else Color(1.0, 0.65, 0.25)
+	mat.albedo_color = Color(0.98, 0.16, 0.28) if is_parry else Color(0.88, 0.24, 0.20)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	quad.material = mat
 	sparks.draw_pass_1 = quad
@@ -233,6 +236,90 @@ func _on_skill_used(skill_id: int) -> void:
 	_whooshed = true
 	_new_strip = true
 	_skill_trail_end = 0.62 if skill_id == GreatswordSkills.SkillId.WHIRLWIND else 0.38
+	if skill_id == GreatswordSkills.SkillId.WHIRLWIND:
+		_spawn_hurricane_vortex()
+
+
+func _on_hurricane_deflected(origin: Vector3, count: int) -> void:
+	if not is_inside_tree():
+		return
+	var ring := GPUParticles3D.new()
+	ring.top_level = true
+	ring.one_shot = true
+	ring.explosiveness = 1.0
+	ring.amount = mini(12 + count * 6, 32)
+	ring.lifetime = 0.32
+	ring.transform_align = GPUParticles3D.TRANSFORM_ALIGN_LOCAL_BILLBOARD
+	ring.transform_align_axis = RenderingServer.PARTICLES_ALIGN_AXIS_Y
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_radius = 1.8
+	pm.emission_ring_inner_radius = 0.8
+	pm.emission_ring_height = 0.3
+	pm.emission_ring_axis = Vector3.UP
+	pm.direction = Vector3(0.0, 0.3, 0.0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 4.0
+	pm.initial_velocity_max = 8.5
+	pm.use_scale_3d = true
+	pm.scale_3d_min = Vector3(0.016, 0.08, 0.016)
+	pm.scale_3d_max = Vector3(0.032, 0.18, 0.032)
+	pm.color_ramp = _alpha_ramp(0.95, 0.0)
+	ring.process_material = pm
+	var shard := SphereMesh.new()
+	shard.radius = 0.5
+	shard.height = 1.6
+	shard.radial_segments = 4
+	shard.rings = 1
+	shard.material = _particle_material(Color(0.95, 0.14, 0.28, 0.92), false)
+	ring.draw_pass_1 = shard
+	add_child(ring)
+	ring.global_position = origin
+	ring.emitting = true
+	get_tree().create_timer(0.5).timeout.connect(ring.queue_free)
+
+
+func _spawn_hurricane_vortex() -> void:
+	if not is_inside_tree():
+		return
+	var p := combat.player if (combat and combat.player) else get_parent() as Node3D
+	if p == null:
+		return
+	var vortex := GPUParticles3D.new()
+	vortex.top_level = true
+	vortex.one_shot = true
+	vortex.explosiveness = 0.25
+	vortex.amount = 36
+	vortex.lifetime = 0.48
+	vortex.transform_align = GPUParticles3D.TRANSFORM_ALIGN_LOCAL_BILLBOARD
+	vortex.transform_align_axis = RenderingServer.PARTICLES_ALIGN_AXIS_Y
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_radius = 2.6
+	pm.emission_ring_inner_radius = 1.4
+	pm.emission_ring_height = 1.2
+	pm.emission_ring_axis = Vector3.UP
+	pm.tangential_accel_min = 16.0
+	pm.tangential_accel_max = 24.0
+	pm.radial_accel_min = -4.0
+	pm.radial_accel_max = 2.0
+	pm.gravity = Vector3(0.0, 2.2, 0.0)
+	pm.use_scale_3d = true
+	pm.scale_3d_min = Vector3(0.018, 0.10, 0.018)
+	pm.scale_3d_max = Vector3(0.036, 0.22, 0.036)
+	pm.color_ramp = _alpha_ramp(0.92, 0.0)
+	vortex.process_material = pm
+	var shard := SphereMesh.new()
+	shard.radius = 0.5
+	shard.height = 1.6
+	shard.radial_segments = 4
+	shard.rings = 1
+	shard.material = _particle_material(Color(0.90, 0.12, 0.26, 0.92), false)
+	vortex.draw_pass_1 = shard
+	add_child(vortex)
+	vortex.global_position = p.global_position + Vector3.UP * 0.9
+	vortex.emitting = true
+	get_tree().create_timer(0.8).timeout.connect(vortex.queue_free)
 
 
 func _on_hit_landed(hurtbox: Hurtbox) -> void:
@@ -254,35 +341,36 @@ func _build_charge_aura() -> void:
 	_charge_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_charge_aura.visible = false
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.58, 0.18)
-	light.light_energy = 1.4
-	light.omni_range = 2.6
+	light.light_color = Color(0.95, 0.14, 0.26)
+	light.light_energy = 1.6
+	light.omni_range = 2.8
 	light.shadow_enabled = false
 	_charge_aura.add_child(light)
 	_charge_sparks = GPUParticles3D.new()
 	_charge_sparks.name = "ChargeEmbers"
-	_charge_sparks.amount = 16
+	_charge_sparks.amount = 20
 	_charge_sparks.lifetime = 0.45
 	_charge_sparks.emitting = false
+	_charge_sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_LOCAL_BILLBOARD
+	_charge_sparks.transform_align_axis = RenderingServer.PARTICLES_ALIGN_AXIS_Y
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.28
+	pm.emission_sphere_radius = 0.32
 	pm.direction = Vector3(0.0, 1.0, 0.0)
 	pm.spread = 180.0
-	pm.initial_velocity_min = 0.3
-	pm.initial_velocity_max = 0.9
-	pm.gravity = Vector3(0.0, 1.8, 0.0)
-	pm.scale_min = 0.03
-	pm.scale_max = 0.06
+	pm.initial_velocity_min = 0.4
+	pm.initial_velocity_max = 1.3
+	pm.gravity = Vector3(0.0, 2.2, 0.0)
+	pm.use_scale_3d = true
+	pm.scale_3d_min = Vector3(0.03, 0.09, 0.03)
+	pm.scale_3d_max = Vector3(0.05, 0.18, 0.05)
 	_charge_sparks.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.07, 0.07)
+	quad.size = Vector2(1.0, 1.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.68, 0.24, 0.9)
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_color = Color(0.92, 0.12, 0.24, 0.92)
 	quad.material = mat
 	_charge_sparks.draw_pass_1 = quad
 	_charge_aura.add_child(_charge_sparks)
@@ -319,12 +407,10 @@ func _on_wave_launched(origin: Vector3, dir: Vector3) -> void:
 	wave.top_level = true
 	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wave.mesh = _build_crescent_mesh()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(1.0, 0.84, 0.42, 0.95)
+	var mat := ShaderMaterial.new()
+	mat.shader = WAVE_SHADER
+	mat.set_shader_parameter(&"intensity", 1.0)
+	mat.set_shader_parameter(&"glow_boost", 2.2)
 	wave.material_override = mat
 	add_child(wave)
 	wave.global_position = origin
@@ -334,22 +420,24 @@ func _on_wave_launched(origin: Vector3, dir: Vector3) -> void:
 	tween.set_parallel(true)
 	tween.tween_property(wave, "global_position", origin + fwd * WAVE_DISTANCE, WAVE_DURATION) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(mat, "albedo_color:a", 0.0, WAVE_DURATION) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_method(func(v: float) -> void: mat.set_shader_parameter(&"intensity", v),
+		1.0, 0.0, WAVE_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(wave.queue_free)
 
 
 func _build_crescent_mesh() -> ArrayMesh:
-	const SEGMENTS := 16
-	const R_OUT := 1.75
-	const R_IN := 0.95
+	const SEGMENTS := 18
+	const R_OUT := 1.95
+	const R_IN := 1.05
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in SEGMENTS + 1:
 		var t := float(i) / SEGMENTS
-		var ang := lerpf(-PI * 0.38, PI * 0.38, t)
+		var ang := lerpf(-PI * 0.40, PI * 0.40, t)
 		var r_in := lerpf(R_OUT, R_IN, sin(t * PI))
+		st.set_uv(Vector2(1.0, t))
 		st.add_vertex(Vector3(sin(ang) * R_OUT, 0.0, -cos(ang) * R_OUT))
+		st.set_uv(Vector2(0.15, t))
 		st.add_vertex(Vector3(sin(ang) * r_in, 0.0, -cos(ang) * r_in))
 	return st.commit()
 

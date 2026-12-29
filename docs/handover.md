@@ -1,7 +1,36 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-28. Đợt A–D (`feature/greatsword-air-guard`..`feature/greatsword-rage-skills`), Hoàn thiện (`feature/greatsword-polish`), Nâng cấp Pose (`feature/greatsword-pose-upgrade`), Nâng cấp Rig & Locomotion (`feature/rig-locomotion-upgrade`) và Chiều sâu Hành động Đợt 1–3 (`feature/action-depth-w1`..`feature/action-depth-w3`) đều đã gộp `main`. Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-29. Nhánh hiện tại: `main` (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
+
+## Hoàn thiện Đại kiếm phong cách Asta (Black Clover) V2 & Sửa lỗi Chém (`feature/sword-weight-prototype`, đã gộp `main`)
+- **Mặc sẵn Đại kiếm & Sửa lỗi chém (`[MODIFY]`)**:
+  - [player.tscn](file:///d:/nham/gugugaga/redliner/scenes/player/player.tscn): `Inventory` mặc sẵn `greatsword` ở `hand_right` (cất `baton` vào ba lô), giữ khả năng đổi qua `baton` (đã fix `Inventory.quick_transfer` trong [inventory.gd](file:///d:/nham/gugugaga/redliner/scripts/inventory.gd) ưu tiên đổi chỗ `hand_right` khi đang cầm vũ khí `two_handed_heavy`).
+  - [spell_caster.gd](file:///d:/nham/gugugaga/redliner/scripts/spell/spell_caster.gd): reset `selected_slot = -1` trong `_on_loadout_changed()` khi không còn cầm vũ khí niệm phép (hết kẹt `PlayerCombat._spell_selected = true` sau khi đổi từ gậy sang Đại kiếm).
+  - [player.gd](file:///d:/nham/gugugaga/redliner/scripts/player.gd): nới `can_melee()` bằng `_coyote_left > 0.0` tránh nuốt click qua gờ sàn.
+- **Đợt 1 (V2) — Chuyển động Phân tầng & Quán tính Hậu kỳ**:
+  - [bake_greatsword.gd](file:///d:/nham/gugugaga/redliner/tools/bake_greatsword.gd) -> `data/anim/greatsword.tres` (`err=0`): thêm `hip_bank`, `clav_yaw`, `clav_pitch`, pha sớm `w_body = pow(w, 0.72)` trong `attack_pose()` và khung văng hậu kỳ (`follow_over` / `sink` / `bounce`) cho `attack1..3`, `dash_slash`, `roll_attack`, `backstep_lunge`.
+  - [player_combat.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/player_combat.gd) + [sword_weight_modifier.gd](file:///d:/nham/gugugaga/redliner/scripts/anim/sword_weight_modifier.gd): thêm `is_gs_recovery()`, giữ `0.45` trọng số quán tính mũi kiếm sau tiếp xúc (`+0.10 s`) với vận tốc văng từ clip gốc để vai/hông chịu lực kéo thực ở cuối nhát chém.
+- **Đợt 2 (V2) — Black Asta Mode (`E`), HUD & Impact Frame Đen-Trắng-Đỏ**:
+  - [greatsword_skills.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/greatsword_skills.gd) + [rage.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/rage.gd): bấm **`E`** (`&"kinetic"`) khi `Rage >= 40` bật/tắt `Black Asta` (đốt `8.0 Nộ/s`, `+25%` sát thương, `+15%` tốc độ chạy/bứt qua `Player.set_black_asta_boost`, cắt đạn phép mọi nhát chém, tự bật **Black Divider** trong [greatsword_visual.gd](file:///d:/nham/gugugaga/redliner/scripts/items/greatsword_visual.gd)).
+  - [greatsword_hud.gd](file:///d:/nham/gugugaga/redliner/scripts/ui/greatsword_hud.gd): thêm ô `[E] Black Asta` sáng viền đỏ khi kích hoạt.
+  - [impact_frame.gdshader](file:///d:/nham/gugugaga/redliner/shaders/impact_frame.gdshader) + [impact_frame_overlay.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/impact_frame_overlay.gd) + [arena_director.gd](file:///d:/nham/gugugaga/redliner/scripts/game/arena_director.gd): Impact Frame 3 tông **Đen-Trắng-Đỏ** (`crimson_tint`) cho Black Asta, Black Divider, Lao Đâm, Parry; viền tối đỏ (`vignette_strength`) khi Hắc Hóa / tụ lực `Lv2+`.
+- **Đợt 3 (V2) — Cánh lửa hắc ám lỏng, Mạch tay phải, Sét Anti-Magic 3D & Camera động**:
+  - [black_wing.gdshader](file:///d:/nham/gugugaga/redliner/shaders/black_wing.gdshader) + [black_asta_aura.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/black_asta_aura.gd): nâng lên 6 chùm lông bezier 9 đốt + sóng đỉnh `vertex()` + FBM uốn lửa lỏng.
+  - [anti_magic_arm.gdshader](file:///d:/nham/gugugaga/redliner/shaders/anti_magic_arm.gdshader): lớp phủ hắc ám + mạch đỏ bò từ `Hand_L` -> `LowerArm_L` -> `UpperArm_L` -> `Clavicle_L` theo Nộ / Black Asta.
+  - [anti_magic_lightning.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/anti_magic_lightning.gd): tia sét 3D `ImmediateMesh` (`24 Hz`, seed tái lập) bám dọc cánh tay phải + lưỡi **GreatswordVisual** (`process_priority = 120`) và nổ chớp khi bổ/kích hoạt.
+  - [motion_fx.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/motion_fx.gd): `CameraRig.tilt_to()` + nén/bung FOV cho Black Asta, Black Meteorite, Chém Xoay, Lao Đâm và combo 3 nhịp.
+- **Đợt 4 (V2) — Rạch đất rực đỏ-đen, Hất đá vật lý & Audio**:
+  - [arena_director.gd](file:///d:/nham/gugugaga/redliner/scripts/game/arena_director.gd) + [ground_physics_fx.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/ground_physics_fx.gd): sửa lưới `QuadMesh` -> `PlaneMesh` & `SCAR_LIFT := 0.055` nổi trên sàn `BuiltArena`, thêm rãnh lửa đỏ-đen khi chém Black Asta / Black Divider / Black Slash / Black Hurricane / Lao Đâm; mọi nhát chém hất đá `PhysicsDebris` trong [player_combat.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/player_combat.gd).
+  - [sound_synth.gd](file:///d:/nham/gugugaga/redliner/scripts/audio/sound_synth.gd) & [combat_audio.gd](file:///d:/nham/gugugaga/redliner/scripts/audio/combat_audio.gd): thêm `make_black_asta_burst()` khi bật `E`.
+- **Nền tảng V1 giữ nguyên (10 điểm yếu & model Demon-Slayer)**:
+  - Model Blender 5.3 [build_greatsword.py](file:///d:/nham/gugugaga/redliner/tools/build_greatsword.py), [anti_magic_blade.gdshader](file:///d:/nham/gugugaga/redliner/shaders/anti_magic_blade.gdshader), ragdoll Mục #5 (`max_v = 3.04 m/s`), `SwordWeightModifier` (`F8`), `LookAtModifier` (`wrapf`, `100°`, `is_rolling()`), `FootstepEvents`, `ROLL_ATTACK_WINDOW := 0.15 s` & input buffer `0.15 s`, 4 biến thể tiếng bước chân.
+- **Kiểm chứng V2 cuối đợt**:
+  - Shader compile: `23/23` sạch (**0 SHADER ERROR**), `251/251` script (`broken: 0`), `unknown bus references: 0`.
+  - Pre-merge Gate (`run_tests.ps1 -Mode full -Jobs 6 -ImportAssets -CheckAudio`): **102/102 PASS (`failed=0`, `113.3s`)** (gồm [sword_weight_prototype_test.gd](file:///d:/nham/gugugaga/redliner/tests/sword_weight_prototype_test.gd)).
+  - Đo FPS (`fps_probe.gd`, **Forward+**, RTX 3050 Laptop GPU): **`avg_fps = 144.0`**, `avg_ms = 6.944`, `p95_ms = 7.900`, `p99_ms = 8.156`, `phys_ms = 0.964`.
+  - Ảnh đối chiếu `v2_w1..v2_w4` đã kiểm tra trong artifact phiên.
+- **Còn mở**: Đã gộp vào `main` và đẩy lên `origin/main` (giữ `feature/sword-weight-prototype` đồng bộ). Chờ phản hồi cảm giác chơi tay thực tế (LMB, `E` Black Asta, `F8`).
 
 ## Chiều sâu Hành động — Đợt 3: LookAtModifier, Nghiêng cua & Call Method Bước chân (`feature/action-depth-w3`, đã gộp `main`)
 - **Đã hoàn tất**:

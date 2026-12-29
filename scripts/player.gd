@@ -131,7 +131,8 @@ const CHAIN_DASH_STAMINA := 20.0
 const CHAIN_DASH_MAX_STEPS := 1
 const DOUBLE_DASH_DURATION := 0.34
 const SLIDE_BRAKE_DURATION := 0.22
-const ROLL_ATTACK_WINDOW := 0.28
+const ROLL_ATTACK_WINDOW := 0.15
+const ROLL_BUFFER_TIME := 0.15
 const RUN_START_MIN_SPEED := 3.5
 const RUN_START_COOLDOWN := 0.55
 const HARD_STOP_MIN_SPEED := 4.5
@@ -189,11 +190,13 @@ var _roll_base_speed: float = 7.0
 var _was_on_floor: bool = true
 var _coyote_left: float = 0.0
 var _jump_buffer_left: float = 0.0
+var _roll_buffer_left: float = 0.0
 var _knockback_stun_left: float = 0.0
 var _aiming: bool = false
 var _locked: bool = false  # đang khóa mục tiêu: nhân vật luôn quay mặt theo camera (camera nhìn về mục tiêu)
 var _heavy_weapon: bool = false  # đang cầm đại kiếm
 var _gs_charging: bool = false
+var _black_asta_boost: bool = false
 var _melee_lock_left: float = 0.0
 var _melee_step_left: float = 0.0
 var _melee_step_speed: float = 0.0
@@ -299,6 +302,10 @@ func is_exhausted() -> bool:
 	return _exhausted
 
 
+func is_rolling() -> bool:
+	return _state == State.ROLL
+
+
 func in_roll_attack_window() -> bool:
 	if _state == State.ROLL:
 		return _state_timer <= ROLL_ATTACK_WINDOW
@@ -336,6 +343,9 @@ func _physics_process(delta: float) -> void:
 	_knockback_stun_left = maxf(_knockback_stun_left - delta, 0.0)
 	_flight_wall_cd = maxf(_flight_wall_cd - delta, 0.0)
 	_roll_attack_window_left = maxf(_roll_attack_window_left - delta, 0.0)
+	_roll_buffer_left = maxf(_roll_buffer_left - delta, 0.0)
+	if (_state == State.NORMAL or _state == State.ROLL) and _action_just_pressed("roll"):
+		_roll_buffer_left = ROLL_BUFFER_TIME
 	_run_start_cd = maxf(_run_start_cd - delta, 0.0)
 	_hard_stop_cd = maxf(_hard_stop_cd - delta, 0.0)
 	_pivot_cd = maxf(_pivot_cd - delta, 0.0)
@@ -508,10 +518,12 @@ func _process_normal(delta: float) -> void:
 		_peak_horiz_speed = 0.0
 		_process_jump_slash(delta)
 		return
-	if _action_just_pressed("roll"):
+	if _roll_buffer_left > 0.0:
 		if not is_on_floor() and _try_jump_slash():
+			_roll_buffer_left = 0.0
 			return
 		if (is_on_floor() or _coyote_left > 0.0) and _try_roll():
+			_roll_buffer_left = 0.0
 			return
 
 	if _melee_lock_left > 0.0:
@@ -563,6 +575,8 @@ func _process_normal(delta: float) -> void:
 	_update_rush(moving_fast, delta)
 	if _rushing:
 		speed = rush_speed
+	if _black_asta_boost and _heavy_weapon and speed > 0.0:
+		speed *= GreatswordSkills.BLACK_ASTA_SPEED_MULT
 	_set_sprinting(moving_fast)
 	if _slide_brake_left > 0.0:
 		_was_idle_for_start = false
@@ -651,6 +665,10 @@ func set_gs_charging(active: bool) -> void:
 		_cancel_slide_brake()
 		_set_crouching(false)
 		_set_sprinting(false)
+
+
+func set_black_asta_boost(active: bool) -> void:
+	_black_asta_boost = active
 
 
 func is_gs_charging() -> bool:
@@ -940,7 +958,7 @@ func on_equipment_changed(slot: StringName, item: ItemData) -> void:
 
 ## Đại kiếm chỉ vung được khi đang đứng trên mặt đất ở trạng thái thường.
 func can_melee() -> bool:
-	return _state == State.NORMAL and is_on_floor() and not _plunging
+	return _state == State.NORMAL and (is_on_floor() or _coyote_left > 0.0) and not _plunging
 
 
 ## Khóa chân trong lúc vung (không đi, nhảy, ngồi, xoay), bước tới theo hướng mặt `step_time` giây. Vẫn lăn được.
@@ -1026,12 +1044,13 @@ func _try_roll() -> bool:
 
 
 func _try_chain_dash() -> bool:
-	if not _action_just_pressed("roll") or _state_timer > CHAIN_DASH_WINDOW:
+	if _roll_buffer_left <= 0.0 or _state_timer > CHAIN_DASH_WINDOW:
 		return false
 	if _chain_dash_count >= CHAIN_DASH_MAX_STEPS or _plunging:
 		return false
 	if _stamina and not _stamina.try_use(CHAIN_DASH_STAMINA):
 		return false
+	_roll_buffer_left = 0.0
 	_chain_dash_count += 1
 	_is_chain_dashing = true
 	_roll_time = DOUBLE_DASH_DURATION

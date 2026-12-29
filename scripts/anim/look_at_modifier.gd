@@ -4,6 +4,7 @@ extends SkeletonModifier3D
 ## Chạy SAU AnimationTree (con của Skeleton3D); tự hạ trọng số về 0 khi lăn/ngã/ra đòn để không lệch hướng chém.
 
 const MAX_HEAD_YAW_DEG := 28.0
+const MAX_TARGET_YAW_DEG := 100.0
 const MAX_NECK_YAW_DEG := 14.0
 const MAX_CHEST_YAW_DEG := 10.0
 const MAX_HEAD_PITCH_DEG := 20.0
@@ -113,8 +114,6 @@ func _physics_process(delta: float) -> void:
 		return
 	var swinging := combat != null and (combat.is_swinging() or combat.is_gs_charging())
 	var rolling := character.has_method(&"is_rolling") and bool(character.call(&"is_rolling"))
-	if not rolling and character.get("_state") != null:
-		rolling = int(character.get("_state")) == 4  # Player.State.ROLL
 	var guarding := character.has_method(&"is_guarding") and bool(character.call(&"is_guarding"))
 	var jump_slashing := character.has_method(&"is_jump_slashing") and bool(character.call(&"is_jump_slashing"))
 	var plunging := character.has_method(&"is_plunging") and bool(character.call(&"is_plunging"))
@@ -122,21 +121,29 @@ func _physics_process(delta: float) -> void:
 	var allow_look := has_target and not _suppressed and not _flying and not swinging \
 		and not rolling and not guarding and not jump_slashing and not plunging
 
-	var target_w := 1.0 if allow_look else 0.0
-	var rate := WEIGHT_BLEND_IN if target_w > _look_weight else WEIGHT_BLEND_OUT
-	_look_weight = move_toward(_look_weight, target_w, delta * rate)
-
+	var raw_yaw := 0.0
+	var raw_pitch := 0.0
+	var has_dir := false
 	if allow_look:
 		var target_pos := CameraRig.lock_point_of(lock_on.target)
 		var eye_pos := pivot.global_position + Vector3.UP * 1.55
 		var world_dir := target_pos - eye_pos
 		if world_dir.length_squared() > 0.001:
 			var local_dir := (pivot.global_basis.inverse() * world_dir).normalized()
-			var raw_yaw := atan2(-local_dir.x, -local_dir.z)
-			var raw_pitch := asin(clampf(local_dir.y, -0.95, 0.95))
-			var sm := 1.0 - exp(-LOOK_SMOOTH * delta)
-			_look_yaw_rad = lerp_angle(_look_yaw_rad, raw_yaw, sm)
-			_look_pitch_rad = lerpf(_look_pitch_rad, raw_pitch, sm)
+			raw_yaw = atan2(-local_dir.x, -local_dir.z)
+			raw_pitch = asin(clampf(local_dir.y, -0.95, 0.95))
+			has_dir = true
+			if absf(raw_yaw) > deg_to_rad(MAX_TARGET_YAW_DEG):
+				allow_look = false
+
+	var target_w := 1.0 if allow_look else 0.0
+	var rate := WEIGHT_BLEND_IN if target_w > _look_weight else WEIGHT_BLEND_OUT
+	_look_weight = move_toward(_look_weight, target_w, delta * rate)
+
+	if allow_look and has_dir:
+		var sm := 1.0 - exp(-LOOK_SMOOTH * delta)
+		_look_yaw_rad = wrapf(lerp_angle(_look_yaw_rad, raw_yaw, sm), -PI, PI)
+		_look_pitch_rad = lerpf(_look_pitch_rad, raw_pitch, sm)
 	elif _look_weight <= MIN_WEIGHT:
 		_look_yaw_rad = 0.0
 		_look_pitch_rad = 0.0

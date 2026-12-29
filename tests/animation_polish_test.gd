@@ -28,6 +28,11 @@ func _physics_process(_delta: float) -> bool:
 	if not is_instance_valid(_anim):
 		return false
 	var model: Node3D = _anim.model
+	if _frame == 1:
+		var inv := _world.get_node("Player/Inventory") as Inventory
+		var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+		if baton_idx >= 0:
+			inv.quick_transfer(&"bag", baton_idx)
 	if _frame == 3:
 		_check(_anim._has_hit, "co clip hit_react trong model")
 		var shot: AnimationNodeOneShot = _anim._tree.tree_root.get_node(&"HitShot")

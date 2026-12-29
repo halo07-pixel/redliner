@@ -32,6 +32,8 @@ var _charge_bar: ProgressBar
 var _charge_fill: StyleBoxFlat
 var _cells: Array[Control] = []
 var _overlays: Array[ColorRect] = []
+var _asta_cell: Control
+var _asta_glow: ColorRect
 
 
 func _ready() -> void:
@@ -45,6 +47,8 @@ func _ready() -> void:
 		stamina.changed.connect(func(_c: float, _m: float) -> void: _refresh())
 	if combat and combat.has_signal(&"greatsword_charge_progress"):
 		combat.connect(&"greatsword_charge_progress", _on_charge_progress)
+	if skills and skills.has_signal(&"black_asta_changed"):
+		skills.connect(&"black_asta_changed", func(_active: bool) -> void: _refresh())
 	_refresh()
 
 
@@ -58,6 +62,14 @@ func _process(_delta: float) -> void:
 		_overlays[i].size.y = h
 		_overlays[i].position.y = CELL_SIZE.y - h
 		_cells[i].modulate.a = 1.0 if _is_usable(i) else DIM_ALPHA
+	if _asta_cell:
+		var active := skills != null and skills.is_black_asta()
+		var ready_asta := rage != null and rage.current >= GreatswordSkills.BLACK_ASTA_MIN_RAGE
+		_asta_cell.modulate.a = 1.0 if (active or ready_asta) else DIM_ALPHA
+		if _asta_glow:
+			_asta_glow.visible = active
+			if active:
+				_asta_glow.color.a = 0.38 + 0.24 * sin(float(Time.get_ticks_msec()) * 0.012)
 
 
 func _is_usable(i: int) -> bool:
@@ -67,7 +79,8 @@ func _is_usable(i: int) -> bool:
 
 
 func _build() -> void:
-	var width := CELL_SIZE.x * GreatswordSkills.SKILL_COUNT + CELL_GAP * (GreatswordSkills.SKILL_COUNT - 1)
+	var total_slots := GreatswordSkills.SKILL_COUNT + 1
+	var width := CELL_SIZE.x * total_slots + CELL_GAP * (total_slots - 1)
 	var total_h := CHARGE_HEIGHT + RAGE_GAP + RAGE_HEIGHT + RAGE_GAP + CELL_SIZE.y
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -width * 0.5
@@ -136,6 +149,40 @@ func _build() -> void:
 		var cell := _build_cell(i)
 		row.add_child(cell)
 		_cells.append(cell)
+	_asta_cell = _build_black_asta_cell()
+	row.add_child(_asta_cell)
+
+
+func _build_black_asta_cell() -> Control:
+	var cell := Control.new()
+	cell.custom_minimum_size = CELL_SIZE
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back := ColorRect.new()
+	back.color = Color(0.11, 0.03, 0.05, 0.84)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(back)
+	_asta_glow = ColorRect.new()
+	_asta_glow.color = Color(0.92, 0.08, 0.22, 0.45)
+	_asta_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_asta_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_asta_glow.visible = false
+	cell.add_child(_asta_glow)
+	var key := Label.new()
+	key.text = "E  (%d Nộ)" % int(GreatswordSkills.BLACK_ASTA_MIN_RAGE)
+	key.position = Vector2(6, 2)
+	key.add_theme_font_size_override("font_size", 11)
+	key.add_theme_color_override("font_color", Color(1.0, 0.42, 0.48))
+	cell.add_child(key)
+	var title := Label.new()
+	title.text = "Black Asta"
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.offset_top = 18.0
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", Color(0.98, 0.82, 0.86))
+	cell.add_child(title)
+	return cell
 
 
 func _build_cell(idx: int) -> Control:
@@ -198,3 +245,9 @@ func _refresh() -> void:
 		_rage_label.text = "Nộ %d / %d" % [int(rage.current), int(rage.max_rage)]
 	for i in _cells.size():
 		_cells[i].modulate.a = 1.0 if _is_usable(i) else DIM_ALPHA
+	if _asta_cell:
+		var active := skills != null and skills.is_black_asta()
+		var ready_asta := rage != null and rage.current >= GreatswordSkills.BLACK_ASTA_MIN_RAGE
+		_asta_cell.modulate.a = 1.0 if (active or ready_asta) else DIM_ALPHA
+		if _asta_glow:
+			_asta_glow.visible = active

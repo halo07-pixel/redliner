@@ -61,6 +61,8 @@ func _test_skills_and_hud() -> void:
 	var gs_hud: Control = _player.get_node("UI/GreatswordHud")
 	var skill_hud: Control = _player.get_node("UI/SkillBarHud")
 	var sword: ItemData = load("res://data/items/greatsword.tres")
+	inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+	await _frames(5)
 
 	_check(not gs_hud.visible and skill_hud.visible, "Cầm gậy: ẩn GreatswordHud, hiện SkillBarHud")
 	_check(not skills.try_use(GreatswordSkills.SkillId.WHIRLWIND), "Cầm gậy: không dùng được kỹ năng đại kiếm")

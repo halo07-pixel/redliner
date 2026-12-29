@@ -54,6 +54,8 @@ func _run() -> void:
 	var stamina: Stamina = _player.get_node("Stamina")
 	var inventory: Inventory = _player.get_node("Inventory")
 	var sword: ItemData = load("res://data/items/greatsword.tres")
+	inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+	await _frames(5)
 	_check(stamina.max_stamina == 100.0, "thể lực mặc định 100")
 
 	var plain: Array = await _dash()

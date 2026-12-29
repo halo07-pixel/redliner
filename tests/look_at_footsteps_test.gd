@@ -54,10 +54,13 @@ func _run() -> void:
 	var inventory := _player.get_node("Inventory") as Inventory
 	var combat_audio := _player.get_node("CombatAudio") as CombatAudio
 	var sword: ItemData = load("res://data/items/greatsword.tres")
+	inventory.quick_transfer(&"bag", inventory.bag.find(load("res://data/items/baton.tres")))
+	await _frames(10)
 	var look_mod := _player.find_child("LookAtModifier", true, false) as LookAtModifier
 
-	_check(combat_audio.get("_footstep_light") != null and combat_audio.get("_footstep_heavy") != null,
-		"CombatAudio khởi tạo sẵn _footstep_light & _footstep_heavy")
+	_check(combat_audio.get("_footsteps_light") is Array and combat_audio.get("_footsteps_light").size() == 4 \
+		and combat_audio.get("_footsteps_heavy") is Array and combat_audio.get("_footsteps_heavy").size() == 4,
+		"CombatAudio khởi tạo sẵn 4 biến thể _footsteps_light & _footsteps_heavy")
 	_check(look_mod != null, "LookAtRig đã gắn LookAtModifier vào Skeleton3D")
 
 	# 1) Look-At khi khóa mục tiêu ở bên phải (+X, hơi trước -Z).
@@ -122,6 +125,9 @@ func _run() -> void:
 	# 3) Đại kiếm: Look-At hạ weight khi đang vung đòn + Call Method weapon_scraped khi Slide-Brake.
 	_check(inventory.quick_transfer(&"bag", inventory.bag.find(sword)), "Trang bị được đại kiếm")
 	await _frames(15)
+	_player.global_position = Vector3(0.0, 0.1, 8.0)
+	_player.velocity = Vector3.ZERO
+	_player.get_node("Body").rotation.y = 0.0
 	boss.global_position = Vector3(5.0, 0.1, 3.0)
 	lock_on.target = boss
 	_player.set_lock_target(boss)

@@ -44,6 +44,10 @@ func _run_checks() -> void:
 	var director := world.get_node("ArenaDirector") as ArenaDirector
 	director.set_boss_ai_enabled(false)
 	var player := director.player as CharacterBody3D
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	var flight := player.get_node("Flight") as FlightController
 	var mana := player.get_node("Mana") as Mana
 	var p_health := player.get_node("Health") as Health

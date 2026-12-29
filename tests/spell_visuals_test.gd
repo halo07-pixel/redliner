@@ -20,6 +20,10 @@ func _initialize() -> void:
 func _test_spell_rig_layers_and_air() -> void:
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(4)
 
 	var rig := player.get_node("SpellRig") as SpellRig
@@ -127,6 +131,10 @@ func _test_elemental_cast_rig_and_air_grounding() -> void:
 
 	var player := load("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	root.add_child(player)
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	await _frames(4)
 
 	var cast_rig := player.get_node_or_null("ElementalCastRig") as ElementalCastRig

@@ -15,22 +15,22 @@ const BONES := {
 	"UpperArm_R": [0.135, 0.27, 0.05, 3.2],
 	"LowerArm_L": [0.125, 0.25, 0.045, 2.2],
 	"LowerArm_R": [0.125, 0.25, 0.045, 2.2],
-	"Hand_L": [0.05, 0.12, 0.04, 1.2],
-	"Hand_R": [0.05, 0.12, 0.04, 1.2],
+	"Hand_L": [0.05, 0.12, 0.04, 2.2],
+	"Hand_R": [0.05, 0.12, 0.04, 2.2],
 	"UpperLeg_L": [0.215, 0.43, 0.075, 7.5],
 	"UpperLeg_R": [0.215, 0.43, 0.075, 7.5],
 	"LowerLeg_L": [0.205, 0.41, 0.06, 4.0],
 	"LowerLeg_R": [0.205, 0.41, 0.06, 4.0],
-	"Foot_L": [0.055, 0.20, 0.04, 1.5],
-	"Foot_R": [0.055, 0.20, 0.04, 1.5],
+	"Foot_L": [0.055, 0.20, 0.04, 2.4],
+	"Foot_R": [0.055, 0.20, 0.04, 2.4],
 }
 ## Lớp va chạm: 2 = xương ragdoll; đụng thế giới (1), mặt đất (16), mảnh đá (64) — không đụng PlayerBody (8).
 const LAYER_BONES := 2
 const LAYER_WORLD := 1 | 16 | 64
 const BONE_LINEAR_DAMP := 1.0
-const BONE_ANGULAR_DAMP := 4.5
+const BONE_ANGULAR_DAMP := 9.0
 const BONE_FRICTION := 0.85
-const BONE_BOUNCE := 0.05
+const BONE_BOUNCE := 0.0
 const ANGULAR_SPEED_WEIGHT := 0.15
 const HIT_IMPULSE_FALLOFF := 0.65
 const NON_PHYSICAL_ARM_BONES: Array[StringName] = [
@@ -49,8 +49,8 @@ const JOINT_LIMITS := {
 	"UpperArm_R": {"x": [-45.0, 135.0], "y": [-45.0, 45.0], "z": [-20.0, 85.0]},
 	"LowerArm_L": {"x": [0.0, 135.0], "y": [-5.0, 5.0], "z": [-5.0, 5.0]},
 	"LowerArm_R": {"x": [0.0, 135.0], "y": [-5.0, 5.0], "z": [-5.0, 5.0]},
-	"Hand_L": {"x": [-45.0, 45.0], "y": [-15.0, 15.0], "z": [-25.0, 25.0]},
-	"Hand_R": {"x": [-45.0, 45.0], "y": [-15.0, 15.0], "z": [-25.0, 25.0]},
+	"Hand_L": {"x": [-35.0, 35.0], "y": [-8.0, 8.0], "z": [-20.0, 20.0]},
+	"Hand_R": {"x": [-35.0, 35.0], "y": [-8.0, 8.0], "z": [-20.0, 20.0]},
 	"UpperLeg_L": {"x": [-30.0, 105.0], "y": [-25.0, 25.0], "z": [-45.0, 15.0]},
 	"UpperLeg_R": {"x": [-30.0, 105.0], "y": [-25.0, 25.0], "z": [-15.0, 45.0]},
 	"LowerLeg_L": {"x": [-130.0, 0.0], "y": [-4.0, 4.0], "z": [-4.0, 4.0]},
@@ -169,13 +169,10 @@ func get_lying_yaw() -> float:
 	return atan2(dir.x, dir.z)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not _active:
 		return
-	var now := get_hips_position()
-	var hips_speed := (now - _prev_hips).length() / maxf(delta, 0.0001)
-	_prev_hips = now
-	var max_bone_speed := hips_speed
+	var max_bone_speed := 0.0
 	for bone in _bones:
 		var bone_speed := bone.linear_velocity.length() + bone.angular_velocity.length() * ANGULAR_SPEED_WEIGHT
 		max_bone_speed = maxf(max_bone_speed, bone_speed)

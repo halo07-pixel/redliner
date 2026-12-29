@@ -53,6 +53,8 @@
 [ext_resource type="Script" path="res://scripts/fx/flight_audio.gd" id="61_flightaudio"]
 [ext_resource type="Script" path="res://scripts/flight/flight_pose_rig.gd" id="62_flightpose"]
 [ext_resource type="Script" path="res://scripts/anim/look_at_rig.gd" id="97_lookatrig"]
+[ext_resource type="Script" path="res://scripts/anim/sword_weight_rig.gd" id="98_swordweight"]
+[ext_resource type="Script" path="res://scripts/fx/black_asta_aura.gd" id="99_blackwing"]
 [ext_resource type="Script" path="res://scripts/player/idle_breathing_rig.gd" id="74_breathrig"]
 [ext_resource type="Script" path="res://scripts/spell/air_cast_rig.gd" id="63_aircast"]
 [ext_resource type="Script" path="res://scripts/fx/flight_ground_fx.gd" id="64_groundfx"]
@@ -137,8 +139,8 @@ model = NodePath("../Body/Model")
 [node name="Inventory" type="Node" parent="." node_paths=PackedStringArray("attachments")]
 script = ExtResource("12_inv")
 attachments = NodePath("../Attachments")
-worn_items = [ExtResource("17_pack"), ExtResource("15_baton")]
-starting_items = [ExtResource("16_flash"), ExtResource("18_hat"), ExtResource("90_gsword")]
+worn_items = [ExtResource("17_pack"), ExtResource("90_gsword")]
+starting_items = [ExtResource("16_flash"), ExtResource("18_hat"), ExtResource("15_baton")]
 
 [node name="Loadout" type="Node" parent="." node_paths=PackedStringArray("inventory")]
 script = ExtResource("35_loadout")
@@ -253,6 +255,13 @@ pivot = NodePath("../Body")
 caster = NodePath("../Spell")
 flight = NodePath("../Flight")
 
+[node name="SwordWeightRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "combat")]
+script = ExtResource("98_swordweight")
+model = NodePath("../Body/Model")
+character = NodePath("..")
+pivot = NodePath("../Body")
+combat = NodePath("../Combat")
+
 [node name="LookAtRig" type="Node" parent="." node_paths=PackedStringArray("model", "character", "pivot", "lock_on", "combat")]
 script = ExtResource("97_lookatrig")
 model = NodePath("../Body/Model")
@@ -260,6 +269,14 @@ character = NodePath("..")
 pivot = NodePath("../Body")
 lock_on = NodePath("../LockOn")
 combat = NodePath("../Combat")
+
+[node name="BlackAstaAura" type="Node" parent="." node_paths=PackedStringArray("model", "character", "rage", "combat", "skills")]
+script = ExtResource("99_blackwing")
+model = NodePath("../Body/Model")
+character = NodePath("..")
+rage = NodePath("../Rage")
+combat = NodePath("../Combat")
+skills = NodePath("../GreatswordSkills")
 
 [node name="AirCastRig" type="Node" parent="." node_paths=PackedStringArray("model", "caster")]
 script = ExtResource("63_aircast")

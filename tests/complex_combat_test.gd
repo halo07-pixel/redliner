@@ -41,6 +41,10 @@ func _initialize() -> void:
 	director.set_boss_ai_enabled(false)
 
 	var player := director.player as CharacterBody3D
+	var inv := player.get_node("Inventory") as Inventory
+	var baton_idx: int = inv.bag.find(load("res://data/items/baton.tres"))
+	if baton_idx >= 0:
+		inv.quick_transfer(&"bag", baton_idx)
 	var boss := director.boss as Boss
 	var combat := player.get_node("Combat") as PlayerCombat
 	var barrier := player.get_node("Barrier") as Barrier
