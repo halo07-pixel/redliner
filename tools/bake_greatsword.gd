@@ -6,6 +6,8 @@ extends SceneTree
 const OUT := "res://data/anim/greatsword.tres"
 const BAKE_FPS := 30.0
 const RUN_T := 0.6
+const BUFF_T := 1.0
+const SWORD_LAG := 0.12  # phần chu kỳ bước mà kiếm trễ sau hông
 const RUN_SPEED := 5.0  # khớp Player.walk_speed; chạy nhanh hơn thì Animator tăng tốc clip
 const WALK_T := 0.80  # 24 khung @ 30 FPS, đồng bộ pha trong BlendSpace2D
 const WALK_DUTY := 0.55
@@ -350,16 +352,39 @@ func walk(ph: float) -> Dictionary:
 	var bob := -cos(2.0 * TAU * (ph - WALK_DUTY * 0.5))
 	var c := cos(TAU * ph)
 	var s := sin(TAU * ph)
-	return {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
+	# Kiếm và cổ tay trễ sau nhịp hông một đoạn để không cứng theo thân.
+	var cl := cos(TAU * (ph - SWORD_LAG))
+	var sl := sin(TAU * (ph - SWORD_LAG))
+	var bl := -cos(2.0 * TAU * (ph - SWORD_LAG - WALK_DUTY * 0.5))
+	var pose := {"fr": r[0], "frp": r[1], "fl": l[0], "flp": l[1],
 		"krp": Vector3(0.16, 0, -0.98), "klp": Vector3(-0.16, 0, -0.98),
 		"hips": Vector3(0.022 * s, -0.09 + 0.015 * bob, 0.0), "lean": -0.18,
 		"hyaw": -14.0 + 6.0 * c, "cyaw": -20.0 - 7.0 * c,
-		"grip": Vector3(0.24, 1.43 + 0.015 * bob + 0.008 * s, -0.08 + 0.014 * c),
-		"dir": Vector3(0.24, 0.42 + 0.018 * bob, 0.87).normalized(),
+		"grip": Vector3(0.24 + 0.008 * sl, 1.43 + 0.020 * bl, -0.08 + 0.022 * cl),
+		"dir": Vector3(0.24 + 0.050 * sl, 0.42 + 0.055 * bl, 0.87).normalized(),
 		"rpole": Vector3(0.85, -0.25, 0.30),
 		"lhand": Vector3(-0.28, 0.96 + 0.012 * bob, -0.06 - 0.12 * c),
 		"ldir": Vector3(-0.12, -0.86, -0.49 - 0.08 * c),
 		"lpole": Vector3(-0.75, -0.35, 0.50)}
+	return with_lag(pose, 2.5 * s, 2.5 * sl, 2.0 * bl)
+
+
+## Bật trạng thái kiếm (xem materials/sss.mp4): kiếm đưa chéo trước ngực, tay trái vuốt dọc lưỡi.
+## Chỉ thân trên được phát (bone mask trong PlayerAnimation), chân giữ nhịp đi.
+func buff(t: float) -> Dictionary:
+	var u := t / BUFF_T
+	var w := smooth(u / 0.28) * (1.0 - smooth((u - 0.76) / 0.24))
+	var along := smooth((u - 0.28) / 0.45)
+	var p := stance()
+	var dir: Vector3 = (p.dir as Vector3).slerp(Vector3(-0.60, 0.50, -0.62).normalized(), w)
+	var grip: Vector3 = (p.grip as Vector3).lerp(Vector3(0.18, 1.14, -0.34), w)
+	var lhand: Vector3 = grip + dir * lerpf(0.16, 0.62, along) + Vector3(0.0, -0.05, 0.0)
+	p.grip = grip
+	p.dir = dir
+	p.lhand = (p.lhand as Vector3).lerp(lhand, w)
+	p.ldir = (p.ldir as Vector3).slerp(Vector3(0.45, 0.30, -0.84).normalized(), w)
+	p.cyaw = lerpf(p.cyaw, -10.0, w)
+	return p
 
 
 ## Bước lùi giữ kiếm chéo trước/vai, trọng tâm hạ thấp.
@@ -953,6 +978,7 @@ func _run() -> void:
 	lib.add_animation(&"guard", bake(1.2, true, guard))
 	lib.add_animation(&"charge_hold", bake(1.2, true, func(t: float) -> Dictionary: return charge_hold(t), true))
 	lib.add_animation(&"walk", bake(WALK_T, true, func(t: float) -> Dictionary: return walk(t / WALK_T)))
+	lib.add_animation(&"buff", bake(BUFF_T, false, buff))
 	lib.add_animation(&"walk_back", bake(WALK_T, true, func(t: float) -> Dictionary: return walk_back(t / WALK_T)))
 	lib.add_animation(&"strafe_left", bake(WALK_T, true, func(t: float) -> Dictionary: return strafe(t / WALK_T, -1.0)))
 	lib.add_animation(&"strafe_right", bake(WALK_T, true, func(t: float) -> Dictionary: return strafe(t / WALK_T, 1.0)))

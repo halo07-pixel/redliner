@@ -41,6 +41,8 @@ const SCRAPE_EVENT_DEBOUNCE := 0.10
 @export var lean_accel: float = 0.008
 @export var lean_turn: float = 0.012
 @export var lean_smoothing: float = 8.0
+## Trần nghiêng dọc thêm (rad) khi cầm đại kiếm.
+@export var heavy_lean_max: float = 0.08
 ## Bay: chúi người tối đa khi lao tới, nghiêng tối đa khi đi ngang (rad), ứng với tốc độ này (m/s).
 @export var flight_pitch_max: float = 0.436
 @export var flight_roll_max: float = 0.262
@@ -79,7 +81,9 @@ const HEAVY_DASH_SHOTS: Array[String] = [
 ]
 const HEAVY_SKILL_SHOTS: Array[String] = ["SpinShot", "ThrustShot"]
 const TRANSITION_SHOTS: Array[String] = ["RunStartShot", "Pivot180Shot", "HardStopShot", "LandHeavyShot"]
-const HEAVY_TRANSITION_SHOTS: Array[String] = ["HeavyRunStartShot", "HeavyPivot180Shot", "HeavyHardStopShot", "HeavyLandHeavyShot"]
+const HEAVY_TRANSITION_SHOTS: Array[String] = ["HeavyBuffShot", "HeavyRunStartShot", "HeavyPivot180Shot", "HeavyHardStopShot", "HeavyLandHeavyShot"]
+## OneShot đại kiếm chỉ đè từ cột sống trở lên: chân vẫn bước theo Move/HeavyMove.
+const HEAVY_UPPER_SHOTS: Array[String] = ["HeavyBuffShot", "HeavyRunStartShot"]
 const SETTLE_IDLE_DELAY := 0.12
 const SETTLE_COOLDOWN := 1.2
 const HEAVY_RUSH_SPEED := 11.5
@@ -351,6 +355,7 @@ func _build_tree() -> void:
 		var entries: Array = [
 			["Settle", &"gs/settle", 0.08, 0.14],
 			["HeavyRunStart", &"gs/run_start", 0.05, 0.12],
+			["HeavyBuff", &"gs/buff", 0.12, 0.2],
 			["HeavyPivot180", &"gs/pivot_180", 0.04, 0.10],
 			["HeavyHardStop", &"gs/hard_stop", 0.05, 0.12],
 			["HeavyLandHeavy", &"gs/land_heavy", 0.04, 0.14],
@@ -375,6 +380,8 @@ func _build_tree() -> void:
 			shot.fadeout_time = float(entry[3])
 			var shot_name := StringName(String(entry[0]) + "Shot")
 			var clip_node := StringName(String(entry[0]) + "_clip")
+			if HEAVY_UPPER_SHOTS.has(String(shot_name)):
+				_filter_upper_body(shot, entry[1])
 			var source: AnimationNode = _clip(entry[1])
 			if HEAVY_SWING_SHOTS.has(String(shot_name)):
 				source = _with_time_scale(source)  # lấy đà nhanh: set_swing_rate
@@ -417,16 +424,20 @@ func _build_spell_machine() -> AnimationNodeStateMachine:
 ## OneShot đè clip đánh lên thân trên (cùng bộ lọc xương với phép), chân vẫn đi/chạy.
 func _build_attack_oneshot(clip_name: StringName) -> AnimationNodeOneShot:
 	var shot := AnimationNodeOneShot.new()
-	shot.filter_enabled = true
 	shot.fadein_time = 0.06
 	shot.fadeout_time = 0.15
+	_filter_upper_body(shot, clip_name)
+	return shot
+
+
+## Bone mask từ cột sống trở lên (cột sống, đầu, tay).
+func _filter_upper_body(node: AnimationNode, clip_name: StringName) -> void:
+	node.filter_enabled = true
 	var clip := _anim_player.get_animation(clip_name)
 	for i in clip.get_track_count():
 		var path := clip.track_get_path(i)
-		var bone := String(path).get_slice(":", 1)
-		if bone.get_slice("_", 0) in SPELL_BONES:
-			shot.set_filter_path(path, true)
-	return shot
+		if String(path).get_slice(":", 1).get_slice("_", 0) in SPELL_BONES:
+			node.set_filter_path(path, true)
 
 
 ## Blend chỉ ghi đè xương thân trên (cột sống, đầu, tay): đầu vào 0 = đang đi/đứng, 1 = tư thế phép.
@@ -704,8 +715,11 @@ func _update_lean(speed: float, delta: float) -> void:
 	var target_pitch := 0.22 if (_roll_left > 0.0 and _roll_backward) else (
 		-lean_forward * clampf(speed / 8.0, 0.0, 1.0)
 		- clampf(accel * lean_accel, -0.12, 0.12) if on_floor else 0.0)
-	if _heavy and on_floor or _heavy and _roll_left > 0.0:
-		target_pitch = 0.0  # clip đại kiếm đã có độ chúi người
+	if _heavy and _roll_left > 0.0:
+		target_pitch = 0.0
+	elif _heavy and on_floor:
+		# Clip đại kiếm đã có độ chúi người: chỉ nghiêng thêm theo tăng tốc / phanh.
+		target_pitch = -clampf(accel * lean_accel, -heavy_lean_max, heavy_lean_max)
 	var target_roll := clampf(_yaw_rate * lean_turn, -0.2, 0.2) if on_floor else 0.0
 	if _flying:
 		var local := pivot.global_basis.inverse() * character.velocity
@@ -905,6 +919,16 @@ func on_greatsword_skill_cancelled() -> void:
 	for shot_name in HEAVY_SKILL_SHOTS:
 		if bool(_tree.get("parameters/%s/active" % shot_name)):
 			_tree.set("parameters/%s/request" % shot_name, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+
+## Nối với `black_asta_changed` của GreatswordSkills: đưa kiếm ra trước ngực, chân vẫn bước.
+func on_black_asta_changed(active: bool) -> void:
+	if not active or not _has_heavy or not _heavy or _tree == null or not _tree.active or _down:
+		return
+	if _is_combat_swinging() or _guarding or _gs_charging:
+		return
+	_abort_settle()
+	_tree.set("parameters/HeavyBuffShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 ## Nối với `guard_changed` của SwordGuard.

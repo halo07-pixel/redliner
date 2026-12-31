@@ -762,6 +762,7 @@ body = NodePath("../Body")
 [connection signal="opened" from="UI/InventoryUI" to="SwordGuard" method="set_blocked"]
 [connection signal="greatsword_charge_changed" from="Combat" to="." method="set_gs_charging"]
 [connection signal="greatsword_charge_changed" from="Combat" to="Animator" method="set_gs_charging"]
+[connection signal="black_asta_changed" from="GreatswordSkills" to="Animator" method="on_black_asta_changed"]
 [connection signal="skill_used" from="GreatswordSkills" to="Animator" method="on_greatsword_skill_used"]
 [connection signal="skill_cancelled" from="GreatswordSkills" to="Animator" method="on_greatsword_skill_cancelled"]
 [connection signal="rolled" from="." to="GreatswordSkills" method="cancel"]

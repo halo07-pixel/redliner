@@ -17,11 +17,23 @@ const AIM_MIN_DISTANCE := 1.2
 const AIM_SMOOTH := 12.0
 const HIDE_TARGET_BELOW := 0.75
 const SHOW_TARGET_ABOVE := 0.85
+## Trễ bám tối đa (m): nhanh cỡ lướt/bay cũng không để nhân vật trôi khỏi khung.
+const MAX_LAG_XZ := 0.6
+const MAX_LAG_Y := 0.5
+## Lệch quá mức này (dịch chuyển tức thời, hồi sinh) thì nhảy thẳng tới.
+const SNAP_DISTANCE := 4.0
 
 @export var mouse_sensitivity: float = 0.003
 @export var follow_height: float = 1.5
 ## Tốc độ camera trượt tới độ cao mới (khi ngồi/đứng).
 @export var height_smoothing: float = 10.0
+## Độ bám theo nhân vật (1/s): càng lớn càng ít trễ.
+@export var pos_lag: float = 14.0
+@export var pos_lag_vertical: float = 12.0
+## Nhìn trước theo hướng chạy: giây vận tốc và trần (m). Tắt khi khóa mục tiêu hoặc ngắm.
+@export var look_ahead_time: float = 0.06
+@export var look_ahead_max: float = 0.35
+@export var look_ahead_smoothing: float = 4.0
 @export var min_pitch: float = -1.2
 @export var max_pitch: float = 0.3
 ## Khi bay được ngẩng cao hơn; rời bay thì trượt về `max_pitch` với tốc độ `pitch_return_speed` (rad/s).
@@ -79,6 +91,9 @@ var _zoom_tween: Tween
 var _tilt_tween: Tween
 var _shoulder_tween: Tween
 var _target_model: Node3D
+var _follow_pos := Vector3.INF
+var _last_target_pos := Vector3.ZERO
+var _look_ahead := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -246,12 +261,32 @@ func set_follow_height(height: float) -> void:
 	_target_height = height
 
 
+## Điểm bám có trễ nhẹ (XZ và Y tách riêng), cộng phần nhìn trước.
+func _follow(target_pos: Vector3, delta: float) -> Vector3:
+	if not _follow_pos.is_finite() or _follow_pos.distance_to(target_pos) > SNAP_DISTANCE:
+		_follow_pos = target_pos
+		_last_target_pos = target_pos
+		_look_ahead = Vector3.ZERO
+	var velocity := (target_pos - _last_target_pos) / maxf(delta, 0.0001)
+	_last_target_pos = target_pos
+	var keep := exp(-pos_lag * delta)
+	var lag := Vector2(_follow_pos.x - target_pos.x, _follow_pos.z - target_pos.z) * keep
+	lag = lag.limit_length(MAX_LAG_XZ)
+	var lag_y := clampf((_follow_pos.y - target_pos.y) * exp(-pos_lag_vertical * delta), -MAX_LAG_Y, MAX_LAG_Y)
+	_follow_pos = target_pos + Vector3(lag.x, lag_y, lag.y)
+	var ahead := Vector3.ZERO
+	if not _is_locked() and not _aiming and not _flying:
+		ahead = (Vector3(velocity.x, 0.0, velocity.z) * look_ahead_time).limit_length(look_ahead_max)
+	_look_ahead = _look_ahead.lerp(ahead, 1.0 - exp(-look_ahead_smoothing * delta))
+	return _follow_pos + _look_ahead
+
+
 func _process(delta: float) -> void:
 	follow_height = lerpf(follow_height, _target_height, 1.0 - exp(-height_smoothing * delta))
 	var target := get_parent() as Node3D
 	if target:
 		var target_pos := target.get_global_transform_interpolated().origin if target.is_inside_tree() else target.global_position
-		global_position = target_pos + Vector3(0.0, follow_height - height_drop, 0.0)
+		global_position = _follow(target_pos, delta) + Vector3(0.0, follow_height - height_drop, 0.0)
 	if _is_locked():
 		var lock_pos := lock_point_of(_lock_target)
 		if _lock_target.is_inside_tree():

@@ -73,6 +73,10 @@ signal flight_wall_impacted(world_pos: Vector3, normal: Vector3, impact_speed: f
 @export var knockback_drag: float = 5.0
 @export var knockback_stun_time: float = 0.22
 @export var turn_speed: float = 12.0
+## Xoay người khi chạy hết tốc (chạy bứt): chậm hơn để có bán kính cua.
+@export var run_turn_speed: float = 5.0
+## Đáp ứng tốc độ trên sàn (1/s): x khởi hành, y giữ đà, z phanh, w đổi hướng (xem GroundMotion).
+@export var ground_response := Vector4(10.0, 8.0, 16.0, 9.0)
 ## Tốc độ rơi tối thiểu để tính là "tiếp đất" (bước xuống bậc thấp không tính).
 @export var landing_min_speed: float = 4.0
 @export var aim_turn_speed: float = 14.0
@@ -588,27 +592,27 @@ func _process_normal(delta: float) -> void:
 
 	var horiz := Vector2(velocity.x, velocity.z)
 	var target_horiz := Vector2(target.x, target.z)
-	var rate: float
+	var strafing := _aiming or _casting or _guarding or _gs_charging or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001))
 	if _knockback_stun_left > 0.0:
-		rate = knockback_drag
-	elif is_on_floor():
-		rate = acceleration if target_horiz.length_squared() > 0.0001 else deceleration
-		if _rushing:
-			rate = rush_acceleration
+		horiz = horiz.move_toward(target_horiz, knockback_drag * delta)
+	elif not is_on_floor():
+		var air_rate := air_acceleration if target_horiz.length_squared() > 0.0001 else air_deceleration
+		horiz = horiz.move_toward(target_horiz, air_rate * delta)
 	else:
-		rate = air_acceleration if target_horiz.length_squared() > 0.0001 else air_deceleration
-	horiz = horiz.move_toward(target_horiz, rate * delta)
+		var fwd := Vector2.ZERO if strafing else Vector2(-_body.global_basis.z.x, -_body.global_basis.z.z)
+		horiz = GroundMotion.ground_velocity(horiz, target_horiz, fwd, walk_speed, rush_speed, ground_response, delta)
 	velocity.x = horiz.x
 	velocity.z = horiz.y
 
 	if _cast_face_lock:
 		pass  # đang bắn phép: giữ nguyên hướng mặt
-	elif _aiming or _casting or _guarding or _gs_charging or (_locked and not (_heavy_weapon and direction.length_squared() > 0.0001)):
+	elif strafing:
 		# Ngắm / khóa mục tiêu / nạp phép: luôn quay mặt theo camera, nên có thể đi ngang/lùi (strafe).
 		_body.rotation.y = lerp_angle(_body.rotation.y, _camera_yaw, 1.0 - exp(-aim_turn_speed * delta))
 	elif _heavy_land_lock_left <= 0.0 and direction.length_squared() > 0.0001:
 		var target_angle := atan2(-direction.x, -direction.z)
-		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-turn_speed * delta))
+		_body.rotation.y = lerp_angle(_body.rotation.y, target_angle, 1.0 - exp(-lerpf(turn_speed, run_turn_speed,
+				GroundMotion.run_factor(horiz.length(), walk_speed, rush_speed)) * delta))
 
 
 func _process_down(delta: float) -> void:
