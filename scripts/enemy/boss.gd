@@ -90,7 +90,7 @@ var _scale_ratio: float = 1.0
 var _pads: Array[BossPad] = []
 var _telegraph: Telegraph
 var _overlay: StandardMaterial3D
-var _flash_overlay: StandardMaterial3D
+var _flash_overlay: ShaderMaterial
 var _chill_overlay: StandardMaterial3D
 var _glow_amount: float = 0.0
 var base_overlay: Material  ## lớp phủ khi không lóe/không báo đòn (viền của Boss hợp thể)
@@ -158,10 +158,8 @@ func _ready() -> void:
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_overlay.albedo_color = Color(glow_color.r, glow_color.g, glow_color.b, 0.0)
-	_flash_overlay = StandardMaterial3D.new()
-	_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
+	_flash_overlay = ShaderMaterial.new()
+	_flash_overlay.shader = preload("res://shaders/hit_flash.gdshader")
 	_chill_overlay = StandardMaterial3D.new()
 	_chill_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_chill_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -247,7 +245,7 @@ func danger_color() -> Color:
 
 
 func _physics_process(delta: float) -> void:
-	var was_stopped := _hit_stop.left > 0.0
+	var was_stopped := _hit_stop.active()
 	var step_delta := _hit_stop.step(delta, model)
 	if was_stopped:
 		_sync_hit_stop_anim()
@@ -304,21 +302,29 @@ func apply_hit_stop(duration: float, scale: float = 0.05) -> void:
 	_sync_hit_stop_anim()
 
 
+## Làm chậm Boss một lúc (né hoàn hảo): đòn đang ra, di chuyển và hồi chiêu đều chậm theo.
+func apply_slow(duration: float, scale: float) -> void:
+	if _state == State.DEAD:
+		return
+	_hit_stop.slow(duration, scale)
+	_sync_hit_stop_anim()
+
+
 func _sync_hit_stop_anim() -> void:
 	if _anim:
 		var base_speed := _time_scale * tactics.windup_factor if _state == State.ATTACK else 1.0
-		_anim.speed_scale = base_speed * (_hit_stop.scale if _hit_stop.left > 0.0 else 1.0)
+		_anim.speed_scale = base_speed * _hit_stop.current_scale()
 
 
 func _move_with_hit_stop() -> void:
-	if _hit_stop.left <= 0.0:
+	if not _hit_stop.active():
 		var wish := velocity
 		move_and_slide()
 		if _state == State.CHASE:
 			_step_up(wish)
 		return
 	var saved_vel := velocity
-	velocity *= _hit_stop.scale
+	velocity *= _hit_stop.current_scale()
 	move_and_slide()
 	velocity = saved_vel
 
@@ -1286,7 +1292,7 @@ func _set_glow(amount: float) -> void:
 func _refresh_overlay() -> void:
 	var overlay: Material = null
 	if flash_amount > 0.02 and _flash_overlay:
-		_flash_overlay.albedo_color.a = 0.65 * clampf(flash_amount, 0.0, 1.0)
+		_flash_overlay.set_shader_parameter(&"amount", clampf(flash_amount, 0.0, 1.0))
 		overlay = _flash_overlay
 	elif _glow_amount > 0.02:
 		overlay = _overlay

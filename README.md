@@ -22,7 +22,7 @@ Bản trắng cũ nằm ở commit `b7dfeeb` trong lịch sử git (`git checkou
 | Shift | Chạy nhanh |
 | Space | Nhảy; bấm đôi (0.25 s) khi đang trên không để bật Phong Thăng (tốn 10 mana) |
 | Ctrl (giữ / bấm đôi) | Ngồi (trên đất); hạ độ cao & chạm sàn để đáp, hoặc bấm đôi giữa trời để tắt Phong Thăng |
-| Q | Lăn né (trên đất) / Lướt đệm vòng phép, giữ Q tăng tốc khi bay Phong Thăng |
+| Q | Lăn né (trên đất) / Lướt đệm vòng phép, giữ Q tăng tốc khi bay Phong Thăng. Lăn sát lúc đòn Boss tới = né hoàn hảo (Boss chậm lại, +20 Nộ) |
 | Chuột giữa | Khóa / nhả mục tiêu (boss): camera bám theo, nhân vật quay mặt về mục tiêu, đi ngang |
 | Chuột trái | Khi chưa chọn phép: nhấn nhả đánh combo 3 đòn, giữ (`>= 0.28 s`) đập nặng đẩy đá/phản đạn, bấm trên không hoặc khi bay `Phong Thăng` để Đâm đáp (`Air Plunge`), bấm ngay sau Đỡ chuẩn (`F -> LMB`) để Phản kích tức thì (`Parry Riposte`). Khi đã chọn ô phép 1–5: giữ nạp 3 cấp và nhả để bắn (`Vạn Pháp Trận` / `Lôi Đình`: nhả vào chờ ngắm, bấm lại để xả) |
 | 1 2 3 4 5 | Chọn / bỏ chọn ô phép trên thanh phép (cần mặc gậy `enables_casting`; bấm lại cùng số để về đánh gậy). Ô 1: Pháp Trận Xung Kích, ô 2: Vạn Pháp Trận, ô 3–5: các phép nguyên tố |

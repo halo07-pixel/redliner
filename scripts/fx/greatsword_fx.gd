@@ -8,10 +8,10 @@ signal whoosh(step: int)
 
 const SOCKET := &"Socket_HandRight"
 const BLADE_BASE := 0.35  # m tính từ socket, dọc lưỡi (khớp scenes/items/greatsword.tscn)
-const BLADE_TIP := 1.6
+const BLADE_TIP := 1.75  # vệt dài hơn lưỡi thật một chút để nối vào cung chém
 const TRAIL_LEAD := 0.07  # vệt bắt đầu trước lúc chạm
 const TRAIL_END: Array[float] = [0.46, 0.46, 0.60, 0.55, 0.48, 0.46, 0.45]  # thôi nhả vệt (s từ lúc bấm)
-const TRAIL_LIFE: Array[float] = [0.12, 0.12, 0.18, 0.18, 0.16, 0.16, 0.15]
+const TRAIL_LIFE: Array[float] = [0.16, 0.16, 0.22, 0.22, 0.2, 0.2, 0.18]
 const BRAKE_SPARK_COUNT := 20
 const BRAKE_SPARK_LIFE := 0.30
 const BRAKE_DUST_COUNT := 10
@@ -33,8 +33,6 @@ const LIGHT_STOP_TIME := 0.045
 const LIGHT_STOP_SCALE := 0.12
 const TRAIL_SHADER := preload("res://shaders/greatsword_trail.gdshader")
 const WAVE_SHADER := preload("res://shaders/black_divider_shell.gdshader")
-const COLOR_HOT := Color(0.95, 0.12, 0.24)
-const COLOR_BODY := Color(0.08, 0.02, 0.05)
 
 @export var combat: PlayerCombat
 @export var sword_guard: SwordGuard
@@ -456,7 +454,7 @@ func _process(delta: float) -> void:
 
 
 func _advance(delta: float) -> void:
-	_time += delta
+	_time += delta * (combat.swing_rate() if combat else 1.0)
 	var s_idx := clampi(_step, 0, TRAIL_END.size() - 1)
 	var contact: float = combat.gs_contact_time() if combat else 0.30
 	if not _whooshed and _time >= contact - WHOOSH_LEAD:
@@ -491,19 +489,19 @@ func _rebuild() -> void:
 			var dir: Vector3 = (a.dir as Vector3).slerp(b.dir, w)
 			var fade := pow(clampf(1.0 - lerpf(a.age / a.life, b.age / b.life, w), 0.0, 1.0), 1.5)
 			mids.append([base + dir * BLADE_BASE, base + dir * lerpf(BLADE_BASE, BLADE_TIP, 0.7), base + dir * BLADE_TIP, fade, u])
-		# hai dải: thân vệt (gốc trong suốt -> màu), mép ngoài (màu -> trắng nóng)
+		# hai dải (gốc -> giữa -> mũi); hình dáng do shader vẽ theo UV.y, COLOR.a chỉ mang độ mờ theo tuổi
 		for m: Array in mids:
-			_vertex(m[0], COLOR_BODY, 0.0, Vector2(float(m[4]), 0.0))
-			_vertex(m[1], COLOR_BODY, 0.55 * m[3], Vector2(float(m[4]), 0.7))
+			_vertex(m[0], m[3], Vector2(float(m[4]), 0.0))
+			_vertex(m[1], m[3], Vector2(float(m[4]), 0.7))
 		_mesh.surface_end()
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for m: Array in mids:
-			_vertex(m[1], COLOR_BODY, 0.55 * m[3], Vector2(float(m[4]), 0.7))
-			_vertex(m[2], COLOR_BODY.lerp(COLOR_HOT, m[3]), m[3], Vector2(float(m[4]), 1.0))
+			_vertex(m[1], m[3], Vector2(float(m[4]), 0.7))
+			_vertex(m[2], m[3], Vector2(float(m[4]), 1.0))
 		_mesh.surface_end()
 
 
-func _vertex(at: Vector3, color: Color, alpha: float, uv: Vector2 = Vector2.ZERO) -> void:
-	_mesh.surface_set_color(Color(color.r, color.g, color.b, alpha))
+func _vertex(at: Vector3, alpha: float, uv: Vector2) -> void:
+	_mesh.surface_set_color(Color(1.0, 1.0, 1.0, alpha))
 	_mesh.surface_set_uv(uv)
 	_mesh.surface_add_vertex(at)

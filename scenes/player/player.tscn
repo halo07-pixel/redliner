@@ -1,4 +1,4 @@
-[gd_scene load_steps=85 format=3]
+[gd_scene load_steps=90 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -74,10 +74,15 @@
 [ext_resource type="Script" path="res://scripts/spell/elemental_cast_rig.gd" id="75_elementalcast"]
 [ext_resource type="Script" path="res://scripts/combat/kinetic_grasp.gd" id="77_kinetic"]
 [ext_resource type="Script" path="res://scripts/fx/greatsword_fx.gd" id="92_gsfx"]
+[ext_resource type="Script" path="res://scripts/fx/slash_arc_fx.gd" id="100_slashfx"]
+[ext_resource type="Script" path="res://scripts/combat/black_cuts.gd" id="101_cuts"]
+[ext_resource type="Script" path="res://scripts/fx/black_cuts_fx.gd" id="102_cutsfx"]
 [ext_resource type="Script" path="res://scripts/combat/sword_guard.gd" id="93_sguard"]
 [ext_resource type="Script" path="res://scripts/combat/rage.gd" id="94_rage"]
 [ext_resource type="Script" path="res://scripts/combat/greatsword_skills.gd" id="95_gsskills"]
 [ext_resource type="Script" path="res://scripts/ui/greatsword_hud.gd" id="96_gshud"]
+[ext_resource type="Script" path="res://scripts/combat/perfect_dodge.gd" id="103_dodge"]
+[ext_resource type="Script" path="res://scripts/fx/perfect_dodge_fx.gd" id="104_dodgefx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -226,7 +231,40 @@ animator = NodePath("../Animator")
 hitbox = NodePath("../Body/Hitbox")
 model = NodePath("../Body/Model")
 
-[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "sword_guard", "greatsword_skills", "kinetic", "greatsword_fx")]
+[node name="BlackCuts" type="Node" parent="." node_paths=PackedStringArray("combat", "loadout", "player")]
+script = ExtResource("101_cuts")
+combat = NodePath("../Combat")
+loadout = NodePath("../Loadout")
+player = NodePath("..")
+
+[node name="BlackCutsFx" type="Node" parent="." node_paths=PackedStringArray("cuts", "camera_rig", "slash_fx")]
+script = ExtResource("102_cutsfx")
+cuts = NodePath("../BlackCuts")
+camera_rig = NodePath("../CameraRig")
+slash_fx = NodePath("../SlashArcFx")
+
+[node name="SlashArcFx" type="Node" parent="." node_paths=PackedStringArray("combat", "body", "animator", "camera_rig")]
+script = ExtResource("100_slashfx")
+combat = NodePath("../Combat")
+body = NodePath("../Body")
+animator = NodePath("../Animator")
+camera_rig = NodePath("../CameraRig")
+
+[node name="PerfectDodge" type="Node" parent="." node_paths=PackedStringArray("player", "hurtbox", "health", "rage")]
+script = ExtResource("103_dodge")
+player = NodePath("..")
+hurtbox = NodePath("../Hurtbox")
+health = NodePath("../Health")
+rage = NodePath("../Rage")
+
+[node name="PerfectDodgeFx" type="Node" parent="." node_paths=PackedStringArray("dodge", "player", "model", "camera_rig")]
+script = ExtResource("104_dodgefx")
+dodge = NodePath("../PerfectDodge")
+player = NodePath("..")
+model = NodePath("../Body/Model")
+camera_rig = NodePath("../CameraRig")
+
+[node name="CombatAudio" type="Node" parent="." node_paths=PackedStringArray("player", "combat", "melee_hitbox", "spell_hitbox", "spell_caster", "barrage_rig", "elemental", "barrier", "sword_guard", "greatsword_skills", "kinetic", "greatsword_fx", "black_cuts", "perfect_dodge")]
 script = ExtResource("65_combataudio")
 player = NodePath("..")
 combat = NodePath("../Combat")
@@ -240,6 +278,8 @@ sword_guard = NodePath("../SwordGuard")
 greatsword_skills = NodePath("../GreatswordSkills")
 kinetic = NodePath("../KineticGrasp")
 greatsword_fx = NodePath("../GreatswordFx")
+black_cuts = NodePath("../BlackCuts")
+perfect_dodge = NodePath("../PerfectDodge")
 
 [node name="IdleBreathingRig" type="Node" parent="." node_paths=PackedStringArray("model", "animator", "character")]
 script = ExtResource("74_breathrig")
@@ -329,9 +369,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 visible = false
 mesh = SubResource("BoxMesh_swing")
 
-[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("player", "barrier", "sword_guard", "rage", "kinetic", "hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
+[node name="Combat" type="Node" parent="." node_paths=PackedStringArray("player", "lock_on", "barrier", "sword_guard", "rage", "kinetic", "hitbox", "loadout", "health", "stamina", "body", "camera_rig", "swing")]
 script = ExtResource("22_combat")
 player = NodePath("..")
+lock_on = NodePath("../LockOn")
 barrier = NodePath("../Barrier")
 sword_guard = NodePath("../SwordGuard")
 rage = NodePath("../Rage")
@@ -674,6 +715,7 @@ body = NodePath("../Body")
 [connection signal="attacked" from="Combat" to="Animator" method="on_attacked"]
 [connection signal="greatsword_swung" from="Combat" to="Animator" method="on_greatsword_swung"]
 [connection signal="swing_cancelled" from="Combat" to="Animator" method="on_swing_cancelled"]
+[connection signal="swing_rate_changed" from="Combat" to="Animator" method="set_swing_rate"]
 [connection signal="rolled" from="." to="Combat" method="cancel_swing"]
 [connection signal="knocked_down" from="." to="Combat" method="cancel_swing"]
 [connection signal="ragdoll_started" from="." to="Combat" method="on_ragdoll_started"]

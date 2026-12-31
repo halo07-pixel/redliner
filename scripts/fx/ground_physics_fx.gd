@@ -285,9 +285,8 @@ func _spawn_scar(at: Vector3, size: Vector2, yaw: float, tint: Color, is_ring: b
 		for i in rim_stones:
 			var ang := TAU * float(i) / float(rim_stones) + rng.randf_range(-0.18, 0.18)
 			var slab := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(rng.randf_range(0.55, 1.05), rng.randf_range(0.32, 0.62), rng.randf_range(0.45, 0.85))
-			slab.mesh = bm
+			var stone := Vector3(rng.randf_range(0.42, 0.82), rng.randf_range(0.28, 0.54), rng.randf_range(0.34, 0.66))
+			slab.mesh = PhysicsDebris.build_faceted_rock(stone, i * 31 + int(radius * 100.0))["mesh"]
 			slab.material_override = _rock_mat
 			slab.position = Vector3(cos(ang), 0.12, sin(ang)) * (radius * rng.randf_range(0.68, 0.92))
 			slab.rotation = Vector3(sin(ang) * 0.55, -ang, -cos(ang) * 0.55)

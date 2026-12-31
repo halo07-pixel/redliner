@@ -5,6 +5,8 @@ extends Area3D
 
 ## impulse: vận tốc đẩy lùi (mặt phẳng ngang) do Hitbox tính; bên nhận tự quyết có dùng hay không.
 signal hit_received(damage: float, impulse: Vector3, source: Node)
+## Đòn đi xuyên khung né (đang bất tử): không mất máu, chỉ báo để tính né hoàn hảo.
+signal evaded(damage: float, source: Node)
 
 @export var health: Health
 ## Hệ số nhân sát thương riêng của vùng Hurtbox này (vd: 1.5 cho lõi yếu điểm trên ngực Boss Khổng Lồ).
@@ -21,6 +23,7 @@ func _ready() -> void:
 
 func hit(damage: float, impulse: Vector3 = Vector3.ZERO, source: Node = null) -> void:
 	if health and health.invulnerable:
+		evaded.emit(damage, source)
 		return  # né được: không trừ máu, không bị đẩy lùi
 	if sword_guard and sword_guard.is_guarding():
 		var origin := (source as Node3D).global_position if source is Node3D else Vector3.INF

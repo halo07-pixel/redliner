@@ -95,7 +95,11 @@ func _run() -> void:
 	# 3. Đòn 1 chém trúng -> có hitstop nhẹ (animator.is_hit_stopped()).
 	_press_attack(true)
 	_press_attack(false)
-	await _frames(22)
+	var boss_hp := boss.health.current
+	for i in 30:  # chờ đúng khung chạm thay vì đếm khung cố định
+		await _frames(1)
+		if boss.health.current < boss_hp:
+			break
 	_check(bool(animator.call(&"is_hit_stopped")), "Đòn 1 trúng có hitstop nhẹ")
 
 	world.queue_free()

@@ -375,7 +375,10 @@ func _build_tree() -> void:
 			shot.fadeout_time = float(entry[3])
 			var shot_name := StringName(String(entry[0]) + "Shot")
 			var clip_node := StringName(String(entry[0]) + "_clip")
-			root.add_node(clip_node, _clip(entry[1]), Vector2(x_roll(), 400))
+			var source: AnimationNode = _clip(entry[1])
+			if HEAVY_SWING_SHOTS.has(String(shot_name)):
+				source = _with_time_scale(source)  # lấy đà nhanh: set_swing_rate
+			root.add_node(clip_node, source, Vector2(x_roll(), 400))
 			root.add_node(shot_name, shot, Vector2(x_roll() + 150.0, 400))
 			root.connect_node(shot_name, 0, last)
 			root.connect_node(shot_name, 1, clip_node)
@@ -855,6 +858,14 @@ func on_greatsword_swung(step: int) -> void:
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 		elif bool(_tree.get("parameters/%s/active" % shot_name)):
 			_tree.set(shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+## Nối với `swing_rate_changed` của PlayerCombat: clip chém chạy cùng nhịp với đồng hồ đòn.
+func set_swing_rate(rate: float) -> void:
+	if not _has_heavy or _tree == null:
+		return
+	for shot_name in HEAVY_SWING_SHOTS:
+		_tree.set("parameters/%s_clip/TimeScale/scale" % shot_name.trim_suffix("Shot"), rate)
 
 
 ## Nối với `greatsword_combo_ended` của PlayerCombat: nếu đã đứng yên thì kích hoạt Settle ngay.

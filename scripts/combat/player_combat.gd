@@ -20,6 +20,12 @@ signal greatsword_charge_changed(active: bool)
 signal greatsword_charge_progress(ratio: float, tier: int)
 ## Đại kiếm: sóng kiếm khí khi bổ tụ lực bậc 3.
 signal greatsword_wave_launched(origin: Vector3, dir: Vector3)
+## Đại kiếm: đòn đang lướt tới mục tiêu cách `distance` mét.
+signal greatsword_lunged(distance: float)
+## Tốc độ đồng hồ đòn đại kiếm đổi (lấy đà nhanh); Animator và vệt chém chạy theo.
+signal swing_rate_changed(rate: float)
+## Đại kiếm chém trúng (vung, phản đòn, nhảy bổ); `heavy` = đòn kết/tụ lực/nhảy bổ/phản đòn.
+signal greatsword_hit(hurtbox: Hurtbox, heavy: bool)
 
 const COMBO_WINDOW := 0.78
 const CHARGE_HOLD_TIME := 0.28
@@ -106,8 +112,11 @@ const GS_BACKSTEP_LUNGE_KB_UP := 0.5
 const GS_BACKSTEP_LUNGE_POISE := 26.0
 const GS_BACKSTEP_LUNGE_STAMINA := 20.0
 const BATON_ROLL_ATK_MULT := 1.35
+const GS_WINDUP_RATE := 1.4  # lấy đà chạy nhanh hơn clip: đòn 1-2 chạm ở ~0,21 s thay vì 0,30 s
+const GS_LUNGE_LEAD := 0.04  # tới nơi sớm hơn lúc chạm bấy nhiêu giây
 
 @export var player: Node3D
+@export var lock_on: LockOn
 @export var barrier: Barrier
 @export var sword_guard: SwordGuard
 @export var rage: Rage
@@ -164,6 +173,8 @@ var _jump_slash_grounded_done: bool = false
 var _gs_riposte_active: bool = false
 var _gs_finisher_hit: bool = false
 var _last_heavy_hit_enemy: bool = false
+var _assist: Node3D  # mục tiêu của đòn đại kiếm đang vung (lao chém)
+var _swing_rate: float = 1.0
 
 
 func _ready() -> void:
@@ -438,6 +449,11 @@ func last_heavy_hit_enemy() -> bool:
 	return _last_heavy_hit_enemy
 
 
+## Đòn đang vung là bổ tụ lực (FX phóng to cung chém).
+func gs_is_charged_hit() -> bool:
+	return _gs_time >= 0.0 and _gs_is_charged_hit
+
+
 func gs_contact_time() -> float:
 	if _gs_is_charged_hit:
 		return GS_CHARGE_CONTACT
@@ -476,6 +492,8 @@ func cancel_swing() -> void:
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = false
 	_gs_roll_attack_kind = 0
+	_assist = null
+	_set_swing_rate(1.0)
 	if _active_left > 0.0:
 		_end_swing_window()
 	if player and player.has_method(&"cancel_melee_swing"):
@@ -491,6 +509,44 @@ func on_ragdoll_started(_velocity: Vector3) -> void:
 func on_equipment_changed(slot: StringName, _item: ItemData) -> void:
 	if slot == &"hand_right":
 		cancel_swing()
+
+
+func swing_rate() -> float:
+	return _swing_rate
+
+
+func _set_swing_rate(rate: float) -> void:
+	if is_equal_approx(rate, _swing_rate):
+		return
+	_swing_rate = rate
+	swing_rate_changed.emit(rate)
+
+
+## Khóa chân để vung: có mục tiêu thì quay vào nó và lướt tới đúng tầm lúc chạm, không thì bước tới như cũ.
+## `contact` và `lock_time` tính theo đồng hồ clip.
+func _step_into_swing(lock_time: float, contact: float, step_time: float, step_speed: float,
+		drag: float = -1.0) -> void:
+	var rate := 1.0 if _gs_is_charged_hit else GS_WINDUP_RATE
+	var real_lock := lock_time - contact * (1.0 - 1.0 / rate)
+	_assist = null
+	if player and player.is_inside_tree():
+		var camera: Camera3D = (camera_rig as CameraRig).camera_node() if camera_rig is CameraRig else null
+		_assist = StrikeAssist.find_target(player, camera, lock_on)
+	if body:
+		body.rotation.y = StrikeAssist.yaw_to(player.global_position, _assist.global_position) if _assist else _yaw
+	if player == null or not player.has_method(&"begin_melee_swing"):
+		return
+	if _assist == null:
+		player.call(&"begin_melee_swing", real_lock, step_time, step_speed, drag)
+		return
+	var distance := StrikeAssist.gap(player.global_position, _assist)
+	# Đòn đà (lướt/lăn/lùi) giữ nguyên quãng trượt gốc, chỉ được kéo DÀI khi mục tiêu còn xa hơn thế.
+	if drag > 0.0 and distance <= step_speed * step_speed / (2.0 * drag):
+		player.call(&"begin_melee_swing", real_lock, step_time, step_speed, drag)
+		return
+	var plan := StrikeAssist.lunge(distance, contact / rate - GS_LUNGE_LEAD)
+	player.call(&"begin_melee_swing", real_lock, step_time, plan.x, plan.y)
+	greatsword_lunged.emit(distance)
 
 
 func _greatsword() -> ItemData:
@@ -553,10 +609,8 @@ func _try_gs_roll_attack() -> bool:
 	var step_speed := GS_BACKSTEP_LUNGE_STEP_SPEED if consumed == 2 else GS_ROLL_ATK_STEP_SPEED
 	var drag := GS_BACKSTEP_LUNGE_DRAG if consumed == 2 else GS_ROLL_ATK_DRAG
 	var step_emit := 6 if consumed == 2 else 5
-	if body:
-		body.rotation.y = _yaw
-	if player and player.has_method(&"begin_melee_swing"):
-		player.call(&"begin_melee_swing", lock_t, step_time, step_speed, drag)
+	var contact := GS_BACKSTEP_LUNGE_CONTACT if consumed == 2 else GS_ROLL_ATK_CONTACT
+	_step_into_swing(lock_t, contact, step_time, step_speed, drag)
 	greatsword_swung.emit(step_emit)
 	return true
 
@@ -576,10 +630,7 @@ func _try_gs_dash_slash() -> bool:
 	_gs_charge_release_tier = 0
 	_gs_is_dash_slash = true
 	_gs_roll_attack_kind = 0
-	if body:
-		body.rotation.y = _yaw
-	if player and player.has_method(&"begin_melee_swing"):
-		player.call(&"begin_melee_swing", GS_DASH_LOCK, GS_DASH_STEP_TIME, GS_DASH_STEP_SPEED, GS_DASH_DRAG)
+	_step_into_swing(GS_DASH_LOCK, GS_DASH_CONTACT, GS_DASH_STEP_TIME, GS_DASH_STEP_SPEED, GS_DASH_DRAG)
 	greatsword_swung.emit(4)
 	return true
 
@@ -600,10 +651,7 @@ func _start_swing(step: int) -> bool:
 	_gs_is_dash_slash = false
 	_gs_roll_attack_kind = 0
 	_gs_hold_armed = (step == 0)
-	if body:
-		body.rotation.y = _yaw
-	if player and player.has_method(&"begin_melee_swing"):
-		player.call(&"begin_melee_swing", GS_LOCK[step], GS_STEP_TIME[step], GS_STEP_SPEED[step])
+	_step_into_swing(GS_LOCK[step], GS_CONTACT[step], GS_STEP_TIME[step], GS_STEP_SPEED[step])
 	greatsword_swung.emit(step)
 	return true
 
@@ -666,10 +714,7 @@ func _release_gs_charge() -> void:
 	_gs_charge_release_tier = tier
 	_gs_is_dash_slash = false
 	_gs_roll_attack_kind = 0
-	if body:
-		body.rotation.y = _yaw
-	if player and player.has_method(&"begin_melee_swing"):
-		player.call(&"begin_melee_swing", GS_CHARGE_LOCK, 0.22, 1.8)
+	_step_into_swing(GS_CHARGE_LOCK, GS_CHARGE_CONTACT, 0.22, 1.8)
 	greatsword_swung.emit(2)
 
 
@@ -690,7 +735,9 @@ func _process_greatsword(delta: float) -> void:
 	if item == null or (health and health.is_dead) or _flying:
 		cancel_swing()
 		return
-	_gs_time += delta
+	var holding := _gs_hold_armed and Input.is_action_pressed(&"attack")  # giữ để tụ lực thì không tăng tốc
+	_set_swing_rate(1.0 if (_gs_hit_done or holding or _gs_is_charged_hit) else GS_WINDUP_RATE)
+	_gs_time += delta * _swing_rate
 	if _gs_hold_armed and _gs_step == 0 and not _gs_is_dash_slash and not _gs_is_charged_hit and _gs_roll_attack_kind == 0:
 		if Input.is_action_pressed(&"attack") and _gs_time >= GS_CHARGE_HOLD:
 			if stamina == null or stamina.current >= maxf(GS_CHARGE_STAMINA - GS_STAMINA[0], 0.0):
@@ -714,6 +761,7 @@ func _process_greatsword(delta: float) -> void:
 		_start_swing(next_step)
 	elif _gs_time >= chain_t + GS_WINDOW:
 		_gs_time = -1.0
+		_assist = null
 		_gs_is_charged_hit = false
 		_gs_charge_release_tier = 0
 		_gs_is_dash_slash = false
@@ -912,7 +960,8 @@ func _activate_swing(dmg: float, kb: float, kb_up: float, hb_scale: float, cd: f
 	hitbox.knockback_up = kb_up
 	hitbox.scale = _hitbox_base_scale * hb_scale
 	if body and face_camera:
-		body.rotation.y = _yaw
+		var assisted := _greatsword() != null and is_instance_valid(_assist)
+		body.rotation.y = StrikeAssist.yaw_to(body.global_position, _assist.global_position) if assisted else _yaw
 	hitbox.activate()
 	if swing and _greatsword() == null:  # đại kiếm có vệt riêng theo lưỡi (GreatswordFX)
 		swing.visible = true
@@ -937,6 +986,9 @@ func _on_hitbox_hit_landed(hb: Hurtbox) -> void:
 		if owner_node and owner_node.has_method(&"register_jump_slash_hit"):
 			_jump_slash_grounded_done = true
 			owner_node.call(&"register_jump_slash_hit")
+	if _greatsword() != null and (is_swinging() or _gs_riposte_active or _jump_slash_hit_pending):
+		greatsword_hit.emit(hb, _gs_is_charged_hit or _gs_riposte_active or _jump_slash_hit_pending
+				or _gs_step == GS_CONTACT.size() - 1)
 	if rage and _greatsword() != null and (is_swinging() or _gs_riposte_active or _jump_slash_hit_pending):
 		var gain := 25.0 if (_gs_is_charged_hit or _gs_riposte_active) else (
 			18.0 if (_gs_step == 2 or _gs_is_dash_slash or _jump_slash_hit_pending or _gs_roll_attack_kind > 0) else 12.0)

@@ -21,6 +21,8 @@ const FOOTSTEP_VARIANTS := 4
 @export var greatsword_skills: GreatswordSkills
 @export var kinetic: KineticGrasp
 @export var greatsword_fx: GreatswordFX
+@export var black_cuts: BlackCuts
+@export var perfect_dodge: PerfectDodge
 
 var _pool: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
@@ -82,6 +84,9 @@ func _ready() -> void:
 	_heavy_parry = SoundSynth.make_heavy_parry()
 	_black_hurricane = SoundSynth.make_black_hurricane()
 	_black_asta_burst = SoundSynth.make_black_asta_burst()
+	if perfect_dodge:
+		var dodge_sound := SoundSynth.make_perfect_dodge()
+		perfect_dodge.perfect_dodged.connect(func(_slow: float) -> void: _play(dodge_sound, 0.0, 1.0))
 	_impact_drop = SoundSynth.make_impact_frame_drop()
 	_stone_cleave = SoundSynth.make_stone_cleave()
 	_stone_collapse = SoundSynth.make_stone_collapse()
@@ -181,6 +186,13 @@ func _connect_signals() -> void:
 		sword_guard.guard_broken.connect(func() -> void:
 			if _impacts.size() > 2:
 				_play(_impacts[2], -1.0, 0.8))
+	if black_cuts:  # mỗi vết một tiếng "tinh" cao dần, sắp nổ rít lên, nổ thì dội
+		black_cuts.mark_added.connect(func(_t: Node3D, count: int) -> void: _play(_parry, -12.0, 1.4 + 0.15 * count))
+		black_cuts.detonation_started.connect(func(_t: Node3D, _c: int, _d: float) -> void: _play(_charge, -4.0, 1.9))
+		black_cuts.detonated.connect(func(_t: Node3D, _c: int, _d: float) -> void:
+			_play(_heavy_parry, 0.0, 0.8)
+			_play(_impacts[2], 1.0, 0.7)
+			_play(_impact_drop, -3.0, 1.2))
 	if greatsword_skills:
 		greatsword_skills.skill_used.connect(func(skill_id: int) -> void:
 			if skill_id == GreatswordSkills.SkillId.WHIRLWIND:
