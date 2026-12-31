@@ -21,7 +21,14 @@ const BRAKE_DRAG_BACK := 0.35
 const BRAKE_DRAG_HEIGHT := 0.06
 const BRAKE_CLEANUP_TIME := 0.6
 const BRAKE_SPARK_COLOR := Color(0.96, 0.16, 0.28, 0.92)
-const BRAKE_DUST_COLOR := Color(0.28, 0.24, 0.28, 0.42)
+const BRAKE_DUST_COLOR := Color(0.46, 0.41, 0.38, 0.55)
+const BRAKE_PUFF_SIZE := 0.45
+## Lết kiếm: mũi lưỡi (m dọc lưỡi) sát sàn dưới `DRAG_MAX_HEIGHT` khi chạy bứt / phanh trượt.
+const DRAG_TIP := 1.6
+const DRAG_MAX_HEIGHT := 0.35
+const DRAG_MIN_SPEED := 2.0
+const DRAG_MARK_STEP := 0.3
+const DRAG_MARK_MAX_GAP := 2.0
 const WAVE_DISTANCE := 14.0
 const WAVE_DURATION := 0.35
 const WHOOSH_LEAD := 0.05
@@ -52,6 +59,8 @@ var _whooshed: bool = false
 var _new_strip: bool = true
 var _charge_aura: MeshInstance3D
 var _charge_sparks: GPUParticles3D
+var _drag_emitters: Array[GPUParticles3D] = []
+var _drag_last := Vector3.INF
 
 
 func _ready() -> void:
@@ -71,6 +80,7 @@ func _ready() -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	_build_charge_aura()
+	_build_drag()
 	if combat:
 		combat.greatsword_swung.connect(_on_swung)
 		combat.swing_cancelled.connect(func() -> void: _time = -1.0)
@@ -152,7 +162,7 @@ func _on_slide_braked(pos: Vector3, dir: Vector3) -> void:
 	spark_pm.particle_flag_align_y = true
 	spark_pm.color_ramp = _alpha_ramp(1.0, 0.0)
 	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.016, 0.14, 0.016)
+	spark_mesh.size = Vector3(0.012, 0.28, 0.012)
 	spark_mesh.material = _particle_material(BRAKE_SPARK_COLOR, true)
 	_spawn_brake_particles(drag_pos, BRAKE_SPARK_COUNT, BRAKE_SPARK_LIFE, 0.82, seed_val, spark_pm, spark_mesh)
 
@@ -169,13 +179,94 @@ func _on_slide_braked(pos: Vector3, dir: Vector3) -> void:
 	dust_pm.scale_min = 0.7
 	dust_pm.scale_max = 1.3
 	dust_pm.color_ramp = _alpha_ramp(0.85, 0.0)
-	var dust_mesh := SphereMesh.new()
-	dust_mesh.radius = 0.07
-	dust_mesh.height = 0.14
-	dust_mesh.radial_segments = 6
-	dust_mesh.rings = 3
-	dust_mesh.material = _particle_material(BRAKE_DUST_COLOR, false)
+	var dust_mesh := DustFx.soft_mesh(BRAKE_PUFF_SIZE, BRAKE_DUST_COLOR)
 	_spawn_brake_particles(drag_pos, BRAKE_DUST_COUNT, BRAKE_DUST_LIFE, 0.85, seed_val + 17, dust_pm, dust_mesh)
+
+
+## Ba bộ phát liên tục: bụi mịn, sỏi văng hai bên, tia lửa ma sát.
+func _build_drag() -> void:
+	var dust_pm := ParticleProcessMaterial.new()
+	dust_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	dust_pm.emission_sphere_radius = 0.18
+	dust_pm.direction = Vector3.UP
+	dust_pm.spread = 75.0
+	dust_pm.initial_velocity_min = 0.4
+	dust_pm.initial_velocity_max = 1.5
+	dust_pm.gravity = Vector3(0.0, -0.4, 0.0)
+	dust_pm.damping_min = 1.0
+	dust_pm.damping_max = 2.0
+	dust_pm.scale_min = 0.7
+	dust_pm.scale_max = 1.5
+	dust_pm.color_ramp = _alpha_ramp(0.9, 0.0)
+	var dust := GPUParticles3D.new()
+	dust.top_level = true
+	dust.local_coords = false
+	dust.amount = 28
+	dust.lifetime = 0.8
+	dust.process_material = dust_pm
+	dust.draw_pass_1 = DustFx.soft_mesh(BRAKE_PUFF_SIZE, BRAKE_DUST_COLOR)
+
+	var spark_pm := ParticleProcessMaterial.new()
+	spark_pm.direction = Vector3.UP
+	spark_pm.spread = 70.0
+	spark_pm.initial_velocity_min = 2.5
+	spark_pm.initial_velocity_max = 6.0
+	spark_pm.gravity = Vector3(0.0, -12.0, 0.0)
+	spark_pm.particle_flag_align_y = true
+	spark_pm.color_ramp = _alpha_ramp(1.0, 0.0)
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.01, 0.22, 0.01)
+	spark_mesh.material = _particle_material(Color(1.0, 0.62, 0.28, 0.95), true)
+	var sparks := GPUParticles3D.new()
+	sparks.top_level = true
+	sparks.local_coords = false
+	sparks.amount = 16
+	sparks.lifetime = 0.28
+	sparks.process_material = spark_pm
+	sparks.draw_pass_1 = spark_mesh
+
+	_drag_emitters = [dust, DustFx.gravel(22, 0.45, 1.5, 3.8), sparks]
+	for emitter in _drag_emitters:
+		emitter.emitting = false
+		emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(emitter)
+
+
+func is_dragging() -> bool:
+	return _drag_last.is_finite()
+
+
+func _update_drag() -> void:
+	var player := (combat.player if combat else null) as CharacterBody3D
+	var contact := _drag_contact(player)
+	for emitter in _drag_emitters:
+		emitter.emitting = not contact.is_empty()
+	if contact.is_empty():
+		_drag_last = Vector3.INF
+		return
+	var at: Vector3 = contact["position"]
+	for emitter in _drag_emitters:
+		emitter.global_position = at + Vector3.UP * 0.05
+	if not _drag_last.is_finite() or _drag_last.distance_to(at) > DRAG_MARK_MAX_GAP:
+		_drag_last = at
+	elif _drag_last.distance_to(at) >= DRAG_MARK_STEP:
+		var ground := get_tree().get_first_node_in_group(&"ground_physics_fx") as GroundPhysicsFx
+		if ground:
+			ground.add_drag_mark(_drag_last, at, contact["normal"])
+		_drag_last = at
+
+
+## Điểm sàn dưới mũi kiếm nếu đang lết, rỗng nếu không.
+func _drag_contact(player: CharacterBody3D) -> Dictionary:
+	if player == null or _skeleton == null or _bone < 0 or not player.has_method(&"is_slide_braking") or not player.call(&"is_heavy_weapon") \
+			or not (player.call(&"is_rushing") or player.call(&"is_slide_braking")) \
+			or Vector2(player.velocity.x, player.velocity.z).length() < DRAG_MIN_SPEED:
+		return {}
+	var socket := _skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)
+	var tip := socket.origin + socket.basis.y.normalized() * DRAG_TIP
+	var query := PhysicsRayQueryParameters3D.create(tip + Vector3.UP * 0.8, tip + Vector3.DOWN * DRAG_MAX_HEIGHT, 1 | 16)
+	query.exclude = [player.get_rid()]
+	return player.get_world_3d().direct_space_state.intersect_ray(query)
 
 
 func _spawn_brake_particles(at: Vector3, amount: int, lifetime: float, explosiveness: float,
@@ -441,6 +532,7 @@ func _build_crescent_mesh() -> ArrayMesh:
 
 
 func _process(delta: float) -> void:
+	_update_drag()
 	if _time < 0.0 and _points.is_empty():
 		return
 	var frozen := animator != null and animator.has_method(&"is_hit_stopped") and bool(animator.call(&"is_hit_stopped"))

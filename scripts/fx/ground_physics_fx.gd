@@ -12,7 +12,27 @@ const CHUNK_LIFE := 6.5
 const CHUNK_FADE := 0.45
 const SCAR_LIFE := 10.0
 const SCAR_FADE := 1.8
-const SCAR_LIFT := 0.055
+const SCAR_LIFT := 0.053  # nắp trên của viền đấu trường phủ sàn ở 0,05 m; thấp hơn là bị che
+## Vệt cày mảnh khi lết kiếm: pool riêng để không đẩy mất vết chém.
+const MAX_DRAG_MARKS := 48
+const DRAG_LIFE := 3.5
+const DRAG_WIDTH := 0.16
+
+const DRAG_SHADER_CODE := """
+shader_type spatial;
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float alpha = 1.0;
+uniform float heat = 1.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void fragment() {
+	float grain = hash(floor(UV * vec2(9.0, 24.0)));
+	float x = abs(UV.x - 0.5) * 2.0 + (grain - 0.5) * 0.45;
+	float groove = 1.0 - smoothstep(0.15, 0.85, x);
+	float core = 1.0 - smoothstep(0.0, 0.22, x);
+	ALBEDO = vec3(0.015, 0.012, 0.012) + vec3(1.0, 0.32, 0.12) * core * heat * step(0.45, grain) * 1.6;
+	ALPHA = clamp(groove * (0.55 + 0.3 * grain) * alpha, 0.0, 1.0);
+}
+"""
 
 const SCAR_SHADER_CODE := """
 shader_type spatial;
@@ -41,7 +61,10 @@ void fragment() {
 	vec3 hot_col = mix(glow_color.rgb, vec3(1.0, 0.42, 0.48), center_seam * 0.5);
 	vec3 ember = hot_col * (cracks * 2.2 + rim_hot * 1.45 + center_seam * 4.2) * heat;
 	ALBEDO = dark_scorch * (1.0 - cracks * 0.4 * heat) + ember;
-	ALPHA = clamp(mask * alpha * 0.96, 0.0, 1.0);
+	float grain = fract(sin(dot(floor(UV * 46.0), vec2(127.1, 311.7))) * 43758.5453);
+	float ember_light = max(ember.r, max(ember.g, ember.b));
+	float blend = mix(0.55 + 0.25 * grain, 0.96, clamp(ember_light, 0.0, 1.0));
+	ALPHA = clamp(mask * alpha * blend * mix(1.0, smoothstep(0.25, 0.75, grain + mask * 0.6), 0.6), 0.0, 1.0);
 }
 """
 
@@ -49,6 +72,8 @@ var _scar_shader: Shader
 var _rock_mat: StandardMaterial3D
 var _chunks: Array[PhysicsDebris] = []
 var _scars: Array[Dictionary] = []
+var _drag_shader: Shader
+var _drag_marks: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -56,6 +81,8 @@ func _ready() -> void:
 	add_to_group(&"ground_physics_fx")
 	_scar_shader = Shader.new()
 	_scar_shader.code = SCAR_SHADER_CODE
+	_drag_shader = Shader.new()
+	_drag_shader.code = DRAG_SHADER_CODE
 	_rock_mat = StandardMaterial3D.new()
 	_rock_mat.albedo_color = Color(0.26, 0.25, 0.28)
 	_rock_mat.roughness = 0.88
@@ -117,6 +144,54 @@ func spawn_gouge_trail(from: Vector3, to: Vector3, width: float, tint: Color, se
 		var aim_xz := seg_xz.normalized() if seg_xz.length_squared() > 0.001 else flat_dir
 		var seg_len := maxf(first_hit.distance_to(last_hit), 1.8)
 		_spawn_scar(mid, Vector2(clampf(width * 0.72, 0.9, 3.2), seg_len), atan2(-aim_xz.x, -aim_xz.z), tint, false, 0, 2.0, null, trail_n)
+
+
+## Một đoạn vệt cày mảnh giữa hai điểm trên sàn.
+func add_drag_mark(from: Vector3, to: Vector3, normal: Vector3 = Vector3.UP) -> void:
+	var along := (to - from).slide(normal)
+	if not is_inside_tree() or along.length_squared() < 0.0025:
+		return
+	while _drag_marks.size() >= MAX_DRAG_MARKS:
+		_free_node(_drag_marks.pop_front())
+	var material := ShaderMaterial.new()
+	material.shader = _drag_shader
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(DRAG_WIDTH, along.length() * 1.15)
+	var mark := MeshInstance3D.new()
+	mark.top_level = true
+	mark.mesh = plane
+	mark.material_override = material
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mark)
+	var forward := along.normalized()
+	mark.global_transform = Transform3D(Basis(forward.cross(normal).normalized(), normal, -forward),
+			(from + to) * 0.5 + normal * SCAR_LIFT)
+	_drag_marks.append({"node": mark, "mat": material, "age": 0.0})
+	set_process(true)
+
+
+func drag_mark_count() -> int:
+	return _drag_marks.size()
+
+
+func _free_node(entry: Dictionary) -> void:
+	var node := entry.get("node") as Node
+	if is_instance_valid(node):
+		node.queue_free()
+
+
+func _age_drag_marks(delta: float) -> void:
+	for i in range(_drag_marks.size() - 1, -1, -1):
+		var mark: Dictionary = _drag_marks[i]
+		mark["age"] = float(mark["age"]) + delta
+		var age: float = mark["age"]
+		if age >= DRAG_LIFE:
+			_free_node(mark)
+			_drag_marks.remove_at(i)
+			continue
+		var material := mark["mat"] as ShaderMaterial
+		material.set_shader_parameter(&"heat", clampf(1.0 - age / 0.6, 0.0, 1.0))
+		material.set_shader_parameter(&"alpha", clampf((DRAG_LIFE - age) / 1.2, 0.0, 1.0))
 
 
 func spawn_crater(pos: Vector3, radius: float, strength: float, tint: Color, seed_val: int = 1) -> void:
@@ -184,6 +259,9 @@ func clear_active() -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	_scars.clear()
+	for mark in _drag_marks:
+		_free_node(mark)
+	_drag_marks.clear()
 	set_process(false)
 
 
@@ -198,6 +276,7 @@ func scar_count() -> int:
 
 func _process(delta: float) -> void:
 	_prune_chunks()
+	_age_drag_marks(delta)
 	for i in range(_scars.size() - 1, -1, -1):
 		var s: Dictionary = _scars[i]
 		s["age"] = float(s["age"]) + delta
@@ -218,7 +297,7 @@ func _process(delta: float) -> void:
 			if is_instance_valid(rim):
 				var pop := clampf(age / 0.09, 0.0, 1.0)
 				rim.scale = Vector3(1.0, SpellCurves.ease_out_back(pop, 1.1) * fade, 1.0)
-	if _scars.is_empty():
+	if _scars.is_empty() and _drag_marks.is_empty():
 		set_process(false)
 
 

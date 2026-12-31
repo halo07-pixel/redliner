@@ -21,12 +21,16 @@ const AFTERIMAGE_INTERVAL := 0.08
 const AFTERIMAGE_FADE := 0.35
 
 const DUST_ENABLED := true
-const DUST_COLOR := Color(0.7, 0.72, 0.78, 0.5)
+const DUST_COLOR := Color(0.52, 0.48, 0.44, 0.55)
+const DUST_PUFF_SIZE := 0.42
+const GRAVEL_COUNT := 14
+const GRAVEL_LIFETIME := 0.55
 const DUST_COUNT := 10
 const DUST_LIFETIME := 0.5
 
 const IMPACT_ENABLED := true
-const IMPACT_COLOR := Color(0.65, 0.67, 0.74, 0.55)
+const IMPACT_COLOR := Color(0.50, 0.46, 0.43, 0.6)
+const IMPACT_PUFF_SIZE := 0.8
 const IMPACT_SPARK_COLOR := Color(1.0, 0.75, 0.4, 0.9)
 const IMPACT_DUST_COUNT := 24
 const IMPACT_SPARK_COUNT := 10
@@ -93,6 +97,7 @@ var _roll_dust: GPUParticles3D
 var _skeleton: Skeleton3D
 var _dust: GPUParticles3D
 var _step_dust: GPUParticles3D
+var _gravel: GPUParticles3D
 var _impact_dust: GPUParticles3D
 var _impact_sparks: GPUParticles3D
 ## Gom tia lửa + rung khi trúng Boss dồn dập; công khai để test đếm `accepted` / `dropped`.
@@ -205,12 +210,11 @@ func _build_dust() -> void:
 	pm.gravity = Vector3(0.0, -1.0, 0.0)
 	pm.scale_min = 0.6
 	pm.scale_max = 1.2
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.07
-	mesh.height = 0.14
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	mesh.material = _unshaded_material(DUST_COLOR)
+	var mesh := DustFx.soft_mesh(DUST_PUFF_SIZE, DUST_COLOR)
+	_gravel = DustFx.gravel(GRAVEL_COUNT, GRAVEL_LIFETIME, 1.8, 4.2)
+	_gravel.one_shot = true
+	_gravel.explosiveness = 1.0
+	add_child(_gravel)
 	_dust = GPUParticles3D.new()
 	_dust.top_level = true
 	_dust.local_coords = false
@@ -271,12 +275,7 @@ func _build_impact() -> void:
 	dust_pm.gravity = Vector3(0.0, -1.5, 0.0)
 	dust_pm.damping_min = 1.0
 	dust_pm.damping_max = 2.0
-	var dust_mesh := SphereMesh.new()
-	dust_mesh.radius = 0.14
-	dust_mesh.height = 0.28
-	dust_mesh.radial_segments = 6
-	dust_mesh.rings = 3
-	dust_mesh.material = _unshaded_material(IMPACT_COLOR)
+	var dust_mesh := DustFx.soft_mesh(IMPACT_PUFF_SIZE, IMPACT_COLOR)
 	_impact_dust = _make_burst(dust_pm, dust_mesh, IMPACT_DUST_MAX, IMPACT_LIFETIME)
 	var spark_pm := ParticleProcessMaterial.new()
 	spark_pm.direction = Vector3.UP
@@ -286,7 +285,7 @@ func _build_impact() -> void:
 	spark_pm.gravity = Vector3(0.0, -12.0, 0.0)
 	spark_pm.particle_flag_align_y = true
 	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.02, 0.18, 0.02)
+	spark_mesh.size = Vector3(0.014, 0.32, 0.014)  # dài theo vận tốc (align_y)
 	spark_mesh.material = _unshaded_material(IMPACT_SPARK_COLOR)
 	_impact_sparks = _make_burst(spark_pm, spark_mesh, IMPACT_SPARK_MAX, IMPACT_LIFETIME * 0.7)
 
@@ -529,6 +528,8 @@ func _fire_burst(at: Vector3, dust_ratio: float, spark_ratio: float, dust_scale:
 		_impact_dust.amount_ratio = clampf(dust_ratio, 0.0, 1.0)
 	if _impact_sparks:
 		_impact_sparks.amount_ratio = clampf(spark_ratio, 0.0, 1.0)
+	if dust_ratio > 0.0:
+		_play_gravel(at, dust_ratio)
 	for burst in [_impact_dust, _impact_sparks]:
 		if burst == null:
 			continue
@@ -688,7 +689,17 @@ func _play_streaks() -> void:
 		ribbon.start()
 
 
+func _play_gravel(at: Vector3, ratio: float) -> void:
+	if _gravel == null:
+		return
+	_gravel.global_position = at
+	_gravel.amount_ratio = clampf(ratio, 0.2, 1.0)
+	_gravel.restart()
+	_gravel.emitting = true
+
+
 func _play_dust(at: Vector3) -> void:
+	_play_gravel(at + Vector3.UP * 0.05, 0.6)
 	if _dust == null:
 		return
 	_dust.global_position = at + Vector3.UP * 0.1
