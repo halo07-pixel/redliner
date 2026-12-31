@@ -18,6 +18,7 @@ var _combat: PlayerCombat
 var _skills: GreatswordSkills
 var _ratio: float = 0.0
 var _boost: float = 0.0
+var _swing_glow: float = 0.0
 
 
 func _ready() -> void:
@@ -141,10 +142,18 @@ func _process(delta: float) -> void:
 	var sm := 1.0 - exp(-10.0 * delta)
 	_ratio = lerpf(_ratio, target_ratio, sm)
 	_boost = lerpf(_boost, target_boost, sm)
+	var glow_target := 0.0
+	if _combat != null and _combat.is_gs_charging():
+		glow_target = 0.3
+	elif _combat != null and _combat.is_swinging():
+		# lấy đà chỉ ửng nhẹ, rực lên đúng lúc lưỡi quét
+		glow_target = 1.0 if float(_combat.get("_gs_time")) >= _combat.gs_contact_time() - 0.08 else 0.25
+	_swing_glow = move_toward(_swing_glow, glow_target, delta * (14.0 if glow_target > _swing_glow else 4.0))
 
 	for m in _blade_mats:
 		m.set_shader_parameter(&"anti_magic_ratio", _ratio)
 		m.set_shader_parameter(&"divider_boost", _boost)
+		m.set_shader_parameter(&"swing_glow", _swing_glow)
 	if _shell != null and _shell_mat != null:
 		_shell.visible = _boost > 0.02
 		if _shell.visible:

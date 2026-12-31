@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy/boss.gd" id="1_boss"]
 [ext_resource type="PackedScene" path="res://assets/characters/boss.glb" id="2_model"]
@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://data/boss/lunge.tres" id="9_lunge"]
 [ext_resource type="Resource" path="res://data/boss/combo.tres" id="10_combo"]
 [ext_resource type="Resource" path="res://data/boss/jump_slam.tres" id="11_jump"]
+[ext_resource type="Script" path="res://scripts/enemy/boss_flinch.gd" id="90_flinch"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 resource_local_to_scene = true
@@ -74,3 +75,8 @@ source = NodePath("../..")
 
 [node name="Shape" type="CollisionShape3D" parent="Body/Hitbox"]
 shape = SubResource("SphereShape3D_hit")
+
+[node name="Flinch" type="Node" parent="." node_paths=PackedStringArray("health", "model_root")]
+script = ExtResource("90_flinch")
+health = NodePath("../Health")
+model_root = NodePath("../Body")

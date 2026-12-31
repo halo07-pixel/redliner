@@ -1,10 +1,12 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec3 core_color : source_color = vec3(0.02, 0.015, 0.03);
-uniform vec3 body_color : source_color = vec3(0.32, 0.03, 0.08);
-uniform vec3 edge_color : source_color = vec3(0.95, 0.11, 0.25);
-uniform float emission_boost : hint_range(0.5, 4.0) = 2.0;
+// Vệt theo lưỡi kiếm thật: thân đen rách mép, viền đỏ, sống trắng nóng ở mũi.
+// UV.x dọc vệt (0 cũ -> 1 mới), UV.y từ chuôi (0) ra mũi (1), COLOR.a độ mờ theo tuổi.
+uniform vec3 core_color : source_color = vec3(0.012, 0.0, 0.016);
+uniform vec3 edge_color : source_color = vec3(1.0, 0.07, 0.2);
+uniform vec3 hot_color : source_color = vec3(1.0, 0.78, 0.74);
+uniform float emission_boost : hint_range(0.5, 6.0) = 2.4;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -21,16 +23,17 @@ float noise(vec2 p) {
 }
 
 void fragment() {
-	// COLOR.a mang độ mờ theo tuổi đoạn vệt (1 -> 0).
 	float life = COLOR.a;
-	// UV.y: 0.0 = gần chuôi, 0.7 = lõi đen đặc, 1.0 = viền lưỡi rực đỏ.
-	float inner_fade = smoothstep(0.0, 0.24, UV.y);
-	float rim_band = smoothstep(0.68, 0.96, UV.y);
-	float streak_n = noise(vec2(UV.x * 18.0 - TIME * 9.0, UV.y * 8.0));
-	float jagged = smoothstep(0.28, 0.86, streak_n);
-
-	vec3 dark_body = mix(core_color, body_color, smoothstep(0.35, 0.78, UV.y) * jagged);
-	vec3 col = mix(dark_body, edge_color * emission_boost, rim_band * (0.65 + 0.35 * life));
-	ALBEDO = col;
-	ALPHA = life * inner_fade * clamp(0.58 + 0.36 * jagged + 0.30 * rim_band, 0.0, 0.94);
+	float v = UV.y;
+	float n = noise(vec2(UV.x * 16.0 - TIME * 8.0, v * 9.0));
+	float keep = smoothstep(-0.12, 0.16, life - n * 0.5);  // rách dần khi già
+	float tail = smoothstep(0.0, 0.3, UV.x);  // đuôi vệt thon lại
+	float core = smoothstep(0.15, 0.55, v) * (1.0 - smoothstep(0.86, 0.92, v));
+	float rim = smoothstep(0.68, 0.84, v) * (1.0 - smoothstep(0.9, 0.95, v));
+	float edge = smoothstep(0.89, 0.93, v) * (1.0 - smoothstep(0.97, 1.0, v));
+	float alpha = core * keep * tail * life * 0.85;
+	float behind = 1.0 - 0.7 * smoothstep(0.7, 1.0, UV.x);  // ngay trên lưỡi thì dịu, không thành cục sáng
+	vec3 glow = (edge_color * rim * 0.8 + hot_color * edge * (0.2 + 0.7 * life)) * emission_boost * keep * tail * life * behind;
+	ALBEDO = core_color * alpha + glow;
+	ALPHA = alpha;
 }

@@ -82,6 +82,33 @@ static func make_heavy_swing(step: int) -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+## Né hoàn hảo: gió hút ngược dâng lên rồi dội một cú trầm kèm tiếng ngân kim loại.
+static func make_perfect_dodge() -> AudioStreamWAV:
+	var length := 0.62
+	var peak := 0.28
+	var total := int(length * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BASE_SEED + 140
+	var samples := PackedFloat32Array()
+	samples.resize(total)
+	var lp := 0.0
+	var sub_p := 0.0
+	var ring_p := 0.0
+	for i in total:
+		var t := float(i) / float(total)
+		var rise := minf(t / peak, 1.0)
+		var fall := clampf((t - peak) / (1.0 - peak), 0.0, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.03, 0.3, rise)
+		var swell := lp * 1.7 * rise * rise if t < peak else 0.0
+		var hit := 0.0
+		if t >= peak:
+			sub_p += TAU * lerpf(96.0, 30.0, sqrt(fall)) / MIX_RATE
+			ring_p += TAU * 1180.0 / MIX_RATE
+			hit = sin(sub_p) * 0.85 * pow(1.0 - fall, 1.6) + sin(ring_p) * 0.22 * pow(1.0 - fall, 3.0)
+		samples[i] = swell + hit
+	return _make_wav(samples)
+
+
 ## Tiếng đập bản đại kiếm thép nặng khi Parry phản phép/đòn.
 static func make_heavy_parry() -> AudioStreamWAV:
 	var length := 0.38

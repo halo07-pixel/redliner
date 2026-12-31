@@ -7,6 +7,7 @@ uniform vec3 crimson_color : source_color = vec3(0.92, 0.10, 0.22);
 uniform float is_edge : hint_range(0.0, 1.0) = 0.0;
 uniform float anti_magic_ratio : hint_range(0.0, 1.0) = 0.0;
 uniform float divider_boost : hint_range(0.0, 1.0) = 0.0;
+uniform float swing_glow : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -49,5 +50,6 @@ void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.4);
 	float edge_rim = fresnel * (0.25 * active_am + 0.75 * divider_boost) * (0.5 + 0.5 * is_edge);
 	float vein_glow = vein_mask * (0.45 * active_am + 1.10 * divider_boost);
-	EMISSION = crimson_color * (edge_rim + vein_glow);
+	float swing = swing_glow * (0.75 * is_edge + 0.35 * fresnel);  // lưỡi ửng đỏ lúc vung
+	EMISSION = crimson_color * (edge_rim + vein_glow + swing) + edge_tint * (fresnel * 0.16 + 0.025 * is_edge);
 }
