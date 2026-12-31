@@ -1,6 +1,6 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-31. Nhánh hiện tại: `main`, mới gộp `feature/black-verdict`; trước đó (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-31. Nhánh hiện tại: `main`, mới gộp `feature/black-verdict`; trước đó đã gộp `feature/sword-weight-prototype`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
 ## Cảm giác đại kiếm: lao chém, VFX mới, Phán Quyết, né hoàn hảo (2026-12-31, `feature/black-verdict`, đã gộp `main`)
