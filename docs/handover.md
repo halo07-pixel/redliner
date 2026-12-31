@@ -1,7 +1,21 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-29. Nhánh hiện tại: `main` (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-31. Nhánh đang chờ duyệt: `feature/black-verdict`. Trước đó trên `main` (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
+
+## Cảm giác đại kiếm: lao chém, VFX mới, Phán Quyết, né hoàn hảo (2026-12-31, `feature/black-verdict`, **chưa gộp**)
+- **Lý do**: chơi tay thấy "chưa đã" ở cả đòn trúng, độ nhạy vung, nhịp combo, di chuyển; hiệu ứng đại kiếm yếu.
+- **Đã làm**:
+  - Lao vào mục tiêu khi chém ([strike_assist.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/strike_assist.gd)), lấy đà nhanh `GS_WINDUP_RATE = 1.4` trong [player_combat.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/player_combat.gd).
+  - Boss giật theo hướng chém ([boss_flinch.gd](file:///d:/nham/gugugaga/redliner/scripts/enemy/boss_flinch.gd)), chớp đỏ chỉ ở viền.
+  - Cung chém / vết cắt / tia lửa mới ([slash_arc_fx.gd](file:///d:/nham/gugugaga/redliner/scripts/fx/slash_arc_fx.gd)).
+  - **Phán Quyết** ([black_cuts.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/black_cuts.gd)): đòn nhẹ để vết (tối đa 4, sống 6 s), đòn kết kích nổ sau 0,45 s, mỗi vết `+25%` sát thương vũ khí.
+  - **Né hoàn hảo** ([perfect_dodge.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/perfect_dodge.gd)): lăn trong `0,3 s` trước khi đòn tới thì Boss chậm còn `30%` trong `0,8 s`, `+20` Nộ, hồi `1,5 s`; thế giới mất màu, để lại bóng đỏ. Áp dụng mọi vũ khí. Phép/đạn đã bay không bị làm chậm.
+- **Cân bằng (ước tính, chưa chơi tay)**: tốc đánh `+15..17%`, combo 3 đòn `72 -> 81`; cộng lại DPS khoảng `+30%`.
+- **Không đổi** `collision_mask`/`collision_layer`/enum.
+- **Kiểm chứng (cloud, Linux)**: toàn bộ `104/104` test pass; script `broken: 0`; `unknown bus references: 0`. `greatsword_polish_test.gd` đổi cách chờ hit-stop (chờ Boss mất máu, tối đa 30 khung, thay cho đúng 22 khung) vì đòn chạm sớm hơn; không hạ ngưỡng.
+- **Chưa kiểm chứng**: chơi tay, FPS (cloud không có GPU), âm thanh nghe thật, ảnh Forward+ trên GPU thật.
+- **Còn nợ**: `player.gd` 1501 dòng (đã vậy từ trước, quá trần 1500 một dòng).
 
 ## Hoàn thiện Đại kiếm phong cách Asta (Black Clover) V2 & Sửa lỗi Chém (`feature/sword-weight-prototype`, đã gộp `main`)
 - **Mặc sẵn Đại kiếm & Sửa lỗi chém (`[MODIFY]`)**:

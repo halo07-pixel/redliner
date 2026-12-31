@@ -506,3 +506,12 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
   - `GreatswordSkills` & `Rage`: thêm `Rage.drain(amount)`, `signal black_asta_changed(active)`, `signal black_asta_activated(origin)`, `is_black_asta()`, `try_toggle_black_asta()` (phím `E`, `Rage >= 40`, đốt `8/s`, `+25%` sát thương, cắt `BossProjectile`); `GreatswordHud` thêm ô `[E] Black Asta`.
   - `ImpactFrameOverlay`: `trigger(world_pos, duration = 0.048, invert_flash = true, crimson_tint = 0.0)` hỗ trợ 3 tông Đen-Trắng-Đỏ; `set_ambient_vignette(strength, color)`.
   - `GroundPhysicsFx`: chuyển decal sang `PlaneMesh` với `SCAR_LIFT := 0.055`, nổi rãnh rạch lửa đỏ-đen khi chém Đại kiếm.
+
+## Cảm giác đại kiếm, Phán Quyết, né hoàn hảo (`feature/black-verdict`, CỘNG THÊM)
+- `PlayerCombat`: signal `greatsword_lunged`, `swing_rate_changed`, `greatsword_hit(hurtbox: Hurtbox, heavy: bool)`; hàm `gs_is_charged_hit()`; `@export lock_on`.
+- `BlackCuts`: signal `mark_added(target, count)`, `detonation_started(target, count, delay)`, `detonated(target, count, damage)`, `marks_cleared(target)`.
+- `Hurtbox`: thêm signal `evaded(damage, source)` (phát khi đòn đi xuyên khung bất tử; không trừ máu như cũ).
+- `PerfectDodge`: signal `perfect_dodged(slow_time: float)`.
+- `Boss.apply_slow(duration, scale)`; `LocalHitStop.slow()/active()/current_scale()`: kênh làm chậm chạy song song với hit-stop.
+- FX/âm thanh (`SlashArcFx`, `BlackCutsFx`, `PerfectDodgeFx`, `CombatAudio`) chỉ nghe signal.
+
