@@ -169,12 +169,19 @@ func _make_stone_material(color: Color) -> StandardMaterial3D:
 	return mat
 
 
+## Sàn tối hơn đá dựng: dưới nắng chếch vẫn giữ nền trầm cho nhân vật nổi lên.
+const FLOOR_DARKEN := 0.5
+
+
 func _make_floor_material() -> StandardMaterial3D:
-	var mat := _make_stone_material(_active_theme.floor_color)
+	var mat := _make_stone_material(_active_theme.floor_color.darkened(FLOOR_DARKEN))
+	# Sàn nhám, ít lóa để bóng đổ đọc rõ (băng ở dưới tự hạ độ nhám).
+	mat.roughness = 0.92
+	mat.metallic_specular = 0.35
 	if _active_theme.layout == ArenaTheme.Layout.FROST_SANCTUM:
 		mat.roughness_texture = null
-		mat.roughness = 0.16
-		mat.metallic = 0.14
+		mat.roughness = 0.65
+		mat.metallic = 0.0
 	elif _active_theme.layout == ArenaTheme.Layout.EMBER_CITADEL:
 		mat.metallic = 0.10
 	return mat
@@ -212,7 +219,8 @@ func _build_floor(radius: float) -> void:
 	rim_mesh.radial_segments = 72
 	rim.mesh = rim_mesh
 	rim.material_override = _stone_material
-	rim.position = center + Vector3(0.0, -0.35, 0.0)
+	# Nắp viền phải nằm dưới mặt đĩa sàn (0,02), nếu không nó che hết vật liệu sàn.
+	rim.position = center + Vector3(0.0, -0.39, 0.0)
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_built_root.add_child(rim)
 

@@ -515,3 +515,10 @@ func set_blocked(value: bool); func on_rolled(); func on_knocked_down(); func on
 - `Boss.apply_slow(duration, scale)`; `LocalHitStop.slow()/active()/current_scale()`: kênh làm chậm chạy song song với hit-stop.
 - FX/âm thanh (`SlashArcFx`, `BlackCutsFx`, `PerfectDodgeFx`, `CombatAudio`) chỉ nghe signal.
 
+
+## Di chuyển mượt & đất cát (`feature/movement-sand-lighting`, CỘNG THÊM)
+- `GroundMotion` (hàm tĩnh): `run_factor`, `response_rate`, `steer`, `damp`, `ground_velocity`. `Player`: `@export run_turn_speed`, `ground_response` (khởi hành, giữ đà, phanh, đổi hướng). `acceleration`/`deceleration` chỉ còn dùng cho đòn đánh và ngã.
+- `CameraRig`: thêm `@export pos_lag`, `pos_lag_vertical`, `look_ahead_time`, `look_ahead_max`, `look_ahead_smoothing`; API cũ giữ nguyên.
+- `PlayerAnimation.on_black_asta_changed(active)` (nối từ `GreatswordSkills.black_asta_changed`); `@export heavy_lean_max`.
+- `GroundPhysicsFx.add_drag_mark(from, to, normal)`, `drag_mark_count()`, `MAX_DRAG_MARKS = 48`. `GreatswordFX.is_dragging()`.
+- `DustFx` (hàm tĩnh): `soft_mesh(size, color)`, `gravel(amount, lifetime, speed_min, speed_max)`.

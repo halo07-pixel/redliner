@@ -3,6 +3,15 @@
 > Cập nhật lần cuối: 2026-12-31. Nhánh hiện tại: `main`, mới gộp `feature/black-verdict`; trước đó đã gộp `feature/sword-weight-prototype`. Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
+## Di chuyển mượt, đất cát lết kiếm, ánh sáng tương phản (`feature/movement-sand-lighting`, CHƯA gộp, chưa push)
+Bám theo `materials/sss.mp4`.
+- **Di chuyển & camera**: vận tốc trên sàn tắt dần theo hàm mũ (`scripts/ground_motion.gd`, `Player.ground_response`); chạy nhanh thì xoay chậm lại và đi theo cung cua; đại kiếm nghiêng nhẹ khi tăng tốc/phanh; `gs/walk` có kiếm trễ sau hông; clip mới `gs/buff` (bật Black Asta) chỉ đè thân trên; `CameraRig` bám trễ (XZ/Y có trần) và nhìn trước nhẹ.
+- **Đất cát**: bụi mềm (`shaders/soft_dust.gdshader`, `scripts/fx/dust_fx.gd`) + lớp sỏi; lết mũi kiếm khi chạy bứt/phanh trượt (bụi, sỏi, tia lửa, vệt cày, pool riêng 48); vết chém viền lởm chởm.
+- **Ánh sáng**: `Sun` trước đây chiếu **ngược lên** nên sàn không có nắng, không bóng; nay chếch xuống ~32°. Ambient 0.65 → 0.38; rim nhẹ cho thân Boss.
+- **Lỗi có sẵn đã sửa**: nắp khối viền đấu trường che kín đĩa sàn (vật liệu/màu sàn 3 map chưa từng hiện). Hạ viền 4 cm, `SCAR_LIFT` 0.055 → 0.03, sàn tối đi (`FLOOR_DARKEN`).
+- **Kiểm chứng**: full gate 105/105 PASS, `broken: 0` (263 script), audio 0 lỗi bus. FPS Forward+ RTX 3050: 144 trước và sau (p99 7,79 → 7,91 ms; draw calls 436 → 683 do bóng đổ).
+- **Còn mở**: CHƯA chơi tay (cảm giác phanh/cua/camera); đã xem ảnh Frost (băng nhám hơn 0.16 → 0.65 để hết lóa) và Ember; `player.gd` 1505 dòng (trần 1500, trước đợt này đã 1501).
+
 ## Cảm giác đại kiếm: lao chém, VFX mới, Phán Quyết, né hoàn hảo (2026-12-31, `feature/black-verdict`, đã gộp `main`)
 - **Lý do**: chơi tay thấy "chưa đã" ở cả đòn trúng, độ nhạy vung, nhịp combo, di chuyển; hiệu ứng đại kiếm yếu.
 - **Đã làm**:

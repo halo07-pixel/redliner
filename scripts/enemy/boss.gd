@@ -1343,6 +1343,10 @@ func _swap_model(target_scene: PackedScene) -> void:
 	_bind_model()
 
 
+const BODY_RIM := 0.35
+const BODY_RIM_TINT := 0.6
+
+
 func _apply_material_colors(p: BossProfile) -> void:
 	var palette := [p.body_color, p.joint_color, p.eye_color]
 	for mesh in _meshes:
@@ -1354,6 +1358,10 @@ func _apply_material_colors(p: BossProfile) -> void:
 				continue
 			var mat := source.duplicate() as StandardMaterial3D
 			mat.albedo_color = palette[surface]
+			if surface < 2:  # viền sáng nhẹ để thân Boss tách khỏi nền tối (mắt giữ nguyên phát sáng)
+				mat.rim_enabled = true
+				mat.rim = BODY_RIM
+				mat.rim_tint = BODY_RIM_TINT
 			if surface == 2 and mat.emission_enabled:
 				mat.emission = p.eye_color
 			mesh.set_surface_override_material(surface, mat)

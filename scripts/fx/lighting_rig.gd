@@ -75,6 +75,10 @@ func _ready() -> void:
 	_setup_boss_light()
 
 
+## Ánh môi trường thấp để mặt trời chếch đổ bóng rõ khối, nhân vật bật khỏi nền tối.
+const AMBIENT_ENERGY := 0.38
+
+
 ## Đồng bộ bầu trời, sương và mặt trời theo ArenaTheme.
 func apply_theme(theme: ArenaTheme) -> void:
 	if theme == null:
@@ -91,6 +95,7 @@ func apply_theme(theme: ArenaTheme) -> void:
 			sky_mat.sun_angle_max = 18.0
 			sky_mat.sun_curve = 0.12
 		env.ambient_light_color = theme.sky_horizon_color.lerp(theme.sun_color, 0.22)
+		env.ambient_light_energy = AMBIENT_ENERGY
 		env.fog_light_color = theme.fog_color
 		env.fog_density = theme.fog_density
 		env.volumetric_fog_albedo = theme.fog_color.lerp(Color.WHITE, 0.25)

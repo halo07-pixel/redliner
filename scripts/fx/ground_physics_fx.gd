@@ -12,7 +12,7 @@ const CHUNK_LIFE := 6.5
 const CHUNK_FADE := 0.45
 const SCAR_LIFE := 10.0
 const SCAR_FADE := 1.8
-const SCAR_LIFT := 0.053  # nắp trên của viền đấu trường phủ sàn ở 0,05 m; thấp hơn là bị che
+const SCAR_LIFT := 0.03  # mặt đĩa sàn đấu cao 0,02
 ## Vệt cày mảnh khi lết kiếm: pool riêng để không đẩy mất vết chém.
 const MAX_DRAG_MARKS := 48
 const DRAG_LIFE := 3.5

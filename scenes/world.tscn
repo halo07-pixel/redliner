@@ -69,7 +69,7 @@ background_mode = 2
 sky = SubResource("Sky_main")
 ambient_light_source = 2
 ambient_light_color = Color(0.30, 0.37, 0.52, 1)
-ambient_light_energy = 0.65
+ambient_light_energy = 0.38
 tonemap_mode = 4
 ssao_enabled = true
 ssao_radius = 2.0
@@ -97,7 +97,7 @@ volumetric_fog_length = 120.0
 environment = SubResource("Environment_main")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.86603, 0, 0.5, 0.38302, 0.64279, -0.66341, -0.32139, 0.76604, 0.55667, 0, 10, 0)
+transform = Transform3D(0.57358, -0.43408, 0.69468, 0, 0.84805, 0.52992, -0.81915, -0.30395, 0.48642, 0, 10, 0)
 light_color = Color(1.0, 0.88, 0.72, 1)
 light_energy = 1.25
 light_angular_distance = 0.6
