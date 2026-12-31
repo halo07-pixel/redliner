@@ -71,6 +71,7 @@ func _spawn_ghost() -> void:
 	ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var material := ShaderMaterial.new()
 	material.shader = GHOST_SHADER
+	material.render_priority = 8  # nổi trên vùng báo đòn và bụi
 	material.set_shader_parameter(&"amount", 1.0)
 	for node in ghost.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
