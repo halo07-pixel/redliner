@@ -1,9 +1,9 @@
 # Tài liệu Bàn giao Tiến độ & Mục tiêu — Redliner
 
-> Cập nhật lần cuối: 2026-12-31. Nhánh đang chờ duyệt: `feature/black-verdict`. Trước đó trên `main` (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
+> Cập nhật lần cuối: 2026-12-31. Nhánh hiện tại: `main`, mới gộp `feature/black-verdict`; trước đó (đã gộp `feature/sword-weight-prototype` và đẩy lên `origin/main`). Các mục bên dưới xếp mới nhất lên đầu.
 > Mọi phiên làm việc mới cần đọc file này cùng `GEMINI.md` và `docs/interfaces.md`.
 
-## Cảm giác đại kiếm: lao chém, VFX mới, Phán Quyết, né hoàn hảo (2026-12-31, `feature/black-verdict`, **chưa gộp**)
+## Cảm giác đại kiếm: lao chém, VFX mới, Phán Quyết, né hoàn hảo (2026-12-31, `feature/black-verdict`, đã gộp `main`)
 - **Lý do**: chơi tay thấy "chưa đã" ở cả đòn trúng, độ nhạy vung, nhịp combo, di chuyển; hiệu ứng đại kiếm yếu.
 - **Đã làm**:
   - Lao vào mục tiêu khi chém ([strike_assist.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/strike_assist.gd)), lấy đà nhanh `GS_WINDUP_RATE = 1.4` trong [player_combat.gd](file:///d:/nham/gugugaga/redliner/scripts/combat/player_combat.gd).
